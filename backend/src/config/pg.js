@@ -1,0 +1,87 @@
+const { Pool } = require('pg');
+
+function parseDatabaseUrl(url) {
+  const u = new URL(url);
+  return {
+    host: u.hostname || 'localhost',
+    port: parseInt(u.port, 10) || 5432,
+    user: u.username ? decodeURIComponent(u.username) : 'postgres',
+    password: u.password ? decodeURIComponent(u.password) : '',
+    database: u.pathname.slice(1),
+    ssl: ['require', 'verify-ca', 'verify-full'].includes(u.searchParams.get('sslmode')) ? { rejectUnauthorized: false } : undefined,
+  };
+}
+
+const cfg = process.env.DATABASE_URL ? parseDatabaseUrl(process.env.DATABASE_URL) : {
+  host: process.env.PGHOST || 'localhost',
+  port: parseInt(process.env.PGPORT, 10) || 5432,
+  user: process.env.PGUSER || 'postgres',
+  password: process.env.PGPASSWORD || 'Sonal@123',
+  database: process.env.PGDATABASE || 'torkk_db',
+};
+
+const pool = new Pool({
+  ...cfg,
+  max: parseInt(process.env.PG_POOL_MAX || '10', 10),
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000,
+});
+
+pool.on('error', (err) => {
+  console.error('Unexpected postgres pool error', err);
+});
+
+function toCamel(str) {
+  if (str.indexOf('_') === -1) return str;
+  return str.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+function mapRow(row) {
+  if (!row) return row;
+  const out = {};
+  for (const key of Object.keys(row)) {
+    out[toCamel(key)] = row[key];
+  }
+  return out;
+}
+
+function mapRows(rows) {
+  return Array.isArray(rows) ? rows.map(mapRow) : rows;
+}
+
+async function query(text, params) {
+  const res = await pool.query(text, params);
+  return { rows: mapRows(res.rows), rowCount: res.rowCount };
+}
+
+async function q1(text, params) {
+  const res = await pool.query(text, params);
+  return mapRow(res.rows[0] || null);
+}
+
+async function tx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const wrapped = {
+      query: async (text, params) => {
+        const res = await client.query(text, params);
+        return { rows: mapRows(res.rows), rowCount: res.rowCount };
+      },
+      q1: async (text, params) => {
+        const res = await client.query(text, params);
+        return mapRow(res.rows[0] || null);
+      },
+    };
+    const result = await fn(wrapped);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { pool, query, q1, tx, mapRow, mapRows, toCamel };

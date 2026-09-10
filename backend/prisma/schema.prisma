@@ -1,0 +1,586 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TORKK ADMIN-ONLY SCHEMA
+//
+// IMPORTANT: This schema only contains tables OWNED by the admin panel.
+// The customer-app tables (users, drivers, vehicles, rides, sos_events,
+// driver_locations, driver_wallets, customer_wallets,
+// customer_wallet_transactions, fcm_tokens, driver_documents) are shared
+// with the Go backend and are managed via raw SQL (see src/config/pg.js).
+// Never re-add app models here: `prisma db push` would try to alter the
+// real app tables.
+// ═══════════════════════════════════════════════════════════════════
+
+// ─── Admin ───────────────────────────────────────────────────────
+model Admin {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  passwordHash   String   @map("password_hash")
+  name           String
+  roleId         String   @map("role_id")
+  phone          String?
+  avatarUrl      String?  @map("avatar_url")
+  lastLoginAt    DateTime? @map("last_login_at")
+  lastLoginIp    String?  @map("last_login_ip")
+  isActive       Boolean  @default(true) @map("is_active")
+  theme          String   @default("light") // light, dark, system
+  emailNotifications  Boolean @default(true) @map("email_notifications")
+  pushNotifications   Boolean @default(true) @map("push_notifications")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  role                Role               @relation(fields: [roleId], references: [id])
+  refreshTokens       RefreshToken[]
+  activityLogs        AdminActivityLog[]
+  supportTickets      SupportTicket[]    @relation("AssignedTo")
+  notificationsCreated Notification[]
+  auditLogs           AuditLog[]
+  notificationReads   AdminNotificationRead[]
+
+  @@map("admins")
+}
+
+// ─── Role ────────────────────────────────────────────────────────
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  admins            Admin[]
+  rolePermissions   RolePermission[]
+
+  @@map("roles")
+}
+
+// ─── Permission ──────────────────────────────────────────────────
+model Permission {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  module      String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+// ─── Role ↔ Permission ───────────────────────────────────────────
+model RolePermission {
+  id           String   @id @default(cuid())
+  roleId       String   @map("role_id")
+  permissionId String   @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+// ─── Refresh Token ───────────────────────────────────────────────
+model RefreshToken {
+  id        String   @id @default(cuid())
+  jti       String   @unique
+  adminId   String   @map("admin_id")
+  ip        String?
+  userAgent String?  @map("user_agent")
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ─── Admin Activity Log ──────────────────────────────────────────
+model AdminActivityLog {
+  id         String   @id @default(cuid())
+  adminId    String   @map("admin_id")
+  action     String
+  resource   String
+  resourceId String?  @map("resource_id")
+  details    String?
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([action])
+  @@index([resource])
+  @@index([createdAt])
+  @@map("admin_activity_logs")
+}
+
+// ─── Coupon ──────────────────────────────────────────────────────
+model Coupon {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  description    String
+  discountType   String   @map("discount_type")
+  discountValue  Float    @map("discount_value")
+  maxDiscount    Float?   @map("max_discount")
+  minFare        Float?   @map("min_fare")
+  maxUsage       Int      @map("max_usage")
+  currentUsage   Int      @default(0) @map("current_usage")
+  status         String   @default("active")
+  validFrom      DateTime @map("valid_from")
+  validUntil     DateTime @map("valid_until")
+  applicableCity String?  @map("applicable_city")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  redemptions    CouponRedemption[]
+
+  @@map("coupons")
+}
+
+// ─── Coupon Redemption ───────────────────────────────────────────
+model CouponRedemption {
+  id             String   @id @default(cuid())
+  couponId       String   @map("coupon_id")
+  customerId     String?  @map("customer_id")
+  rideId         String?  @map("ride_id")
+  discountAmount Float    @map("discount_amount")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  coupon         Coupon   @relation(fields: [couponId], references: [id])
+
+  @@map("coupon_redemptions")
+}
+
+// ─── Notification ────────────────────────────────────────────────
+model Notification {
+  id             String   @id @default(cuid())
+  title          String
+  message        String
+  type           String   @default("info")
+  channel        String
+  targetAudience String   @map("target_audience")
+  status         String   @default("draft")
+  scheduledAt    DateTime? @map("scheduled_at")
+  sentAt         DateTime? @map("sent_at")
+  totalSent      Int      @default(0) @map("total_sent")
+  totalDelivered Int      @default(0) @map("total_delivered")
+  totalOpened    Int      @default(0) @map("total_opened")
+  totalFailed    Int      @default(0) @map("total_failed")
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  recipients     NotificationRecipient[]
+  createdBy      Admin?   @relation(fields: [createdById], references: [id])
+  readBy         AdminNotificationRead[]
+
+  @@map("notifications")
+}
+
+// ─── Notification Recipient ──────────────────────────────────────
+model NotificationRecipient {
+  id             String   @id @default(cuid())
+  notificationId String   @map("notification_id")
+  recipientType  String   @map("recipient_type")
+  recipientId    String   @map("recipient_id")
+  status         String   @default("sent")
+  sentAt         DateTime @default(now()) @map("sent_at")
+  deliveredAt    DateTime? @map("delivered_at")
+  openedAt       DateTime? @map("opened_at")
+
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@map("notification_recipients")
+}
+
+// ─── Support Ticket ──────────────────────────────────────────────
+model SupportTicket {
+  id             String   @id @default(cuid())
+  ticketNumber   String   @unique @map("ticket_number")
+  subject        String
+  description    String
+  category       String
+  priority       String   @default("medium")
+  status         String   @default("open")
+  customerType   String   @map("customer_type")
+  customerId     String?  @map("customer_id")
+  driverId       String?  @map("driver_id")
+  assignedToId   String?  @map("assigned_to_id")
+  rideId         String?  @map("ride_id")
+  resolvedAt     DateTime? @map("resolved_at")
+  closedAt       DateTime? @map("closed_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  assignedTo     Admin?   @relation("AssignedTo", fields: [assignedToId], references: [id])
+  responses      TicketResponse[]
+
+  @@map("support_tickets")
+}
+
+// ─── Ticket Response ─────────────────────────────────────────────
+model TicketResponse {
+  id             String   @id @default(cuid())
+  ticketId       String   @map("ticket_id")
+  senderType     String   @map("sender_type")
+  senderId       String   @map("sender_id")
+  message        String
+  attachmentUrl  String?  @map("attachment_url")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  ticket         SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@map("ticket_responses")
+}
+
+// ─── Platform Setting ──────────────────────────────────────────
+model PlatformSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  category    String
+  label       String
+  description String?
+  dataType    String   @default("string") @map("data_type")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([category])
+  @@map("platform_settings")
+}
+
+// ─── Ride Event (State Machine Audit Trail - admin owned) ───────
+model RideEvent {
+  id          String   @id @default(cuid())
+  rideId      String   @map("ride_id")
+  fromStatus  String?  @map("from_status")
+  toStatus    String   @map("to_status")
+  triggeredBy String   @map("triggered_by") // admin, customer, driver, system
+  triggeredById String? @map("triggered_by_id")
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([rideId])
+  @@index([toStatus])
+  @@index([createdAt])
+  @@map("ride_events")
+}
+
+// ─── Notification Log ─────────────────────────────────────────
+model NotificationLog {
+  id             String   @id @default(cuid())
+  type           String   // sos, ride_started, ride_ended, driver_offline, low_battery, ride_cancelled
+  channel        String   // push, sms, email, in_app
+  recipientType  String   @map("recipient_type") // admin, driver, customer
+  recipientId    String?  @map("recipient_id")
+  recipientContact String? @map("recipient_contact")
+  title          String?
+  body           String?
+  metadata       Json?
+  status         String   @default("queued") // queued, sent, delivered, failed
+  sentAt         DateTime? @map("sent_at")
+  error          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("notification_logs")
+}
+
+// ─── Surge Zone ───────────────────────────────────────────────
+model SurgeZone {
+  id             String   @id @default(cuid())
+  name           String
+  city           String
+  multiplier     Float    @default(1.0)
+  isActive       Boolean  @default(true) @map("is_active")
+  boundary       Json     // GeoJSON polygon coordinates
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([city])
+  @@index([isActive])
+  @@map("surge_zones")
+}
+
+// ─── Audit Log (General) ─────────────────────────────────────
+model AuditLog {
+  id             String   @id @default(cuid())
+  adminId        String?  @map("admin_id")
+  action         String
+  resource       String
+  resourceId     String?  @map("resource_id")
+  oldValues      Json?    @map("old_values")
+  newValues      Json?    @map("new_values")
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  admin          Admin?   @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([adminId])
+  @@index([resource])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ─── Driver Rating (admin owned ledger) ────────────────────────
+model DriverRating {
+  id             String   @id @default(cuid())
+  driverId       String   @map("driver_id")
+  customerId     String?  @map("customer_id")
+  rideId         String?  @map("ride_id")
+  rating         Int
+  feedback       String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([rideId])
+  @@index([driverId])
+  @@index([customerId])
+  @@map("driver_ratings")
+}
+
+// ─── Driver Subscriptions (admin owned) ───────────────────────
+model DriverSubscription {
+  id             String   @id @default(cuid())
+  driverId       String   @map("driver_id")
+  vehicleType    String   @map("vehicle_type") // bike, auto, cab, cab_ev, cab_xl
+  planType       String   @map("plan_type")   // daily, weekly, monthly
+  price          Float
+  startDate      DateTime @map("start_date")
+  expiryDate     DateTime @map("expiry_date")
+  status         String   @default("active")  // active, expired, cancelled
+  paymentMethod  String?  @map("payment_method")
+  autoRenew      Boolean  @default(false) @map("auto_renew")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([driverId])
+  @@index([status])
+  @@index([expiryDate])
+  @@map("driver_subscriptions")
+}
+
+// ─── Auto Recharge Settings (admin owned) ─────────────────────
+model AutoRechargeSetting {
+  id             String   @id @default(cuid())
+  driverId       String   @unique @map("driver_id")
+  isEnabled      Boolean  @default(false) @map("is_enabled")
+  threshold      Float    @default(100)
+  rechargeAmount Float    @default(500) @map("recharge_amount")
+  razorpayCustomerId      String?  @map("razorpay_customer_id")
+  razorpayPaymentMethodId String?  @map("razorpay_payment_method_id")
+  mandateId               String?  @map("mandate_id")
+  mandateStatus           String?  @default("inactive") @map("mandate_status") // inactive, pending, active, cancelled, failed
+  lastRechargedAt DateTime? @map("last_recharged_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([isEnabled])
+  @@index([mandateStatus])
+  @@map("auto_recharge_settings")
+}
+
+// ─── Admin Notification Read ─────────────────────────────────
+model AdminNotificationRead {
+  id             String   @id @default(cuid())
+  adminId        String   @map("admin_id")
+  notificationId String   @map("notification_id")
+  readAt         DateTime @default(now()) @map("read_at")
+
+  admin          Admin    @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([adminId, notificationId])
+  @@index([adminId])
+  @@index([notificationId])
+  @@map("admin_notification_reads")
+}
+
+// ─── Vehicle Fare ────────────────────────────────────────────
+model VehicleFare {
+  id                  String   @id @default(cuid())
+  region              String
+  vehicleType         String   @map("vehicle_type")
+  baseFare            Float    @map("base_fare")
+  perKm               Float    @map("per_km")
+  specialRuleEnabled  Boolean  @default(false) @map("special_rule_enabled")
+  specialDistance     Float?   @map("special_distance")
+  specialBaseFare     Float?   @map("special_base_fare")
+  specialPerKm        Float?   @map("special_per_km")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([region, vehicleType])
+  @@map("vehicle_fares")
+}
+
+// ─── Region Fare Settings ──────────────────────────────────
+model RegionFareSettings {
+  id                  String   @id @default(cuid())
+  region              String   @unique
+  waitingCharge       Float    @default(1) @map("waiting_charge")
+  freeWaitingMinutes  Int      @default(4) @map("free_waiting_minutes")
+  nightChargeEnabled  Boolean  @default(true) @map("night_charge_enabled")
+  nightPercentage     Float    @default(10) @map("night_percentage")
+  nightStartTime      String   @default("23:00") @map("night_start_time")
+  nightEndTime        String   @default("05:00") @map("night_end_time")
+  platformFeeMin      Float    @default(21) @map("platform_fee_min")
+  platformFeeMax      Float    @default(23) @map("platform_fee_max")
+  mcdActual           Boolean  @default(true) @map("mcd_actual")
+  tollMode            String   @default("fixed") @map("toll_mode")
+  fixedTollAmount     Float    @default(100) @map("fixed_toll_amount")
+  parkingActual       Boolean  @default(true) @map("parking_actual")
+  isActive            Boolean  @default(true) @map("is_active")
+  updatedBy           String?  @map("updated_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("region_fare_settings")
+}
+
+// ─── Device Tokens (FCM push registration - admin owned) ──────
+model DeviceToken {
+  id            String   @id @default(cuid())
+  token         String   @unique
+  userType      String   @map("user_type")   // customer, driver
+  userId        String   @map("user_id")
+  platform      String   @default("android") // android, ios, web
+  isActive      Boolean  @default(true) @map("is_active")
+  lastUsedAt    DateTime? @map("last_used_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([userType, userId])
+  @@index([isActive])
+  @@map("device_tokens")
+}
+
+// ─── Admin Notification (system-generated alerts for admins) ───
+model AdminNotification {
+  id          String   @id @default(cuid())
+  title       String
+  message     String
+  type        String
+  icon        String?
+  priority    String   @default("normal")
+  isRead      Boolean  @default(false)
+  targetUrl   String?
+  adminId     String?  @map("admin_id")
+  rideId      String?
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([adminId])
+  @@index([type])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("admin_notifications")
+}
+
+// ─── Route Toll Configuration ──────────────────────────────
+model TollRoute {
+  id                String   @id @default(cuid())
+  region            String   @default("Delhi NCR")
+  fromCity          String   @map("from_city")
+  toCity            String   @map("to_city")
+  tollAmount        Float    @default(100) @map("toll_amount")
+  isTollApplicable  Boolean  @default(false) @map("is_toll_applicable")
+  isActive          Boolean  @default(true) @map("is_active")
+  updatedBy         String?  @map("updated_by")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([region, fromCity, toCity])
+  @@index([region])
+  @@map("toll_routes")
+}
+
+// ─── Driver Telemetry (admin owned) ─────────────────────────
+model DriverTelemetry {
+  id             String   @id @default(cuid())
+  driverId       String   @map("driver_id")
+  rideId         String?  @map("ride_id")
+  battery        Int?
+  speed          Float?
+  gpsAccuracy    Float?   @map("gps_accuracy")
+  heading        Float?
+  networkType    String?  @map("network_type") // 4G, 5G, WiFi, offline
+  signalStrength Int?     @map("signal_strength")
+  lat            Float?
+  lng            Float?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([driverId])
+  @@index([rideId])
+  @@index([createdAt])
+  @@map("driver_telemetry")
+}
+
+// ─── Ride Location (GPS bulk write log - admin owned) ───────
+model RideLocation {
+  id             String   @id @default(cuid())
+  rideId         String   @map("ride_id")
+  lat            Float
+  lng            Float
+  speed          Float?
+  heading        Float?
+  recordedAt     DateTime @default(now()) @map("recorded_at")
+
+  @@map("ride_locations")
+}
+
+// ─── Driver Wallet Transaction (admin owned ledger) ─────────
+model DriverWalletTransaction {
+  id             String   @id @default(cuid())
+  walletId       String?  @map("wallet_id")
+  driverId       String   @map("driver_id")
+  type           String
+  amount         Float
+  balanceAfter   Float    @map("balance_after")
+  method         String?
+  status         String   @default("completed")
+  reference      String?
+  description    String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("driver_wallet_transactions")
+}
+
+// ─── Payment Ledger (admin owned) ───────────────────────────
+model Payment {
+  id             String   @id @default(cuid())
+  transactionId  String   @unique @map("transaction_id")
+  rideId         String?  @map("ride_id")
+  customerId     String?  @map("customer_id")
+  driverId       String?  @map("driver_id")
+  type           String
+  amount         Float
+  fee            Float    @default(0)
+  netAmount      Float    @map("net_amount")
+  method         String
+  status         String   @default("completed")
+  description    String?
+  metadata       String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("payments")
+}

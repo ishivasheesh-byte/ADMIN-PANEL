@@ -1,0 +1,310 @@
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
+import { useSocket } from '../contexts/SocketContext'
+import { useTheme } from '../contexts/ThemeContext'
+import { formatTime, formatDate, getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
+import Icon from './Icon'
+
+const TYPE_COLORS = {
+  new_ride:            { dot: 'bg-blue-500',  bg: 'bg-blue-50',       icon: 'local_taxi' },
+  ride_accepted:       { dot: 'bg-green-500', bg: 'bg-green-50',      icon: 'check_circle' },
+  ride_started:        { dot: 'bg-orange-500',bg: 'bg-orange-50',     icon: 'play_arrow' },
+  ride_completed:      { dot: 'bg-green-500', bg: 'bg-green-50',      icon: 'flag' },
+  ride_cancelled:      { dot: 'bg-red-500',   bg: 'bg-red-50',        icon: 'cancel' },
+  driver_registered:   { dot: 'bg-blue-500',  bg: 'bg-blue-50',       icon: 'person_add' },
+  driver_approved:     { dot: 'bg-green-500', bg: 'bg-green-50',      icon: 'verified' },
+  driver_rejected:     { dot: 'bg-red-500',   bg: 'bg-red-50',        icon: 'person_off' },
+  driver_document_uploaded: { dot: 'bg-purple-500', bg: 'bg-purple-50', icon: 'badge' },
+  customer_complaint:  { dot: 'bg-orange-500',bg: 'bg-orange-50',     icon: 'support_agent' },
+  complaint_resolved:  { dot: 'bg-green-500', bg: 'bg-green-50',      icon: 'checklist' },
+  payment_received:    { dot: 'bg-green-500', bg: 'bg-green-50',      icon: 'payments' },
+  payment_failed:      { dot: 'bg-red-500',   bg: 'bg-red-50',        icon: 'payment' },
+  payment_refunded:    { dot: 'bg-orange-500',bg: 'bg-orange-50',     icon: 'currency_rupee' },
+  subscription_purchased: { dot: 'bg-purple-500', bg: 'bg-purple-50', icon: 'card_membership' },
+  subscription_expired:   { dot: 'bg-orange-500', bg: 'bg-orange-50', icon: 'card_membership' },
+  wallet_recharge:     { dot: 'bg-blue-500',  bg: 'bg-blue-50',       icon: 'account_balance_wallet' },
+  coupon_created:      { dot: 'bg-teal-500',  bg: 'bg-teal-50',       icon: 'local_offer' },
+  coupon_expired:      { dot: 'bg-orange-500',bg: 'bg-orange-50',     icon: 'sell' },
+  system_alert:        { dot: 'bg-amber-500', bg: 'bg-amber-50',      icon: 'warning' },
+  server_error:        { dot: 'bg-red-600',   bg: 'bg-red-50',        icon: 'bug_report' },
+  admin_login:         { dot: 'bg-indigo-500',bg: 'bg-indigo-50',     icon: 'login' },
+  maintenance:         { dot: 'bg-amber-500', bg: 'bg-amber-50',      icon: 'construction' },
+}
+
+const TYPE_ICONS_FALLBACK = {
+  sos: 'emergency',
+  sos_response: 'emergency',
+  payment: 'payments',
+  broadcast: 'campaign',
+}
+
+function getRelativeTime(ts) {
+  if (!ts) return ''
+  const now = Date.now()
+  const diff = now - (new Date(ts).getTime())
+  const mins = Math.floor(diff / 60000)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  return `${days}d ago`
+}
+
+function getNotifColor(n) {
+  const t = n.type || ''
+  if (TYPE_COLORS[t]) return TYPE_COLORS[t]
+  if (n.priority === 'critical') return { dot: 'bg-red-500', bg: 'bg-red-50', icon: 'warning' }
+  return { dot: 'bg-gray-400', bg: 'bg-gray-50', icon: 'notifications' }
+}
+
+function getNotifIcon(n) {
+  const t = n.type || ''
+  return TYPE_COLORS[t]?.icon || TYPE_ICONS_FALLBACK[t] || 'notifications'
+}
+
+export default function TopBar({ onMenuClick }) {
+  const { admin, logout } = useAuth()
+  const { connected, unreadSosCount, clearUnreadSos, unreadNotifCount, clearUnreadNotifs, liveNotifications, dismissNotification } = useSocket()
+  const { toggleTheme, isDark } = useTheme()
+  const navigate = useNavigate()
+  const [now, setNow] = useState(new Date())
+  const [timeFmt, setTimeFmt] = useState(getStoredTimeFormat())
+  const [dateFmt, setDateFmt] = useState(getStoredDateFormat())
+  const [showNotifPanel, setShowNotifPanel] = useState(false)
+  const [showQuickActions, setShowQuickActions] = useState(false)
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    const onChange = () => {
+      setTimeFmt(getStoredTimeFormat())
+      setDateFmt(getStoredDateFormat())
+    }
+    window.addEventListener('storage', onChange)
+    window.addEventListener('torkk-display-pref-change', onChange)
+    return () => {
+      window.removeEventListener('storage', onChange)
+      window.removeEventListener('torkk-display-pref-change', onChange)
+    }
+  }, [])
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.key === 'Escape') { setShowNotifPanel(false); setShowQuickActions(false) }
+    }
+    document.addEventListener('keydown', handler)
+    return () => { document.removeEventListener('keydown', handler) }
+  }, [])
+
+  const QUICK_ACTIONS = [
+    { label: 'Live Rides', icon: 'location_on', to: '/live-rides' },
+    { label: 'Ride Requests', icon: 'hail', to: '/ride-requests' },
+    { label: 'SOS Alerts', icon: 'emergency', to: '/sos-alerts' },
+    { label: 'Fare Management', icon: 'payments', to: '/fare-management' },
+    { label: 'Create Coupon', icon: 'local_offer', to: '/coupons' },
+    { label: 'View Analytics', icon: 'analytics', to: '/analytics' },
+  ]
+
+  const timeStr = formatTime(now, timeFmt)
+  const dateStr = formatDate(now, dateFmt)
+  const dayStr = now.toLocaleDateString('en-US', { weekday: 'long' })
+
+  const handleNotifClick = (n) => {
+    dismissNotification(n.id)
+    setShowNotifPanel(false)
+    if (n.targetUrl) navigate(n.targetUrl)
+  }
+
+  const visibleNotifs = liveNotifications.slice(0, 10)
+
+  return (
+    <header className="lg:ml-[260px] px-3 sm:px-6 lg:px-8 h-[72px] shrink-0 z-30 bg-surface/80 backdrop-blur-md border-b border-outline-variant flex items-center justify-between gap-2 sm:gap-4">
+      {/* ── Left: brand (mobile only, sidebar is hidden below lg) ── */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 lg:flex-1">
+        <button
+          onClick={onMenuClick}
+          aria-label="Open menu"
+          className="lg:hidden w-8 h-8 sm:w-9 sm:h-9 -ml-1 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors shrink-0"
+        >
+          <Icon name="menu" />
+        </button>
+        <div className="lg:hidden flex items-center gap-2 min-w-0">
+          <img src="/torkk_logo1.jpg" alt="Torkk" className="w-8 h-8 rounded-lg object-cover shrink-0" />
+          <span className="hidden sm:inline font-headline-md text-headline-md font-bold text-primary leading-none truncate">Torkk Admin</span>
+        </div>
+      </div>
+
+      {/* ── Right: action group ── */}
+      <div className="flex items-center gap-1 sm:gap-3 lg:gap-5 h-full shrink-0">
+        {/* Clock */}
+        <div className="hidden md:flex items-center gap-2 px-3 h-9 rounded-btn bg-surface-container-low border border-outline-variant/60">
+          <Icon name="schedule" size={18} className="text-primary" />
+          <span className="font-mono-data text-[12px] font-bold text-on-surface leading-none">{timeStr}</span>
+          <span className="w-px h-3.5 bg-outline-variant"></span>
+          <div className="text-right leading-tight">
+            <p className="text-[10px] text-secondary leading-none whitespace-nowrap">{dateStr}</p>
+            <p className="text-[9px] text-secondary/70 leading-none mt-0.5 capitalize whitespace-nowrap">{dayStr}</p>
+          </div>
+        </div>
+
+        {/* Theme toggle */}
+        <button onClick={toggleTheme} className="w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors" title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+          <Icon name={isDark ? 'light_mode' : 'dark_mode'} size={24} />
+        </button>
+
+        {/* SOS Alert Button */}
+        <button
+          onClick={() => { clearUnreadSos(); navigate('/sos-alerts') }}
+          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-surface-container-low transition-colors relative ${
+            unreadSosCount > 0 ? 'text-error animate-bounce' : ''
+          }`}
+          title="SOS Alerts"
+        >
+          <Icon name="emergency" size={24} />
+          {unreadSosCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-error text-on-error rounded-full text-[10px] font-bold px-1">
+              {unreadSosCount > 99 ? '99+' : unreadSosCount}
+            </span>
+          )}
+        </button>
+
+        {/* Notifications Bell */}
+        <div className="relative">
+          <button
+            onClick={() => { setShowNotifPanel(!showNotifPanel); setShowQuickActions(false); if (!showNotifPanel) clearUnreadNotifs(); }}
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors relative"
+          >
+            <Icon name="notifications" size={24} />
+            {unreadNotifCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-error text-on-error rounded-full text-[10px] font-bold px-1 animate-pulse">
+                {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+              </span>
+            )}
+          </button>
+          {showNotifPanel && (
+            <div className="fixed inset-0 z-40 sm:hidden bg-black/40" onClick={() => setShowNotifPanel(false)} />
+          )}
+          {showNotifPanel && (
+            <div className="fixed sm:absolute left-0 right-0 top-0 sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px] bg-surface border-b sm:border border-outline-variant rounded-b-xl sm:rounded-card shadow-2xl z-50 max-h-[100dvh] sm:max-h-[480px] overflow-hidden">
+              <div className="sm:hidden flex items-center justify-between p-3 border-b border-outline-variant">
+                <span className="text-label-md font-bold">Notifications</span>
+                <button onClick={() => setShowNotifPanel(false)} aria-label="Close notifications" className="w-8 h-8 rounded-btn flex items-center justify-center text-secondary hover:bg-surface-container-low transition-colors">
+                  <Icon name="close" size={18} />
+                </button>
+              </div>
+              <div className="hidden sm:flex p-3 border-b border-outline-variant justify-between items-center">
+                <span className="text-label-md font-bold">Notifications</span>
+                <span className="text-[10px] text-secondary">{liveNotifications.length > 0 ? `${liveNotifications.length} new` : ''}</span>
+              </div>
+              <div className="overflow-y-auto max-h-[360px]">
+                {visibleNotifs.length === 0 ? (
+                  <div className="p-8 text-center">
+                    <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-surface-container-low flex items-center justify-center">
+                      <Icon name="notifications_off" className="text-secondary" size={24} />
+                    </div>
+                    <p className="text-body-sm text-secondary">No new notifications</p>
+                  </div>
+                ) : (
+                  visibleNotifs.map((n) => {
+                    const colors = getNotifColor(n)
+                    const icon = n.icon || getNotifIcon(n)
+                    return (
+                      <div
+                        key={n.id}
+                        onClick={() => handleNotifClick(n)}
+                        className="px-4 py-3 border-b border-outline-variant last:border-0 flex items-start gap-3 hover:bg-surface-container-low cursor-pointer transition-all active:scale-[0.99]"
+                      >
+                        <div
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${colors.bg}`}
+                        >
+                          <Icon name={icon} className={colors.dot.replace('bg-', 'text-')} size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-body-sm font-semibold truncate">{n.title}</p>
+                            <span className="text-[10px] text-secondary whitespace-nowrap shrink-0">{getRelativeTime(n.timestamp)}</span>
+                          </div>
+                          <p className="text-[11px] text-secondary line-clamp-2 mt-0.5">{n.message}</p>
+                          {n.type === 'broadcast' && (
+                            <span className="text-[10px] text-purple-600 font-medium mt-1 inline-block">
+                              {n.channel?.toUpperCase()} {n.targetAudience ? `· ${n.targetAudience.replace(/_/g, ' ')}` : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+              <div
+                onClick={() => { setShowNotifPanel(false); navigate('/notifications/inbox') }}
+                className="p-3 border-t border-outline-variant text-center text-label-sm font-bold text-primary hover:bg-surface-container-low cursor-pointer transition-colors"
+              >
+                View All Notifications
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Quick Actions */}
+        <div className="relative">
+          <button
+            onClick={() => { setShowQuickActions(!showQuickActions); setShowNotifPanel(false) }}
+            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center transition-colors ${showQuickActions ? 'bg-primary-container text-primary' : 'text-on-surface-variant hover:text-primary hover:bg-surface-container-low'}`}
+            title="Quick actions"
+          >
+            <Icon name="bolt" size={24} />
+          </button>
+          {showQuickActions && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setShowQuickActions(false)} />
+              <div className="absolute right-0 top-full mt-2 w-60 bg-surface border border-outline-variant rounded-card shadow-2xl z-50 py-2 overflow-hidden">
+                <p className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-secondary">Quick Actions</p>
+                {QUICK_ACTIONS.map(a => (
+                  <button
+                    key={a.to}
+                    onClick={() => { setShowQuickActions(false); navigate(a.to) }}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-body-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors text-left"
+                  >
+                    <Icon name={a.icon} size={18} className="text-secondary shrink-0" />
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Divider */}
+        <div className="h-8 w-px bg-outline-variant hidden sm:block"></div>
+
+        {/* Profile + Logout */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <div className="hidden lg:block text-right leading-tight min-w-0 max-w-[140px]">
+            <p className="font-label-md text-label-md font-bold text-on-surface truncate">{admin?.name || 'Admin'}</p>
+            <p className="text-[10px] text-secondary capitalize truncate">{admin?.role?.replace(/_/g, ' ') || ''}</p>
+          </div>
+          {admin?.avatarUrl ? (
+            <img src={admin.avatarUrl} alt="" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-outline-variant shrink-0" />
+          ) : (
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-xs shrink-0">
+              {admin?.name ? admin.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : 'A'}
+            </div>
+          )}
+          <button
+            onClick={logout}
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-secondary hover:text-error hover:bg-surface-container-low transition-colors shrink-0"
+            title="Sign out"
+          >
+            <Icon name="logout" size={24} />
+          </button>
+        </div>
+      </div>
+    </header>
+  )
+}

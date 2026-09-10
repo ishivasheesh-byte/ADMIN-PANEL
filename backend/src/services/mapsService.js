@@ -1,0 +1,220 @@
+const axios = require('axios');
+
+const MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY;
+const MAPS_BASE = 'https://maps.googleapis.com/maps/api';
+
+function ensureApiKey() {
+  if (!MAPS_API_KEY || MAPS_API_KEY === 'YOUR_GOOGLE_MAPS_API_KEY_HERE') {
+    throw new Error('Google Maps API key not configured. Set GOOGLE_MAPS_API_KEY in .env');
+  }
+}
+
+// ─── Geocoding: Address → Lat/Lng ───────────────────────────────
+async function geocodeAddress(address) {
+  ensureApiKey();
+  const { data } = await axios.get(`${MAPS_BASE}/geocode/json`, {
+    params: { address, key: MAPS_API_KEY },
+  });
+
+  if (data.status !== 'OK' || !data.results.length) {
+    return { status: data.status, results: [] };
+  }
+
+  return {
+    status: 'OK',
+    results: data.results.map((r) => ({
+      formattedAddress: r.formatted_address,
+      lat: r.geometry.location.lat,
+      lng: r.geometry.location.lng,
+      placeId: r.place_id,
+      addressComponents: r.address_components,
+      types: r.types,
+    })),
+  };
+}
+
+// ─── Reverse Geocoding: Lat/Lng → Address ──────────────────────
+async function reverseGeocode(lat, lng) {
+  ensureApiKey();
+  const { data } = await axios.get(`${MAPS_BASE}/geocode/json`, {
+    params: { latlng: `${lat},${lng}`, key: MAPS_API_KEY },
+  });
+
+  if (data.status !== 'OK' || !data.results.length) {
+    return { status: data.status, results: [] };
+  }
+
+  return {
+    status: 'OK',
+    results: data.results.map((r) => ({
+      formattedAddress: r.formatted_address,
+      placeId: r.place_id,
+      addressComponents: r.address_components,
+    })),
+  };
+}
+
+// ─── Places Autocomplete ────────────────────────────────────────
+async function placesAutocomplete(input, options = {}) {
+  ensureApiKey();
+  const params = {
+    input,
+    key: MAPS_API_KEY,
+    ...(options.location && { location: `${options.location.lat},${options.location.lng}` }),
+    ...(options.radius && { radius: options.radius }),
+    ...(options.country && { components: `country:${options.country}` }),
+    types: options.types || 'geocode|establishment',
+  };
+
+  const { data } = await axios.get(`${MAPS_BASE}/place/autocomplete/json`, { params });
+
+  if (data.status !== 'OK') {
+    return { status: data.status, predictions: [] };
+  }
+
+  return {
+    status: 'OK',
+    predictions: data.predictions.map((p) => ({
+      placeId: p.place_id,
+      description: p.description,
+      structuredFormatting: p.structured_formatted,
+      types: p.types,
+      terms: p.terms,
+    })),
+  };
+}
+
+// ─── Place Details ──────────────────────────────────────────────
+async function getPlaceDetails(placeId) {
+  ensureApiKey();
+  const { data } = await axios.get(`${MAPS_BASE}/place/details/json`, {
+    params: {
+      place_id: placeId,
+      key: MAPS_API_KEY,
+      fields: 'formatted_address,geometry,place_id,name,types',
+    },
+  });
+
+  if (data.status !== 'OK') {
+    return { status: data.status, result: null };
+  }
+
+  return {
+    status: 'OK',
+    result: {
+      name: data.result.name,
+      formattedAddress: data.result.formatted_address,
+      lat: data.result.geometry.location.lat,
+      lng: data.result.geometry.location.lng,
+      placeId: data.result.place_id,
+      types: data.result.types,
+    },
+  };
+}
+
+// ─── Routes (Directions) ────────────────────────────────────────
+async function getRoute(origin, destination, options = {}) {
+  ensureApiKey();
+  const originStr = typeof origin === 'string' ? origin : `${origin.lat},${origin.lng}`;
+  const destStr = typeof destination === 'string' ? destination : `${destination.lat},${destination.lng}`;
+
+  const params = {
+    origin: originStr,
+    destination: destStr,
+    key: MAPS_API_KEY,
+    mode: options.mode || 'driving',
+    departure_time: options.departureTime || 'now',
+    traffic_model: options.trafficModel || 'best_guess',
+    alternatives: options.alternatives ? 'true' : 'false',
+  };
+
+  if (options.waypoints) {
+    params.waypoints = options.waypoints.map((w) =>
+      typeof w === 'string' ? w : `${w.lat},${w.lng}`
+    ).join('|');
+  }
+
+  const { data } = await axios.get(`${MAPS_BASE}/directions/json`, { params });
+
+  if (data.status !== 'OK' || !data.routes.length) {
+    return { status: data.status, routes: [] };
+  }
+
+  return {
+    status: 'OK',
+    routes: data.routes.map((route) => {
+      const leg = route.legs[0];
+      return {
+        summary: route.summary,
+        distance: {
+          text: leg.distance.text,
+          value: leg.distance.value, // meters
+        },
+        duration: {
+          text: leg.duration.text,
+          value: leg.duration.value, // seconds
+        },
+        durationInTraffic: leg.duration_in_traffic
+          ? { text: leg.duration_in_traffic.text, value: leg.duration_in_traffic.value }
+          : null,
+        startLocation: { lat: leg.start_location.lat, lng: leg.start_location.lng },
+        endLocation: { lat: leg.end_location.lat, lng: leg.end_location.lng },
+        startAddress: leg.start_address,
+        endAddress: leg.end_address,
+        polyline: route.overview_polyline.points,
+        steps: leg.steps.map((step) => ({
+          instruction: step.html_instructions?.replace(/<[^>]*>/g, ''),
+          distance: step.distance,
+          duration: step.duration,
+          startLocation: step.start_location,
+          endLocation: step.end_location,
+          polyline: step.polyline?.points,
+        })),
+        warnings: route.warnings,
+        bounds: route.bounds,
+      };
+    }),
+  };
+}
+
+// ─── Distance Matrix ────────────────────────────────────────────
+async function getDistanceMatrix(origins, destinations, options = {}) {
+  ensureApiKey();
+  const originStr = origins.map((o) => typeof o === 'string' ? o : `${o.lat},${o.lng}`).join('|');
+  const destStr = destinations.map((d) => typeof d === 'string' ? d : `${d.lat},${d.lng}`).join('|');
+
+  const { data } = await axios.get(`${MAPS_BASE}/distancematrix/json`, {
+    params: {
+      origins: originStr,
+      destinations: destStr,
+      key: MAPS_API_KEY,
+      mode: options.mode || 'driving',
+      departure_time: options.departureTime || 'now',
+    },
+  });
+
+  if (data.status !== 'OK') {
+    return { status: data.status, rows: [] };
+  }
+
+  return {
+    status: 'OK',
+    rows: data.rows.map((row) => ({
+      elements: row.elements.map((el) => ({
+        status: el.status,
+        distance: el.distance || null,
+        duration: el.duration || null,
+        durationInTraffic: el.duration_in_traffic || null,
+      })),
+    })),
+  };
+}
+
+module.exports = {
+  geocodeAddress,
+  reverseGeocode,
+  placesAutocomplete,
+  getPlaceDetails,
+  getRoute,
+  getDistanceMatrix,
+};

@@ -1,0 +1,51 @@
+{
+  "name": "torkk-admin-backend",
+  "version": "1.0.0",
+  "description": "Torkk women-only ride-hailing admin panel backend",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "node --watch src/app.js",
+    "db:generate": "npx prisma generate",
+    "db:setup": "node db/createDb.js",
+    "db:push": "node db/createDb.js",
+    "db:migrate": "echo \"Migrations disabled: db is shared with the Go backend. Use `npm run db:setup` instead.\"",
+    "db:seed": "node db/createDb.js",
+    "db:reset": "echo \"Reset disabled: prisma db push/reset would drop real app tables. Use `npm run db:setup` instead.\"",
+    "db:studio": "npx prisma studio",
+    "test:sos": "node test-sos-simulator.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "axios": "^1.18.1",
+    "bcryptjs": "^3.0.3",
+    "bullmq": "^5.80.9",
+    "cloudinary": "^2.10.0",
+    "compression": "^1.8.1",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.6.0",
+    "express-validator": "^7.3.2",
+    "firebase-admin": "^14.2.0",
+    "helmet": "^8.3.0",
+    "hpp": "^0.2.3",
+    "ioredis": "^5.11.1",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.11.0",
+    "multer": "^2.2.0",
+    "nodemailer": "^9.0.3",
+    "pg": "^8.13.1",
+    "razorpay": "^2.9.8",
+    "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0",
+    "socket.io-client": "^4.8.3"
+  }
+}

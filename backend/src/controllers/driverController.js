@@ -1,0 +1,379 @@
+const { query, q1, tx } = require('../config/pg');
+const { AppError } = require('../middleware/errorHandler');
+const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
+const { sendToDriver } = require('../services/pushService');
+const { createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
+
+const DRIVER_SELECT = `
+  d.id,
+  d.full_name AS "name",
+  d.email,
+  d.phone,
+  d.gender,
+  d.dob,
+  d.profile_photo_url AS "profilePhotoUrl",
+  d.aadhaar_number AS "aadhaarNumber",
+  d.driving_licence_number AS "drivingLicenceNumber",
+  d.rc_number AS "rcNumber",
+  COALESCE(d.is_verified, FALSE) AS "isVerified",
+  COALESCE(d.rating, 0)::float8 AS "avgRating",
+  COALESCE(d.is_active, TRUE) AS "isActive",
+  COALESCE(d.is_online, FALSE) AS "isOnline",
+  d.vehicle_type AS "vehicleType",
+  CONCAT('DRV-', LPAD(d.id::text, 4, '0')) AS "driverCode",
+  (SELECT count(*)::int FROM rides r WHERE r.driver_id = d.id AND r.status = 'completed') AS "totalRides",
+  COALESCE(dw.balance, 0)::float8 AS "walletBalance",
+  COALESCE(dw.total_earnings, 0)::float8 AS "totalEarnings",
+  v.plate_number AS "plateNumber",
+  v.model AS "vehicleModel",
+  v.vehicle_type AS "vehicleVehicleType",
+  d.created_at AS "createdAt",
+  d.created_at AS "updatedAt"
+`;
+
+function statusExpr() {
+  return `CASE WHEN NOT COALESCE(d.is_active, TRUE) THEN 'suspended'
+              WHEN COALESCE(d.is_online, FALSE) THEN 'online'
+              ELSE 'offline' END`;
+}
+
+exports.create = async (req, res, next) => {
+  try {
+    const { name, email, phone, gender, vehicleType, vehicleModel, vehiclePlate } = req.body;
+
+    if (!name || !phone) {
+      throw new AppError('Name and phone are required.', 400);
+    }
+
+    const existing = await q1(`SELECT id FROM drivers WHERE phone = $1`, [phone]);
+    if (existing) throw new AppError('A driver with this phone already exists.', 409);
+
+    const driver = await tx(async (c) => {
+      const d = await c.q1(`
+        INSERT INTO drivers (full_name, email, phone, gender, is_verified, is_active, is_online, vehicle_type, created_at)
+        VALUES ($1, $2, $3, $4, FALSE, TRUE, FALSE, $5, NOW())
+        RETURNING id
+      `, [name, email || null, phone, gender || 'female', vehicleType || 'cab']);
+
+      if (vehicleModel || vehiclePlate) {
+        await c.query(`
+          INSERT INTO vehicles (driver_id, vehicle_type, plate_number, model)
+          VALUES ($1, $2, $3, $4)
+        `, [d.id, vehicleType || 'cab', vehiclePlate || `TMP-${d.id}`, vehicleModel || null]);
+      }
+
+      await c.query(`
+        INSERT INTO driver_wallets (driver_id, balance, total_earnings)
+        VALUES ($1, 0.00, 0.00) ON CONFLICT (driver_id) DO NOTHING
+      `, [d.id]);
+
+      return d;
+    });
+
+    const created = await q1(`
+      SELECT ${DRIVER_SELECT}, ${statusExpr()} AS status
+      FROM drivers d
+      LEFT JOIN driver_wallets dw ON dw.driver_id = d.id
+      LEFT JOIN vehicles v ON v.driver_id = d.id
+      WHERE d.id = $1
+    `, [driver.id]);
+    if (created) created.vehicle = buildVehicle(created);
+
+    createNotificationForAllAdmins({
+      type: 'driver_registered',
+      title: 'New Driver Created',
+      message: `${created.name} (${created.driverCode}) added`,
+      metadata: { targetId: created.id },
+    });
+
+    res.status(201).json({ success: true, message: 'Driver created', data: created });
+  } catch (error) {
+    next(error);
+  }
+};
+
+function buildVehicle(row) {
+  return {
+    make: null,
+    model: row.vehicleModel || null,
+    plateNumber: row.plateNumber || null,
+    color: null,
+    vehicleType: row.vehicleVehicleType || row.vehicleType || null,
+  };
+}
+
+exports.getAll = async (req, res, next) => {
+  try {
+    const { page, limit, skip } = calculatePagination(req.query.page, req.query.limit);
+    const { search, status, isVerified, gender, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
+
+    const where = ['1=1'];
+    const params = [];
+    if (search) {
+      params.push(`%${search}%`);
+      const i = params.length;
+      where.push(`(d.full_name ILIKE $${i} OR d.email ILIKE $${i} OR d.phone ILIKE $${i} OR d.id::text = $${i})`);
+    }
+    if (status === 'suspended') where.push('COALESCE(d.is_active, TRUE) = FALSE');
+    else if (status === 'online') where.push('COALESCE(d.is_active, TRUE) = TRUE AND COALESCE(d.is_online, FALSE) = TRUE');
+    else if (status === 'offline') where.push('COALESCE(d.is_active, TRUE) = TRUE AND COALESCE(d.is_online, FALSE) = FALSE');
+    if (isVerified === 'true') where.push('COALESCE(d.is_verified, FALSE) = TRUE');
+    else if (isVerified === 'false') where.push('COALESCE(d.is_verified, FALSE) = FALSE');
+    if (gender) { params.push(gender.toLowerCase()); where.push(`d.gender ILIKE $${params.length}`); }
+
+    if (req.query.available === 'true') {
+      const { rows } = await query(`SELECT DISTINCT driver_id FROM rides WHERE status IN ('accepted', 'in_progress') AND driver_id IS NOT NULL`);
+      if (rows.length) {
+        const ids = rows.map((r) => r.driverId);
+        where.push(`d.id NOT IN (${ids.map((_, i) => `$${params.length + i + 1}`).join(', ')})`);
+        params.push(...ids);
+      }
+    }
+
+    const sortCol = sortBy === 'name' ? 'd.full_name' : sortBy === 'phone' ? 'd.phone' : 'd.created_at';
+    const dir = String(sortOrder).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
+    const base = `FROM drivers d
+      LEFT JOIN driver_wallets dw ON dw.driver_id = d.id
+      LEFT JOIN vehicles v ON v.driver_id = d.id
+      WHERE ${where.join(' AND ')}`;
+
+    const [data, countRes] = await Promise.all([
+      query(`SELECT ${DRIVER_SELECT}, ${statusExpr()} AS status ${base} ORDER BY ${sortCol} ${dir} LIMIT ${limit} OFFSET ${skip}`, params),
+      query(`SELECT count(*)::int AS total ${base}`, params),
+    ]);
+
+    data.rows.forEach((r) => { r.vehicle = buildVehicle(r); });
+
+    res.json({ success: true, data: data.rows, pagination: formatPaginationResponse(countRes.rows[0].total, page, limit) });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getStats = async (req, res, next) => {
+  try {
+    const stats = await q1(`
+      SELECT
+        (SELECT count(*)::int FROM drivers) AS "totalDrivers",
+        (SELECT count(*)::int FROM drivers WHERE COALESCE(is_online, FALSE) = TRUE AND COALESCE(is_active, TRUE) = TRUE) AS "activeNow",
+        (SELECT COALESCE(AVG(rating), 0)::float8 FROM drivers) AS "averageRating"
+    `);
+    const onlineRate = stats.totalDrivers > 0 ? Math.round((stats.activeNow / stats.totalDrivers) * 100) : 0;
+    res.json({ success: true, data: { ...stats, onlineRate } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getPendingVerification = async (req, res, next) => {
+  try {
+    const { rows } = await query(`
+      SELECT ${DRIVER_SELECT}, ${statusExpr()} AS status
+      FROM drivers d
+      LEFT JOIN driver_wallets dw ON dw.driver_id = d.id
+      LEFT JOIN vehicles v ON v.driver_id = d.id
+      WHERE COALESCE(d.is_verified, FALSE) = FALSE
+      ORDER BY d.created_at ASC
+    `);
+
+    const docRows = await query(`
+      SELECT driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus"
+      FROM driver_documents
+    `);
+
+    const docsByDriver = {};
+    docRows.rows.forEach((doc) => {
+      (docsByDriver[doc.driverId] = docsByDriver[doc.driverId] || []).push(doc);
+    });
+
+    const formatted = rows.map((d) => {
+      d.vehicle = buildVehicle(d);
+      const docs = docsByDriver[d.id] || [];
+      const approved = docs.filter((doc) => doc.verificationStatus === 'APPROVED').length;
+      const total = docs.length || 4;
+      const has = (t) => docs.some((doc) => doc.docType === t && doc.verificationStatus === 'APPROVED');
+      return {
+        ...d,
+        documentProgress: `${approved}/${total}`,
+        docs: {
+          license: has('DRIVING_LICENCE'),
+          aadhaar: has('AADHAAR'),
+          rc: Boolean(d.rcNumber),
+          police: false,
+        },
+      };
+    });
+
+    res.json({ success: true, data: formatted });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getById = async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const driver = await q1(`
+      SELECT ${DRIVER_SELECT}, ${statusExpr()} AS status
+      FROM drivers d
+      LEFT JOIN driver_wallets dw ON dw.driver_id = d.id
+      LEFT JOIN vehicles v ON v.driver_id = d.id
+      WHERE d.id = $1
+    `, [id]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+
+    const [documents, rides] = await Promise.all([
+      query(`
+        SELECT doc_id AS "id", doc_type AS "documentType", extracted_data AS "extractedData",
+          verification_status AS "verificationStatus", uploaded_at AS "createdAt"
+        FROM driver_documents WHERE driver_id = $1 ORDER BY uploaded_at DESC
+      `, [id]),
+      query(`
+        SELECT id, CONCAT('RK-', LPAD(id::text, 4, '0')) AS "rideNumber", pickup_address AS "originAddress", drop_address AS "destAddress",
+          status, estimated_fare::float8 AS "fareFinal", driver_earnings::float8 AS "driverEarnings",
+          created_at AS "createdAt"
+        FROM rides WHERE driver_id = $1 ORDER BY created_at DESC LIMIT 5
+      `, [id]),
+    ]);
+
+    driver.vehicle = buildVehicle(driver);
+    driver.documents = documents.rows.map((doc) => ({ ...doc, status: doc.verificationStatus }));
+    driver.rides = rides.rows;
+
+    res.json({ success: true, data: driver });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.update = async (req, res, next) => {
+  try {
+    const { name, email, phone, status } = req.body;
+    const sets = [];
+    const params = [];
+    if (name) { params.push(name); sets.push(`full_name = $${params.length}`); }
+    if (email) { params.push(email); sets.push(`email = $${params.length}`); }
+    if (phone) { params.push(phone); sets.push(`phone = $${params.length}`); }
+    if (status === 'online' || status === 'offline' || status === 'suspended' || status === 'active') {
+      if (status === 'suspended') { params.push(false); sets.push(`is_active = $${params.length}`); }
+      else {
+        params.push(true); sets.push(`is_active = $${params.length}`);
+        if (status === 'online') { params.push(true); sets.push(`is_online = $${params.length}`); }
+        if (status === 'offline') { params.push(false); sets.push(`is_online = $${params.length}`); }
+      }
+    }
+    if (sets.length === 0) throw new AppError('No fields to update.', 400);
+
+    params.push(req.params.id);
+    const driver = await q1(`
+      UPDATE drivers SET ${sets.join(', ')} WHERE id = $${params.length}
+      RETURNING id, full_name AS "name", phone,
+        CASE WHEN NOT COALESCE(is_active, TRUE) THEN 'suspended'
+             WHEN COALESCE(is_online, FALSE) THEN 'online' ELSE 'offline' END AS status
+    `, params);
+    if (!driver) throw new AppError('Driver not found.', 404);
+    res.json({ success: true, message: 'Driver updated', data: driver });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.suspend = async (req, res, next) => {
+  try {
+    const driver = await q1(`
+      UPDATE drivers SET is_active = FALSE, is_online = FALSE WHERE id = $1
+      RETURNING id, full_name AS "name", phone, CONCAT('DRV-', LPAD(id::text, 4, '0')) AS "driverCode"
+    `, [req.params.id]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+
+    sendToDriver(driver.id, 'Account Suspended', 'Your driver account has been suspended. Please contact support for more information.', { status: 'suspended' }).catch(() => {});
+    createNotificationForAllAdmins({
+      type: 'system_alert',
+      title: 'Driver Suspended',
+      message: `${driver.name} (${driver.driverCode}) has been suspended`,
+      metadata: { targetId: driver.id },
+    });
+    res.json({ success: true, message: 'Driver suspended', data: { id: driver.id, status: 'suspended' } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.activate = async (req, res, next) => {
+  try {
+    const driver = await q1(`
+      UPDATE drivers SET is_active = TRUE WHERE id = $1
+      RETURNING id, full_name AS "name", phone, CONCAT('DRV-', LPAD(id::text, 4, '0')) AS "driverCode"
+    `, [req.params.id]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+
+    sendToDriver(driver.id, 'Account Activated', 'Your driver account has been reactivated. You can now go online and accept rides.', { status: 'active' }).catch(() => {});
+    createNotificationForAllAdmins({
+      type: 'driver_approved',
+      title: 'Driver Activated',
+      message: `${driver.name} (${driver.driverCode}) has been activated`,
+      metadata: { targetId: driver.id },
+    });
+    res.json({ success: true, message: 'Driver activated', data: { id: driver.id, status: 'active' } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.pause = async (req, res, next) => {
+  try {
+    const driver = await q1(`UPDATE drivers SET is_online = FALSE WHERE id = $1 RETURNING id`, [req.params.id]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+    res.json({ success: true, message: 'Driver paused (set to offline)', data: { id: driver.id, status: 'offline' } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.deactivate = async (req, res, next) => {
+  try {
+    const driver = await q1(`UPDATE drivers SET is_active = FALSE, is_online = FALSE WHERE id = $1 RETURNING id`, [req.params.id]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+    res.json({ success: true, message: 'Driver deactivated', data: { id: driver.id, status: 'suspended' } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.exportCsv = async (req, res, next) => {
+  try {
+    const { rows } = await query(`
+      SELECT ${DRIVER_SELECT}, ${statusExpr()} AS status
+      FROM drivers d
+      LEFT JOIN driver_wallets dw ON dw.driver_id = d.id
+      LEFT JOIN vehicles v ON v.driver_id = d.id
+      ORDER BY d.created_at DESC
+    `);
+
+    const header = 'Name,Phone,Email,Status,Verified,Rating,Total Rides,Total Earnings,Vehicle Make,Vehicle Model,Plate Number,Vehicle Type,Vehicle Color,Created At\n';
+    const body = rows.map((d) => {
+      const rating = Number(d.avgRating || 0).toFixed(2);
+      const created = d.createdAt ? new Date(d.createdAt).toISOString().split('T')[0] : '';
+      return `"${(d.name || '').replace(/"/g, '""')}","${d.phone || ''}","${d.email || ''}","${d.status || ''}","${d.isVerified}","${rating}","${d.totalRides || 0}","${d.totalEarnings || 0}","${d.vehicle?.make || ''}","${d.vehicle?.model || ''}","${d.vehicle?.plateNumber || ''}","${d.vehicle?.vehicleType || ''}","${d.vehicle?.color || ''}","${created}"`;
+    }).join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="drivers.csv"');
+    res.send(header + body);
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.remove = async (req, res, next) => {
+  try {
+    const driver = await q1(`
+      UPDATE drivers SET is_active = FALSE, is_online = FALSE, full_name = COALESCE(full_name, '') || ' (deleted)'
+      WHERE id = $1 RETURNING id
+    `, [req.params.id]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+    res.json({ success: true, message: 'Driver deleted' });
+  } catch (error) {
+    next(error);
+  }
+};

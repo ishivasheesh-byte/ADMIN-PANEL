@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: torkk-admin-backend
+    rootDir: backend
+    runtime: node
+    region: singapore
+    buildCommand: npm install && npm run db:generate
+    startCommand: node src/app.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # DATABASE_URL must point to the SAME operational database (torkk_db) used by
+      # the customer/driver app backend (trokk-user-BE). This is a shared database —
+      # do NOT provision a separate one (that would create duplicate app data).
+      # Set the full connection string manually in the Render dashboard, e.g.
+      # postgresql://user:pass@host:5432/torkk_db?sslmode=require
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: "https://admin.torkk.in"
+      - key: PORT
+        value: 5000
+      # ─── Required: Super Admin credentials ─────────────────────
+      # Set these manually in Render dashboard (never commit secrets):
+      # - key: SUPER_ADMIN_EMAIL       value: admin@yourdomain.com
+      # - key: SUPER_ADMIN_PASSWORD    value: <strong-password>
+      # - key: SUPER_ADMIN_NAME        value: "Super Admin"
+      # Without these, no admin user will exist and login is impossible.
+      # ────────────────────────────────────────────────────────────
+      # REDIS_URL or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN
+      # Set manually in Render dashboard — auto-converts to rediss:// for ioredis

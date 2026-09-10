@@ -1,0 +1,61 @@
+const router = require('express').Router();
+const { query, param, body } = require('express-validator');
+const driverController = require('../controllers/driverController');
+const { authenticate, authorizePermission } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+
+router.use(authenticate);
+
+router.post('/', authorizePermission('drivers.create'), [
+  body('name').trim().notEmpty(),
+  body('email').isEmail().normalizeEmail(),
+  body('phone').trim().notEmpty(),
+  body('password').isLength({ min: 6 }),
+  body('city').trim().notEmpty(),
+  body('gender').optional().isIn(['male', 'female', 'other']),
+  body('vehicleType').optional().isIn(['bike', 'auto', 'cab', 'cab_ev', 'cab_xl']),
+  body('vehicleMake').optional().trim(),
+  body('vehicleModel').optional().trim(),
+  body('vehicleYear').optional().isInt({ min: 2000, max: 2030 }),
+  body('vehicleColor').optional().trim(),
+  body('vehiclePlate').optional().trim(),
+  validate,
+], driverController.create);
+
+router.get('/', authorizePermission('drivers.read'), [
+  query('page').optional().isInt({ min: 1 }),
+  query('limit').optional().isInt({ min: 1, max: 100 }),
+  query('search').optional().trim(),
+  query('city').optional().trim(),
+  query('status').optional().isIn(['online', 'offline', 'suspended']),
+  query('isVerified').optional().isBoolean(),
+  query('gender').optional().isIn(['male', 'female', 'other']),
+  validate,
+], driverController.getAll);
+
+router.get('/stats', authorizePermission('drivers.read'), driverController.getStats);
+router.get('/export', authorizePermission('drivers.read'), driverController.exportCsv);
+router.get('/pending-verification', authorizePermission('drivers.read'), driverController.getPendingVerification);
+
+router.get('/:id', authorizePermission('drivers.read'), [
+  param('id').notEmpty(),
+  validate,
+], driverController.getById);
+
+router.put('/:id', authorizePermission('drivers.update'), [
+  param('id').notEmpty(),
+  body('name').optional().trim().notEmpty(),
+  body('email').optional().isEmail().normalizeEmail(),
+  body('phone').optional().trim(),
+  body('city').optional().trim(),
+  body('status').optional().isIn(['online', 'offline', 'suspended']),
+  validate,
+], driverController.update);
+
+router.post('/:id/suspend', authorizePermission('drivers.suspend'), [param('id').notEmpty(), validate], driverController.suspend);
+router.post('/:id/activate', authorizePermission('drivers.suspend'), [param('id').notEmpty(), validate], driverController.activate);
+router.post('/:id/pause', authorizePermission('drivers.update'), [param('id').notEmpty(), validate], driverController.pause);
+router.post('/:id/deactivate', authorizePermission('drivers.update'), [param('id').notEmpty(), validate], driverController.deactivate);
+router.delete('/:id', authorizePermission('drivers.delete'), [param('id').notEmpty(), validate], driverController.remove);
+
+module.exports = router;

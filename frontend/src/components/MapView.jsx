@@ -1,0 +1,405 @@
+import { useCallback, useRef, useState, useEffect } from 'react';
+import { GoogleMap, useJsApiLoader, Marker, InfoWindow, Polyline } from '@react-google-maps/api';
+
+const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY || '';
+const DEFAULT_CENTER = { lat: 28.6139, lng: 77.2090 };
+const MAP_STYLES = { width: '100%', height: '100%' };
+const LIBRARIES = ['places'];
+
+const mapOptions = {
+  disableDefaultUI: false,
+  zoomControl: true,
+  streetViewControl: false,
+  fullscreenControl: false,
+  mapTypeControl: false,
+  styles: [
+    { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+    { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+  ],
+};
+
+function getMarkerColor(driver) {
+  if (driver.hasActiveSos) return { fill: '#dc2626', glow: '#ef4444' };
+  if (!driver.location) return { fill: '#6b7280', glow: '#9ca3af' };
+  if (driver.status !== 'in_progress' && driver.status !== 'driver_assigned') return { fill: '#16a34a', glow: '#22c55e' };
+  const dg = (driver.gender || '').toLowerCase();
+  const cg = (driver.customer?.gender || '').toLowerCase();
+  if (dg === 'female' && cg === 'female') return { fill: '#7c3aed', glow: '#8b5cf6' };
+  if (dg === 'male' && cg === 'male') return { fill: '#2563eb', glow: '#3b82f6' };
+  if (dg === 'male' && cg === 'female') return { fill: '#d97706', glow: '#f59e0b' };
+  if (dg === 'female' && cg === 'male') return { fill: '#0d9488', glow: '#14b8a6' };
+  return { fill: '#7c3aed', glow: '#8b5cf6' };
+}
+
+function getGenderSymbol(gender) {
+  if (!gender) return '';
+  const g = gender.toLowerCase();
+  if (g === 'female') return '\u2640';
+  if (g === 'male') return '\u2642';
+  return '';
+}
+
+function getHeadingLabel(heading) {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  return dirs[Math.round((heading || 0) / 45) % 8];
+}
+
+function getNetworkLabel(network) {
+  if (!network) return 'Offline';
+  return network.toUpperCase();
+}
+
+function getStatusLabel(status) {
+  const map = {
+    in_progress: 'In Progress',
+    driver_assigned: 'Driver Assigned',
+    driver_arriving: 'Driver Arriving',
+    arrived_pickup: 'Arrived at Pickup',
+    waiting_for_otp: 'Waiting for OTP',
+    searching: 'Searching',
+    requested: 'Requested',
+    completed: 'Completed',
+    cancelled: 'Cancelled',
+  };
+  return map[status] || status;
+}
+
+function decodePolyline(encoded) {
+  const points = [];
+  let index = 0, lat = 0, lng = 0;
+  while (index < encoded.length) {
+    let b, shift = 0, result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+    shift = 0; result = 0;
+    do {
+      b = encoded.charCodeAt(index++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20);
+    lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+    points.push({ lat: lat / 1e5, lng: lng / 1e5 });
+  }
+  return points;
+}
+
+export default function MapView({
+  center = DEFAULT_CENTER,
+  zoom = 12,
+  drivers = [],
+  selectedDriverId = null,
+  route = null,
+  completedRoutePath = null,
+  origin = null,
+  destination = null,
+  onDriverClick = null,
+  mapType = 'roadmap',
+  showTraffic = false,
+  className = '',
+  style = {},
+}) {
+  const { isLoaded, loadError } = useJsApiLoader({
+    googleMapsApiKey: MAPS_KEY,
+    libraries: LIBRARIES,
+  });
+
+  const mapRef = useRef(null);
+  const trafficRef = useRef(null);
+  const [selectedInfo, setSelectedInfo] = useState(null);
+
+  const onLoad = useCallback((map) => {
+    mapRef.current = map;
+  }, []);
+
+  useEffect(() => {
+    if (!isLoaded || !mapRef.current) return;
+    if (drivers.length === 0 && !origin && !destination) return;
+    const bounds = new window.google.maps.LatLngBounds();
+    drivers.forEach((d) => {
+      if (d.location?.lat && d.location?.lng) {
+        bounds.extend({ lat: d.location.lat, lng: d.location.lng });
+      }
+    });
+    if (origin) bounds.extend({ lat: origin.lat, lng: origin.lng });
+    if (destination) bounds.extend({ lat: destination.lat, lng: destination.lng });
+    if (bounds.isEmpty?.()) return;
+    mapRef.current.fitBounds(bounds, 60);
+  }, [isLoaded, drivers, origin, destination]);
+
+  useEffect(() => {
+    if (!isLoaded || !mapRef.current) return;
+    if (selectedDriverId) {
+      const driver = drivers.find((d) => d.id === selectedDriverId);
+      if (driver?.location?.lat) {
+        mapRef.current.panTo({ lat: driver.location.lat, lng: driver.location.lng });
+        mapRef.current.setZoom(15);
+      }
+    }
+  }, [isLoaded, selectedDriverId, drivers]);
+
+  useEffect(() => {
+    if (!isLoaded || !mapRef.current || !window.google) return;
+    if (showTraffic) {
+      if (!trafficRef.current) {
+        trafficRef.current = new window.google.maps.TrafficLayer();
+        trafficRef.current.setMap(mapRef.current);
+      }
+    } else if (trafficRef.current) {
+      trafficRef.current.setMap(null);
+      trafficRef.current = null;
+    }
+    return () => {
+      if (trafficRef.current && mapRef.current) {
+        trafficRef.current.setMap(null);
+        trafficRef.current = null;
+      }
+    };
+  }, [isLoaded, showTraffic]);
+
+  if (loadError) {
+    return (
+      <div className="flex items-center justify-center bg-slate-900 text-white/60" style={style}>
+        <div className="text-center p-4">
+          <p className="text-sm font-bold mb-1">Map unavailable</p>
+          <p className="text-xs">Check the Google Maps API key, billing, and Maps JavaScript API access</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isLoaded) {
+    return (
+      <div className="flex items-center justify-center bg-slate-900" style={style}>
+        <div className="animate-spin w-6 h-6 border-2 border-primary border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  const routePath = route?.[0]?.polyline ? decodePolyline(route[0].polyline) : [];
+  const halfIdx = Math.floor(routePath.length / 2);
+  const completedPath = completedRoutePath || routePath.slice(0, halfIdx);
+  const remainingPath = routePath.slice(halfIdx);
+
+  return (
+    <div className={className} style={style}>
+      <GoogleMap
+        mapContainerStyle={MAP_STYLES}
+        center={center}
+        zoom={zoom}
+        onLoad={onLoad}
+        options={{
+          ...mapOptions,
+          mapTypeId: mapType,
+          styles: mapType === 'roadmap' ? mapOptions.styles : undefined,
+        }}
+      >
+        {completedPath.length > 0 && (
+          <Polyline
+            path={completedPath}
+            options={{ strokeColor: '#16a34a', strokeOpacity: 0.9, strokeWeight: 5 }}
+          />
+        )}
+
+        {remainingPath.length > 0 && (
+          <Polyline
+            path={remainingPath}
+            options={{
+              strokeColor: '#2563eb',
+              strokeOpacity: 0.9,
+              strokeWeight: 5,
+              icons: [{
+                offset: '0',
+                repeat: '30px',
+                icon: {
+                  path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                  scale: 3,
+                  strokeColor: '#2563eb',
+                  fillColor: '#2563eb',
+                  fillOpacity: 1,
+                },
+              }],
+            }}
+          />
+        )}
+
+        {routePath.length > 0 && completedPath.length === 0 && (
+          <Polyline
+            path={routePath}
+            options={{
+              strokeColor: '#170338',
+              strokeOpacity: 0.8,
+              strokeWeight: 4,
+              icons: [{
+                offset: '0',
+                repeat: '20px',
+                icon: {
+                  path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                  scale: 3,
+                  strokeColor: '#170338',
+                  fillColor: '#170338',
+                  fillOpacity: 1,
+                },
+              }],
+            }}
+          />
+        )}
+
+        {origin && (
+          <Marker
+            position={{ lat: origin.lat, lng: origin.lng }}
+            icon={{
+              url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="#16a34a" stroke="white" stroke-width="3"/><text x="14" y="18" text-anchor="middle" fill="white" font-size="11" font-weight="bold" font-family="sans-serif">P</text></svg>'),
+              scaledSize: new window.google.maps.Size(28, 28),
+              anchor: new window.google.maps.Point(14, 14),
+            }}
+          />
+        )}
+
+        {destination && (
+          <Marker
+            position={{ lat: destination.lat, lng: destination.lng }}
+            icon={{
+              url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="#dc2626" stroke="white" stroke-width="3"/><text x="14" y="18" text-anchor="middle" fill="white" font-size="11" font-weight="bold" font-family="sans-serif">D</text></svg>'),
+              scaledSize: new window.google.maps.Size(28, 28),
+              anchor: new window.google.maps.Point(14, 14),
+            }}
+          />
+        )}
+
+        {drivers.map((driver) => {
+          if (!driver.location?.lat || !driver.location?.lng) return null;
+          const isSelected = driver.id === selectedDriverId;
+          const rotation = driver.location.heading || 0;
+          const colors = getMarkerColor(driver);
+          const genderSymbol = getGenderSymbol(driver.gender);
+
+          const markerSize = isSelected ? 44 : 36;
+          const fontSize = isSelected ? 14 : 12;
+
+          return (
+            <Marker
+              key={driver.id}
+              position={{ lat: driver.location.lat, lng: driver.location.lng }}
+              icon={{
+                url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+                  `<svg xmlns="http://www.w3.org/2000/svg" width="${markerSize}" height="${markerSize}" viewBox="0 0 ${markerSize} ${markerSize}">
+                    <defs>
+                      <filter id="glow-${driver.id}" x="-50%" y="-50%" width="200%" height="200%">
+                        <feGaussianBlur stdDeviation="3" result="blur"/>
+                        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                      </filter>
+                    </defs>
+                    ${isSelected ? `<circle cx="${markerSize/2}" cy="${markerSize/2}" r="${markerSize/2-2}" fill="${colors.fill}" opacity="0.3" filter="url(#glow-${driver.id})"/>` : ''}
+                    <g transform="rotate(${rotation}, ${markerSize/2}, ${markerSize/2})">
+                      <circle cx="${markerSize/2}" cy="${markerSize/2}" r="${markerSize/2-4}" fill="${colors.fill}" stroke="white" stroke-width="3"/>
+                      <text x="${markerSize/2}" y="${markerSize/2+5}" text-anchor="middle" fill="white" font-size="${fontSize}" font-family="sans-serif" font-weight="bold">${genderSymbol || 'D'}</text>
+                    </g>
+                    ${driver.hasActiveSos ? `<circle cx="${markerSize/2}" cy="${markerSize/2}" r="${markerSize/2-2}" fill="none" stroke="#ef4444" stroke-width="2" opacity="0.7"><animate attributeName="r" from="${markerSize/2-4}" to="${markerSize/2+4}" dur="1s" repeatCount="indefinite"/><animate attributeName="opacity" from="0.7" to="0" dur="1s" repeatCount="indefinite"/></circle>` : ''}
+                  </svg>`
+                ),
+                scaledSize: new window.google.maps.Size(markerSize, markerSize),
+                anchor: new window.google.maps.Point(markerSize / 2, markerSize / 2),
+              }}
+              onClick={() => {
+                setSelectedInfo(driver);
+                onDriverClick?.(driver);
+              }}
+            />
+          );
+        })}
+
+        {selectedInfo?.location?.lat && (
+          <InfoWindow
+            position={{ lat: selectedInfo.location.lat, lng: selectedInfo.location.lng }}
+            onCloseClick={() => setSelectedInfo(null)}
+            options={{ pixelOffset: { width: 0, height: -24 } }}
+          >
+            <div style={{ fontFamily: 'Inter, sans-serif', padding: '6px', minWidth: '240px', maxWidth: '280px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '14px', color: '#170338', margin: 0 }}>{selectedInfo.name}</div>
+                  <div style={{ fontSize: '11px', color: '#6b7280', margin: '2px 0 0' }}>ID: {selectedInfo.id?.slice(0, 8)}</div>
+                </div>
+                <div style={{
+                  padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 700,
+                  background: selectedInfo.gender === 'female' ? '#faf5ff' : '#eff6ff',
+                  color: selectedInfo.gender === 'female' ? '#7c3aed' : '#2563eb',
+                }}>
+                  {selectedInfo.gender === 'female' ? '♀ Female' : selectedInfo.gender === 'male' ? '♂ Male' : selectedInfo.gender}
+                </div>
+              </div>
+
+              {selectedInfo.customer && (
+                <div style={{ fontSize: '12px', color: '#374151', marginBottom: '6px', padding: '6px', background: '#f9fafb', borderRadius: '6px' }}>
+                  <div><strong>Customer:</strong> {selectedInfo.customer.name}</div>
+                  {selectedInfo.rideNumber && <div><strong>Ride:</strong> #{selectedInfo.rideNumber}</div>}
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', fontSize: '11px', color: '#6b7280', marginBottom: '6px' }}>
+                <div><strong>Speed:</strong> {Math.round(selectedInfo.location.speed || 0)} km/h</div>
+                <div><strong>Heading:</strong> {getHeadingLabel(selectedInfo.location.heading)}</div>
+                <div><strong>Status:</strong> {getStatusLabel(selectedInfo.status)}</div>
+                <div><strong>Rating:</strong> ★ {selectedInfo.avgRating ? Number(selectedInfo.avgRating).toFixed(1) : 'N/A'}</div>
+              </div>
+
+              {selectedInfo.vehicle && (
+                <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '6px', padding: '4px 6px', background: '#f9fafb', borderRadius: '4px' }}>
+                  {selectedInfo.vehicle.vehicleType ? selectedInfo.vehicle.vehicleType.toUpperCase() : ''} {selectedInfo.vehicle.make} {selectedInfo.vehicle.model} • {selectedInfo.vehicle.plateNumber}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '4px', fontSize: '10px', color: '#6b7280', marginBottom: '6px' }}>
+                {selectedInfo.telemetry?.battery != null && (
+                  <span style={{ padding: '2px 6px', borderRadius: '4px', background: selectedInfo.telemetry.battery < 20 ? '#fef2f2' : '#f0fdf4', color: selectedInfo.telemetry.battery < 20 ? '#dc2626' : '#16a34a', fontWeight: 600 }}>
+                    🔋 {selectedInfo.telemetry.battery}%
+                  </span>
+                )}
+                {selectedInfo.telemetry?.network && (
+                  <span style={{ padding: '2px 6px', borderRadius: '4px', background: '#f0f9ff', color: '#0284c7', fontWeight: 600 }}>
+                    📶 {getNetworkLabel(selectedInfo.telemetry.network)}
+                  </span>
+                )}
+                {selectedInfo.telemetry?.accuracy != null && (
+                  <span style={{ padding: '2px 6px', borderRadius: '4px', background: '#f0f9ff', color: '#0284c7', fontWeight: 600 }}>
+                    📍 ±{Math.round(selectedInfo.telemetry.accuracy)}m
+                  </span>
+                )}
+              </div>
+
+              {selectedInfo.location.timestamp && (
+                <div style={{ fontSize: '10px', color: '#9ca3af', marginBottom: '8px' }}>
+                  Last update: {new Date(selectedInfo.location.timestamp).toLocaleTimeString()}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '4px', borderTop: '1px solid #e5e7eb', paddingTop: '6px' }}>
+                <button
+                  onClick={() => { if (selectedInfo.customer?.phone) window.open(`tel:${selectedInfo.customer.phone}`); }}
+                  style={{ flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700, background: '#f0fdf4', color: '#16a34a', border: '1px solid #bbf7d0', borderRadius: '6px', cursor: 'pointer' }}
+                >
+                  📞 Customer
+                </button>
+                <button
+                  onClick={() => { if (selectedInfo.phone) window.open(`tel:${selectedInfo.phone}`); }}
+                  style={{ flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700, background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe', borderRadius: '6px', cursor: 'pointer' }}
+                >
+                  📞 Driver
+                </button>
+                <button
+                  style={{ flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700, background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', cursor: 'pointer' }}
+                >
+                  🚨 SOS
+                </button>
+              </div>
+            </div>
+          </InfoWindow>
+        )}
+      </GoogleMap>
+    </div>
+  );
+}
