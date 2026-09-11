@@ -2,12 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
-
-const statusStyle = {
-  active: 'bg-emerald-50 text-emerald-700 border border-emerald-100',
-  suspended: 'bg-red-50 text-red-700 border border-red-100',
-  inactive: 'bg-secondary-container text-secondary border border-outline-variant',
-}
+import StatusBadge from '../components/StatusBadge'
 
 function getInitials(name) {
   return name ? name.split(' ').map(n => n[0]).join('') : ''
@@ -374,7 +369,7 @@ export default function Customers() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <span className={`${statusStyle[c.status] || statusStyle.active} px-3 py-1 rounded-full text-[12px] font-bold`}>{c.status?.charAt(0).toUpperCase() + c.status?.slice(1)}</span>
+                      <StatusBadge status={c.status} />
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
@@ -459,7 +454,7 @@ export default function Customers() {
                   <h4 className="text-headline-md font-bold">{selectedCustomer.name}</h4>
                   <p className="text-secondary">{selectedCustomer.city || '—'}</p>
                   <div className="mt-4">
-                    <span className={`${statusStyle[selectedCustomer.status] || statusStyle.active} px-3 py-1 rounded-full text-[12px] font-bold`}>{selectedCustomer.status?.charAt(0).toUpperCase() + selectedCustomer.status?.slice(1)} Account</span>
+                    <StatusBadge status={selectedCustomer.status} label={`${selectedCustomer.status || 'unknown'} Account`} />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4 mb-8">

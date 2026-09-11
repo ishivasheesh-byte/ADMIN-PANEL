@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useSocket } from '../contexts/SocketContext'
 import { useTheme } from '../contexts/ThemeContext'
@@ -69,6 +69,7 @@ export default function TopBar({ onMenuClick }) {
   const { connected, unreadSosCount, clearUnreadSos, unreadNotifCount, clearUnreadNotifs, liveNotifications, dismissNotification } = useSocket()
   const { toggleTheme, isDark } = useTheme()
   const navigate = useNavigate()
+  const location = useLocation()
   const [now, setNow] = useState(new Date())
   const [timeFmt, setTimeFmt] = useState(getStoredTimeFormat())
   const [dateFmt, setDateFmt] = useState(getStoredDateFormat())
@@ -121,9 +122,31 @@ export default function TopBar({ onMenuClick }) {
   }
 
   const visibleNotifs = liveNotifications.slice(0, 10)
+  const pageLabels = {
+    '/': 'Dashboard',
+    '/customers': 'Customers',
+    '/drivers': 'Drivers',
+    '/driver-verification': 'Driver Verification',
+    '/ride-requests': 'Ride Requests',
+    '/live-rides': 'Live Rides',
+    '/ride-history': 'Ride History',
+    '/sos-alerts': 'SOS Alerts',
+    '/payments': 'Payments',
+    '/wallet': 'Wallet',
+    '/subscriptions': 'Subscriptions',
+    '/coupons': 'Coupons',
+    '/notifications': 'Notifications',
+    '/notifications/inbox': 'Notification Inbox',
+    '/analytics': 'Analytics',
+    '/support': 'Support Tickets',
+    '/settings': 'Settings',
+    '/fare-management': 'Fare Management',
+    '/activity-logs': 'Activity Logs',
+  }
+  const currentPage = pageLabels[location.pathname] || 'Workspace'
 
   return (
-    <header className="lg:ml-[260px] px-3 sm:px-6 lg:px-8 h-[72px] shrink-0 z-30 bg-surface/80 backdrop-blur-md border-b border-outline-variant flex items-center justify-between gap-2 sm:gap-4">
+    <header className="sticky top-0 z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-outline-variant bg-surface/90 px-3 backdrop-blur-md sm:gap-4 sm:px-6 lg:ml-[260px] lg:px-8">
       {/* ── Left: brand (mobile only, sidebar is hidden below lg) ── */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 lg:flex-1">
         <button
@@ -134,8 +157,15 @@ export default function TopBar({ onMenuClick }) {
           <Icon name="menu" />
         </button>
         <div className="lg:hidden flex items-center gap-2 min-w-0">
-          <img src="/torkk_logo1.jpg" alt="Torkk" className="w-8 h-8 rounded-lg object-cover shrink-0" />
-          <span className="hidden sm:inline font-headline-md text-headline-md font-bold text-primary leading-none truncate">Torkk Admin</span>
+          <span className="brand-gradient flex h-8 w-8 shrink-0 rounded-lg p-[2px]">
+            <img src="/torkk_logo1.jpg" alt="Torkk" className="h-full w-full rounded-[7px] object-cover" />
+          </span>
+          <span className="hidden sm:inline font-headline-md text-headline-md font-bold brand-gradient-text leading-none truncate">Torkk Admin</span>
+        </div>
+        <div className="hidden min-w-0 items-center gap-2 lg:flex">
+          <span className="text-xs font-medium text-secondary">Workspace</span>
+          <Icon name="chevron_right" size={16} className="text-secondary/60" />
+          <span className="truncate text-sm font-semibold text-on-surface">{currentPage}</span>
         </div>
       </div>
 

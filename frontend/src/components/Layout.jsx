@@ -24,13 +24,13 @@ export default function Layout() {
   }, [sidebarOpen])
 
   return (
-    <div className="h-dvh-safe flex flex-col overflow-hidden bg-surface">
+    <div className="h-dvh-safe flex flex-col overflow-hidden bg-background">
       <ScrollToTop scrollRef={mainRef} />
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <TopBar onMenuClick={() => setSidebarOpen(true)} />
       <ToastContainer />
       <ToastBridge />
-      <div ref={mainRef} className="flex-1 min-h-0 lg:pl-[260px] overflow-y-auto">
+      <div ref={mainRef} className="app-main flex-1 min-h-0 overflow-y-auto lg:pl-[260px]">
         <Outlet />
       </div>
     </div>

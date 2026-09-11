@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
+import StatusBadge from '../components/StatusBadge'
 
 function getInitials(name) {
   return name ? name.split(' ').map(n => n[0]).join('') : ''
@@ -20,12 +21,6 @@ function SkeletonRow() {
       <td className="px-6 py-4 text-right"><div className="flex justify-end gap-2"><div className="w-8 h-8 bg-gray-200 rounded-lg" /><div className="w-8 h-8 bg-gray-200 rounded-lg" /></div></td>
     </tr>
   )
-}
-
-const statusStyles = {
-  online: 'bg-green-100 text-green-700',
-  offline: 'bg-gray-100 text-gray-600',
-  suspended: 'bg-red-100 text-red-700',
 }
 
 export default function Drivers() {
@@ -432,16 +427,7 @@ export default function Drivers() {
                     </td>
                     <td className="px-6 py-4 font-mono-data text-on-background">₹{d.totalEarnings?.toLocaleString('en-IN') || '0'}</td>
                     <td className="px-6 py-4">
-                      {d.status === 'suspended' ? (
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 ${statusStyles[d.status]}`}>
-                          <Icon name="warning" className="text-xs" /> Suspended
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-2">
-                          <div className={`w-2 h-2 rounded-full ${d.status === 'online' ? 'bg-green-500' : 'bg-outline'}`}></div>
-                          <span className={`font-label-md ${d.status === 'online' ? 'text-green-700' : 'text-secondary'}`}>{d.status?.charAt(0).toUpperCase() + d.status?.slice(1)}</span>
-                        </div>
-                      )}
+                      <StatusBadge status={d.status} />
                     </td>
                     <td className="px-6 py-4 text-right">
                       <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
@@ -523,9 +509,7 @@ export default function Drivers() {
                   <h4 className="text-headline-md font-bold">{selectedDriver.name}</h4>
                   <p className="text-secondary">{selectedDriver.city || '—'}</p>
                   <div className="mt-3">
-                    <span className={`px-3 py-1 rounded-full text-[12px] font-bold ${statusStyles[selectedDriver.status] || 'bg-gray-100 text-gray-600'}`}>
-                      {selectedDriver.status?.charAt(0).toUpperCase() + selectedDriver.status?.slice(1)}
-                    </span>
+                    <StatusBadge status={selectedDriver.status} />
                   </div>
                 </div>
 

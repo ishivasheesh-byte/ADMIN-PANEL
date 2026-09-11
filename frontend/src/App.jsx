@@ -26,10 +26,10 @@ const FareManagement = lazy(() => import('./pages/FareManagement'))
 
 function PageLoader() {
   return (
-    <div className="flex items-center justify-center h-screen bg-background">
+    <div className="flex h-screen items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
-        <div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-        <p className="text-body-sm text-secondary font-medium">Loading...</p>
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <p className="text-sm font-medium text-secondary">Loading workspace…</p>
       </div>
     </div>
   )

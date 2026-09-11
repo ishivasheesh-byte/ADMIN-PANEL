@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Icon from '../components/Icon'
+import PageHeader from '../components/PageHeader'
 import { useSocket } from '../contexts/SocketContext'
 import api from '../lib/api'
 
@@ -21,6 +23,7 @@ const RIDE_TYPE_BADGE = {
 
 export default function Dashboard() {
   const { connected, sosAlerts, liveNotifications, socket } = useSocket()
+  const navigate = useNavigate()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
@@ -66,12 +69,12 @@ export default function Dashboard() {
 
   if (error) {
     return (
-      <main className="bg-gray-50 px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto flex items-center justify-center min-h-[60vh]">
+      <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto flex items-center justify-center min-h-[60vh]">
         <div className="text-center space-y-4">
           <Icon name="cloud_off" className="text-[48px] text-on-surface" />
           <p className="text-on-surface text-sm">Failed to load dashboard data</p>
           <button onClick={() => { setLoading(true); fetchDashboard() }}
-            className="px-4 py-2.5 bg-primary text-on-primary rounded-btn text-sm font-bold hover:opacity-90 transition-opacity">
+            className="app-button app-button-primary px-4 py-2.5 rounded-btn text-sm font-bold">
             Retry
           </button>
         </div>
@@ -81,7 +84,7 @@ export default function Dashboard() {
 
   if (loading || !data) {
     return (
-      <main className="bg-gray-50 px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+      <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
         <div className="animate-pulse space-y-6">
           <div className="h-10 w-full sm:w-96 bg-gray-200 rounded-card"></div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">{[1,2,3].map(i => <div key={i} className="h-44 bg-gray-200 rounded-card" />)}</div>
@@ -102,29 +105,70 @@ export default function Dashboard() {
   const maxFemaleSafeWeek = Math.max(...(wfsc?.femaleSafe || [1]), 1)
 
   return (
-    <main className="bg-gray-50 px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
 
-      {/* ── Header ──────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-on-surface tracking-tight">Operational Dashboard</h2>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">Monitoring ride safety, operations, and platform performance</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+      <PageHeader
+        title="Operational dashboard"
+        description="Monitor ride safety, operations, and platform performance in real time."
+        icon="dashboard"
+        actions={<div className="flex flex-wrap items-center gap-2.5">
           {connected && (
-            <span className="flex items-center gap-1.5 px-3.5 py-2 bg-white dark:bg-surface-container-high rounded-full border border-outline-variant/60 shadow-soft">
+            <span className="flex items-center gap-1.5 px-3.5 py-2 bg-surface rounded-full border border-outline-variant/60 shadow-soft">
               <span className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse"></span>
               <span className="text-[10px] font-bold text-primary">LIVE</span>
             </span>
           )}
           {liveNotifications.length > 0 && (
-            <span className="flex items-center gap-1.5 px-3.5 py-2 bg-primary-container rounded-full border border-primary">
-              <Icon name="notifications" className="text-[14px] text-on-primary-container" />
-              <span className="text-[10px] font-bold text-on-primary-container">{liveNotifications.length} alerts</span>
+            <span className="brand-gradient flex items-center gap-1.5 px-3.5 py-2 rounded-full shadow-soft">
+              <Icon name="notifications" className="text-[14px]" />
+              <span className="text-[10px] font-bold">{liveNotifications.length} alerts</span>
             </span>
           )}
+        </div>}
+      />
+
+      <section className="app-card overflow-hidden border-red-200/70 dark:border-red-900/50">
+        <div className="flex flex-col gap-3 border-b border-outline-variant/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-300">
+              <Icon name="priority_high" size={19} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-on-surface">Needs attention</h2>
+              <p className="text-xs text-on-surface-variant">Operational queues that may need an admin response.</p>
+            </div>
+          </div>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-on-surface-variant">Live data only</span>
         </div>
-      </div>
+        <div className="grid grid-cols-1 divide-y divide-outline-variant/50 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4 lg:divide-y-0">
+          {[
+            { label: 'Active SOS alerts', value: kpis.activeSos, icon: 'emergency', tone: 'critical', to: '/sos-alerts' },
+            { label: 'Pending verification', value: vs.waitingReview, icon: 'verified_user', tone: 'warning', to: '/driver-verification' },
+            { label: 'High priority tickets', value: ts.high, icon: 'support_agent', tone: 'warning', to: '/support' },
+            { label: 'Pending ride requests', value: rb.booked, icon: 'hail', tone: 'brand', to: '/ride-requests' },
+            { label: 'Failed payments', value: null, icon: 'payment', tone: 'critical', to: '/payments' },
+            { label: 'Expiring documents', value: null, icon: 'badge', tone: 'warning', to: '/driver-verification' },
+            { label: 'High-risk AI alerts', value: null, icon: 'psychology', tone: 'critical', to: '/sos-alerts' },
+            { label: 'Delayed rides', value: null, icon: 'schedule', tone: 'warning', to: '/live-rides' },
+          ].map((item) => {
+            const tone = item.tone === 'critical'
+              ? 'text-red-600 bg-red-50 dark:bg-red-950/30 dark:text-red-300'
+              : item.tone === 'warning'
+                ? 'text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300'
+                : 'text-indigo-700 bg-indigo-50 dark:bg-indigo-950/30 dark:text-indigo-300'
+            return (
+              <button key={item.label} type="button" onClick={() => navigate(item.to)} className="group flex items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-surface-container-low">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone}`}><Icon name={item.icon} size={18} /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-semibold text-on-surface">{item.label}</span>
+                  <span className="mt-0.5 block text-[11px] text-on-surface-variant">{item.value === null ? 'Not tracked by API' : `${item.value} requiring attention`}</span>
+                </span>
+                <Icon name="arrow_forward" size={17} className="text-on-surface-variant transition-transform group-hover:translate-x-0.5" />
+              </button>
+            )
+          })}
+        </div>
+      </section>
 
       {/* ── Top KPI Cards (3) ──────────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -179,7 +223,7 @@ export default function Dashboard() {
         ].map((card, i) => (
           <div key={i}
             onClick={() => setInfoCard(infoCard === card.key ? null : card.key)}
-            className="bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card p-6 hover:-translate-y-0.5 hover:shadow-card-hover transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col">
+            className={`app-card ${card.key === 'revenue' || card.key === 'safety' ? 'brand-kpi' : ''} p-6 hover:-translate-y-0.5 hover:shadow-card-hover transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col`}>
             {card.badge && <div className="absolute top-0 right-0 w-24 h-24 bg-pink-100/40 rounded-bl-[48px]"></div>}
             <div className="flex items-start justify-between gap-4 relative">
               <div>
@@ -238,7 +282,7 @@ export default function Dashboard() {
           { label: 'Completed', value: rb.completed || 0, color: 'text-primary', accent: 'bg-primary' },
           { label: 'Cancelled', value: rb.cancelled || 0, color: 'text-error', accent: 'bg-error' },
         ].map((item, i) => (
-          <div key={i} className="bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card p-4 text-center relative overflow-hidden hover:-translate-y-0.5 hover:shadow-card-hover transition-all duration-200">
+          <div key={i} className="app-card p-4 text-center relative overflow-hidden hover:-translate-y-0.5 hover:shadow-card-hover transition-all duration-200">
             <div className={`absolute top-0 inset-x-0 h-1 ${item.accent}`}></div>
             <p className={`text-2xl font-bold leading-none mt-2 ${item.color}`}>{item.value}</p>
             <p className="text-xs font-semibold text-gray-500 mt-2">{item.label}</p>
@@ -250,7 +294,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-12 gap-6">
 
         {/* Revenue Analytics Chart */}
-        <div className="col-span-12 lg:col-span-7 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden">
+        <div className="app-card col-span-12 lg:col-span-7 overflow-hidden">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-on-surface">Revenue Analytics</h3>
@@ -289,7 +333,7 @@ export default function Dashboard() {
         </div>
 
         {/* Women Safety Analytics */}
-        <div className="col-span-12 lg:col-span-5 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden">
+        <div className="app-card col-span-12 lg:col-span-5 overflow-hidden">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60 bg-pink-50/60 dark:bg-pink-50/5 flex justify-between items-center">
             <div>
               <div className="flex items-center gap-2">
@@ -342,7 +386,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-12 gap-6">
 
         {/* Driver Distribution Doughnut */}
-        <div className="col-span-12 lg:col-span-4 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden">
+        <div className="app-card col-span-12 lg:col-span-4 overflow-hidden">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60">
             <h3 className="text-sm font-semibold text-on-surface">Driver Distribution</h3>
             <p className="text-xs text-gray-500 mt-0.5">By gender across platform</p>
@@ -375,7 +419,7 @@ export default function Dashboard() {
         </div>
 
         {/* Ride Distribution */}
-        <div className="col-span-12 lg:col-span-4 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden">
+        <div className="app-card col-span-12 lg:col-span-4 overflow-hidden">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60">
             <h3 className="text-sm font-semibold text-on-surface">Ride Distribution</h3>
             <p className="text-xs text-gray-500 mt-0.5">Today's rides by type</p>
@@ -415,7 +459,7 @@ export default function Dashboard() {
         </div>
 
         {/* Safety Monitoring */}
-        <div className="col-span-12 lg:col-span-4 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden">
+        <div className="app-card col-span-12 lg:col-span-4 overflow-hidden">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60">
             <div className="flex items-center gap-2">
               <Icon name="health_and_safety" className="text-[16px] text-error" />
@@ -445,7 +489,7 @@ export default function Dashboard() {
       {/* ── Tickets + Verification + Ongoing ────────────────── */}
       <div className="grid grid-cols-12 gap-6">
         {/* Open Tickets */}
-        <div className="col-span-12 lg:col-span-3 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card p-5 sm:p-6">
+        <div className="app-card col-span-12 lg:col-span-3 p-5 sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold text-on-surface">Open Tickets</h3>
             <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-surface-container text-on-surface">{ts.open || 0}</span>
@@ -466,7 +510,7 @@ export default function Dashboard() {
         </div>
 
         {/* Pending Verification */}
-        <div className="col-span-12 lg:col-span-3 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card p-5 sm:p-6">
+        <div className="app-card col-span-12 lg:col-span-3 p-5 sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-semibold text-on-surface">Driver Verification</h3>
             <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-surface-container text-on-surface">{(vs.waitingReview || 0) + (vs.documentsMissing || 0)}</span>
@@ -486,7 +530,7 @@ export default function Dashboard() {
         </div>
 
         {/* Ongoing Rides */}
-        <div className="col-span-12 lg:col-span-6 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden">
+        <div className="app-card col-span-12 lg:col-span-6 overflow-hidden">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-on-surface">Ongoing Rides</h3>
             <span className="flex items-center gap-1.5"><span className="w-1.5 h-1.5 bg-primary rounded-full animate-pulse"></span><span className="text-[9px] font-bold text-primary">{ongoingRides?.length || 0} LIVE</span></span>
@@ -521,7 +565,7 @@ export default function Dashboard() {
       {/* ── Recent Activity + Recent Rides ──────────────────── */}
       <div className="grid grid-cols-12 gap-6">
         {/* Recent Activity */}
-        <div className="col-span-12 lg:col-span-4 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden flex flex-col">
+        <div className="app-card col-span-12 lg:col-span-4 overflow-hidden flex flex-col">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60 flex justify-between items-center shrink-0">
             <h3 className="text-sm font-semibold text-on-surface">Recent Activity</h3>
             <button className="text-xs font-semibold text-primary hover:text-primary/80 transition-colors">View All</button>
@@ -562,7 +606,7 @@ export default function Dashboard() {
         </div>
 
         {/* Recent Rides Table */}
-        <div className="col-span-12 lg:col-span-8 bg-white dark:bg-surface-container-high rounded-card border border-outline-variant/60 shadow-card overflow-hidden">
+        <div className="app-card col-span-12 lg:col-span-8 overflow-hidden">
           <div className="px-5 sm:px-6 py-4 border-b border-outline-variant/60 flex justify-between items-center">
             <h3 className="text-sm font-semibold text-on-surface">Recent Rides</h3>
             <button className="text-xs font-semibold text-primary hover:text-primary/80 transition-colors">View All</button>

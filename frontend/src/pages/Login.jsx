@@ -32,46 +32,49 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-surface flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <img src="/torkk_logo1.jpg" alt="Torkk" className="w-16 h-16 rounded-2xl mx-auto mb-4 object-cover" />
-          <h1 className="font-headline-lg text-headline-lg font-bold text-on-surface">Welcome back</h1>
-          <p className="text-secondary font-body-md mt-1">Sign in to Torkk Admin Panel</p>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">
+      <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-blue-600/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -right-24 h-96 w-96 rounded-full bg-pink-600/15 blur-3xl" />
+      <div className="relative w-full max-w-[430px]">
+        <div className="mb-8 text-center">
+          <div className="brand-gradient mx-auto mb-5 flex h-16 w-16 rounded-2xl p-[3px] shadow-card">
+            <img src="/torkk_logo1.jpg" alt="Torkk" className="h-full w-full rounded-[13px] object-cover" />
+          </div>
+          <p className="brand-gradient-text mb-2 text-[11px] font-bold uppercase tracking-[0.18em]">Operations workspace</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-on-surface">Welcome back</h1>
+          <p className="mt-2 text-sm text-secondary">Sign in to manage the Torkk platform</p>
         </div>
 
-        {/* Card */}
-        <div className="bg-surface-container-lowest rounded-xl border border-outline-variant p-8 shadow-sm">
+        <div className="app-card p-6 sm:p-8">
           {/* Error */}
           {error && (
-            <div className="mb-4 p-3 bg-error-container rounded-lg flex items-center gap-2">
-              <Icon name="error" className="text-error text-[18px]" />
-              <p className="text-body-sm text-on-error-container">{error}</p>
+            <div className="mb-5 flex items-center gap-2 rounded-xl border border-error/20 bg-error-container p-3">
+              <Icon name="error" className="text-error" size={18} />
+              <p className="text-sm text-on-error-container">{error}</p>
             </div>
           )}
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             {loading && (
-              <div className="mb-4 p-3 bg-surface-container-high rounded-lg flex items-center justify-center gap-2">
-                <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                <p className="text-body-sm text-on-surface-variant">Checking existing session...</p>
+              <div className="mb-4 flex items-center justify-center gap-2 rounded-xl bg-surface-container-low p-3">
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                <p className="text-sm text-on-surface-variant">Checking existing session…</p>
               </div>
             )}
             <div>
-              <label className="block text-label-md font-medium text-on-surface-variant mb-1.5">Email</label>
+              <label className="mb-2 block text-xs font-semibold text-on-surface">Email address</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="Enter your email"
-                className="w-full px-4 py-2.5 bg-surface border border-outline-variant rounded-lg text-body-md focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                className="app-input w-full px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="block text-label-md font-medium text-on-surface-variant mb-1.5">Password</label>
+              <label className="mb-2 block text-xs font-semibold text-on-surface">Password</label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -79,7 +82,7 @@ export default function Login() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   placeholder="Enter your password"
-                  className="w-full px-4 py-2.5 pr-11 bg-surface border border-outline-variant rounded-lg text-body-md focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                  className="app-input w-full px-3.5 py-2.5 pr-11 text-sm"
                 />
                 <button
                   type="button"
@@ -93,7 +96,7 @@ export default function Login() {
             <button
               type="submit"
               disabled={submitting || loading}
-              className="w-full py-2.5 bg-primary text-on-primary rounded-lg font-bold text-body-md hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="app-button app-button-primary flex w-full items-center justify-center gap-2 py-2.5 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting && <div className="w-4 h-4 border-2 border-on-primary border-t-transparent rounded-full animate-spin" />}
               Sign In
@@ -105,7 +108,7 @@ export default function Login() {
 
         {/* Footer */}
         <p className="text-center text-body-sm text-secondary mt-6">
-          Contact your super admin to get access.
+          Need access? Contact your super admin.
         </p>
       </div>
     </div>

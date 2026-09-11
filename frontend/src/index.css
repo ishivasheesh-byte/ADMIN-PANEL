@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 :root {
+  --torkk-navy: #111a4d;
+  --torkk-blue: #2563eb;
+  --torkk-purple: #5b21b6;
+  --torkk-magenta: #d81b8c;
+  --torkk-background: #f6f7fb;
+  --torkk-gradient: linear-gradient(135deg, #2563eb 0%, #5b21b6 48%, #d81b8c 100%);
+  --torkk-dark-gradient: linear-gradient(135deg, #172554 0%, #3730a3 35%, #7e22ce 65%, #be185d 100%);
   --pink-50: #fdf2f8;
   --pink-100: #fce7f3;
   --pink-200: #fbcfe8;
@@ -24,9 +31,9 @@
   --gray-800: #1f2937;
   --gray-900: #111827;
 
-  --color-surface: #f8f9ff;
-  --color-surface-dim: #cbdbf5;
-  --color-surface-bright: #f8f9ff;
+  --color-surface: #ffffff;
+  --color-surface-dim: #d7dbe8;
+  --color-surface-bright: #ffffff;
   --color-surface-container-lowest: #ffffff;
   --color-surface-container-low: #eff4ff;
   --color-surface-container: #e5eeff;
@@ -34,17 +41,17 @@
   --color-surface-container-highest: #d3e4fe;
   --color-on-surface: #0b1c30;
   --color-on-surface-variant: #49454e;
-  --color-background: #f8f9ff;
-  --color-on-background: #0b1c30;
-  --color-primary: #170338;
+  --color-background: var(--torkk-background);
+  --color-on-background: #111827;
+  --color-primary: var(--torkk-purple);
   --color-on-primary: #ffffff;
-  --color-primary-container: #2d1b4e;
-  --color-on-primary-container: #9783bd;
+  --color-primary-container: #ede9fe;
+  --color-on-primary-container: #3730a3;
   --color-primary-fixed: #ebddff;
   --color-primary-fixed-dim: #d2bcfa;
   --color-on-primary-fixed: #231043;
   --color-on-primary-fixed-variant: #4f3d72;
-  --color-secondary: #5c5f61;
+  --color-secondary: #64748b;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #e0e3e5;
   --color-on-secondary-container: #626567;
@@ -52,7 +59,7 @@
   --color-secondary-fixed-dim: #c4c7c9;
   --color-on-secondary-fixed: #191c1e;
   --color-on-secondary-fixed-variant: #444749;
-  --color-tertiary: #03004b;
+  --color-tertiary: var(--torkk-blue);
   --color-on-tertiary: #ffffff;
   --color-tertiary-container: #0b0089;
   --color-on-tertiary-container: #7b7eff;
@@ -60,7 +67,7 @@
   --color-tertiary-fixed-dim: #c0c1ff;
   --color-on-tertiary-fixed: #07006c;
   --color-on-tertiary-fixed-variant: #2f2ebe;
-  --color-error: #ba1a1a;
+  --color-error: #dc2626;
   --color-on-error: #ffffff;
   --color-error-container: #ffdad6;
   --color-on-error-container: #93000a;
@@ -71,9 +78,15 @@
   --color-inverse-primary: #d2bcfa;
   --color-surface-tint: #68558b;
   --color-surface-variant: #d3e4fe;
+  --app-header-height: 72px;
+  --app-sidebar-width: 260px;
+  --app-radius: 14px;
+  --app-radius-sm: 10px;
+  --app-focus: rgba(37, 99, 235, 0.2);
 }
 
 .dark {
+  --torkk-background: #090b17;
   --pink-50: #172234;
   --pink-100: #1c283c;
   --pink-200: #334155;
@@ -95,7 +108,7 @@
   --gray-800: #f1f5f9;
   --gray-900: #f8fafc;
 
-  --color-surface: #0f172a;
+  --color-surface: #111525;
   --color-surface-dim: #0b1424;
   --color-surface-bright: #1e293b;
   --color-surface-container-lowest: #090e1a;
@@ -105,12 +118,12 @@
   --color-surface-container-highest: #222f44;
   --color-on-surface: #e2e8f0;
   --color-on-surface-variant: #94a3b8;
-  --color-background: #090e1a;
+  --color-background: #090b17;
   --color-on-background: #e2e8f0;
-  --color-primary: #d2bcfa;
-  --color-on-primary: #170338;
-  --color-primary-container: #2d1b4e;
-  --color-on-primary-container: #ebddff;
+  --color-primary: #a78bfa;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #312e81;
+  --color-on-primary-container: #ede9fe;
   --color-primary-fixed: #ebddff;
   --color-primary-fixed-dim: #d2bcfa;
   --color-on-primary-fixed: #231043;
@@ -171,6 +184,193 @@
 
 body {
   font-family: 'Inter', sans-serif;
+  background: var(--color-background);
+  color: var(--color-on-background);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+/* Shared presentation primitives used by the existing pages. */
+@layer components {
+  .app-page {
+    min-height: 100%;
+    background: var(--color-background);
+  }
+
+  .app-card {
+    background: var(--color-surface-container-lowest);
+    border: 1px solid color-mix(in srgb, var(--color-outline-variant) 72%, transparent);
+    border-radius: var(--app-radius);
+    box-shadow: 0 1px 2px rgba(11, 28, 48, 0.03), 0 8px 24px rgba(11, 28, 48, 0.035);
+  }
+
+  .brand-gradient {
+    background-image: var(--torkk-gradient);
+    color: #ffffff;
+  }
+
+  .brand-gradient-dark {
+    background-image: var(--torkk-dark-gradient);
+    color: #ffffff;
+  }
+
+  .brand-gradient-text {
+    background-image: var(--torkk-gradient);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+
+  .brand-glow {
+    box-shadow: 0 12px 32px rgba(91, 33, 182, 0.2);
+  }
+
+  .brand-kpi {
+    position: relative;
+  }
+
+  .brand-kpi::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 4px;
+    background-image: var(--torkk-gradient);
+  }
+
+  .app-card-interactive {
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  }
+
+  .app-card-interactive:hover {
+    border-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-outline-variant));
+    box-shadow: 0 10px 28px rgba(11, 28, 48, 0.08);
+    transform: translateY(-1px);
+  }
+
+  .app-input {
+    min-height: 42px;
+    border: 1px solid var(--color-outline-variant);
+    border-radius: var(--app-radius-sm);
+    background: var(--color-surface-container-lowest);
+    color: var(--color-on-surface);
+    transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+  }
+
+  .app-input:hover {
+    border-color: var(--color-outline);
+  }
+
+  .app-input:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--app-focus);
+    outline: none;
+  }
+
+  .app-button {
+    min-height: 40px;
+    border-radius: var(--app-radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+  }
+
+  .app-button:active {
+    transform: translateY(1px);
+  }
+
+  .app-button-primary {
+    background-image: var(--torkk-gradient);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(91, 33, 182, 0.18);
+  }
+
+  .app-button-primary:hover {
+    filter: brightness(1.06);
+    box-shadow: 0 8px 20px rgba(91, 33, 182, 0.26);
+  }
+
+  .app-button-secondary {
+    border: 1px solid var(--color-outline-variant);
+    background: var(--color-surface-container-lowest);
+    color: var(--color-on-surface);
+  }
+
+  .app-button-secondary:hover {
+    background: var(--color-surface-container-low);
+    border-color: var(--color-outline);
+  }
+
+  .app-button-ghost {
+    color: var(--color-on-surface-variant);
+  }
+
+  .app-button-ghost:hover {
+    background: var(--color-surface-container-low);
+    color: var(--color-primary);
+  }
+
+  .app-button-danger {
+    background: var(--color-error);
+    color: var(--color-on-error);
+  }
+
+  .app-button-danger:hover {
+    filter: brightness(0.94);
+  }
+
+  .app-table-wrap {
+    overflow-x: auto;
+    border: 1px solid color-mix(in srgb, var(--color-outline-variant) 72%, transparent);
+    border-radius: var(--app-radius);
+    background: var(--color-surface-container-lowest);
+  }
+
+  .app-table-wrap table {
+    min-width: 720px;
+  }
+
+  .app-table-wrap thead {
+    background: var(--color-surface-container-low);
+  }
+
+  .app-table-wrap th {
+    color: var(--color-on-surface-variant);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .app-table-wrap tbody tr {
+    border-top: 1px solid color-mix(in srgb, var(--color-outline-variant) 58%, transparent);
+    transition: background 140ms ease;
+  }
+
+  .app-table-wrap tbody tr:hover {
+    background: var(--color-surface-container-low);
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --app-header-height: 64px;
+  }
 }
 
 /* Safe viewport height: 100vh fallback for browsers without dvh support */
