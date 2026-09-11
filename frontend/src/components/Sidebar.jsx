@@ -84,7 +84,7 @@ export default function Sidebar({ open, onClose }) {
       </button>
       <div className="mb-5 flex items-center gap-3 px-2">
         <div className="brand-gradient flex h-10 w-10 items-center justify-center rounded-xl p-[2px] shadow-soft">
-          <img src="/torkk_logo1.jpg" alt="Torkk" className="h-full w-full rounded-[10px] object-cover" />
+          <img src="/torkk-brand-logo.jpg" alt="Torkk" className="h-full w-full rounded-[10px] object-cover" />
         </div>
         <div className="min-w-0">
           <h1 className="truncate text-base font-bold tracking-tight text-primary">Torkk Admin</h1>

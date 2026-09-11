@@ -38,11 +38,11 @@ export default function Login() {
       <div className="relative w-full max-w-[430px]">
         <div className="mb-8 text-center">
           <div className="brand-gradient mx-auto mb-5 flex h-16 w-16 rounded-2xl p-[3px] shadow-card">
-            <img src="/torkk_logo1.jpg" alt="Torkk" className="h-full w-full rounded-[13px] object-cover" />
+            <img src="/torkk-brand-logo.jpg" alt="Torkk" className="h-full w-full rounded-[13px] object-cover" />
           </div>
           <p className="brand-gradient-text mb-2 text-[11px] font-bold uppercase tracking-[0.18em]">Operations workspace</p>
           <h1 className="text-3xl font-semibold tracking-tight text-on-surface">Welcome back</h1>
-          <p className="mt-2 text-sm text-secondary">Sign in to manage the Torkk platform</p>
+          <p className="mt-2 text-sm text-secondary">Sign in</p>
         </div>
 
         <div className="app-card p-6 sm:p-8">
@@ -108,7 +108,7 @@ export default function Login() {
 
         {/* Footer */}
         <p className="text-center text-body-sm text-secondary mt-6">
-          Need access? Contact your super admin.
+          &copy; {new Date().getFullYear()} Torkk. All rights reserved.
         </p>
       </div>
     </div>

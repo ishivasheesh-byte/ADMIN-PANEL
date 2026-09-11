@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useSocket } from '../contexts/SocketContext'
@@ -74,12 +74,21 @@ export default function TopBar({ onMenuClick }) {
   const [timeFmt, setTimeFmt] = useState(getStoredTimeFormat())
   const [dateFmt, setDateFmt] = useState(getStoredDateFormat())
   const [showNotifPanel, setShowNotifPanel] = useState(false)
-  const [showQuickActions, setShowQuickActions] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [showSearchResults, setShowSearchResults] = useState(false)
+  const searchRef = useRef(null)
+  const paletteInputRef = useRef(null)
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(id)
   }, [])
+
+  useEffect(() => {
+    if (!showSearchResults) return
+    const frame = requestAnimationFrame(() => paletteInputRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [showSearchResults])
 
   useEffect(() => {
     const onChange = () => {
@@ -96,20 +105,20 @@ export default function TopBar({ onMenuClick }) {
 
   useEffect(() => {
     const handler = (e) => {
-      if (e.key === 'Escape') { setShowNotifPanel(false); setShowQuickActions(false) }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        searchRef.current?.focus()
+        setShowSearchResults(true)
+      }
+      if (e.key === 'Escape') {
+        setShowNotifPanel(false)
+        setShowSearchResults(false)
+        searchRef.current?.blur()
+      }
     }
     document.addEventListener('keydown', handler)
     return () => { document.removeEventListener('keydown', handler) }
   }, [])
-
-  const QUICK_ACTIONS = [
-    { label: 'Live Rides', icon: 'location_on', to: '/live-rides' },
-    { label: 'Ride Requests', icon: 'hail', to: '/ride-requests' },
-    { label: 'SOS Alerts', icon: 'emergency', to: '/sos-alerts' },
-    { label: 'Fare Management', icon: 'payments', to: '/fare-management' },
-    { label: 'Create Coupon', icon: 'local_offer', to: '/coupons' },
-    { label: 'View Analytics', icon: 'analytics', to: '/analytics' },
-  ]
 
   const timeStr = formatTime(now, timeFmt)
   const dateStr = formatDate(now, dateFmt)
@@ -144,6 +153,46 @@ export default function TopBar({ onMenuClick }) {
     '/activity-logs': 'Activity Logs',
   }
   const currentPage = pageLabels[location.pathname] || 'Workspace'
+  const searchablePages = [
+    { label: 'Dashboard', keywords: 'overview home analytics', icon: 'dashboard', to: '/' },
+    { label: 'Live Rides', keywords: 'tracking active operations', icon: 'location_on', to: '/live-rides' },
+    { label: 'Ride Requests', keywords: 'bookings pending rides', icon: 'hail', to: '/ride-requests' },
+    { label: 'Ride History', keywords: 'completed past rides', icon: 'history', to: '/ride-history' },
+    { label: 'SOS Alerts', keywords: 'safety emergency critical', icon: 'emergency', to: '/sos-alerts' },
+    { label: 'Customers', keywords: 'users riders', icon: 'group', to: '/customers' },
+    { label: 'Drivers', keywords: 'partners online', icon: 'female', to: '/drivers' },
+    { label: 'Driver Verification', keywords: 'kyc documents approval', icon: 'verified_user', to: '/driver-verification' },
+    { label: 'Payments', keywords: 'finance transactions failed', icon: 'payments', to: '/payments' },
+    { label: 'Wallet', keywords: 'balance earnings', icon: 'account_balance_wallet', to: '/wallet' },
+    { label: 'Subscriptions', keywords: 'plans billing', icon: 'card_membership', to: '/subscriptions' },
+    { label: 'Fare Management', keywords: 'pricing toll routes', icon: 'payments', to: '/fare-management' },
+    { label: 'Coupons', keywords: 'offers discounts', icon: 'local_offer', to: '/coupons' },
+    { label: 'Notifications', keywords: 'broadcast messaging', icon: 'notifications', to: '/notifications' },
+    { label: 'Support Tickets', keywords: 'help complaints', icon: 'support_agent', to: '/support' },
+    { label: 'Activity Logs', keywords: 'audit history', icon: 'history', to: '/activity-logs' },
+    { label: 'Settings', keywords: 'configuration preferences', icon: 'settings', to: '/settings' },
+  ]
+  const normalizedSearch = searchQuery.trim().toLowerCase()
+  const searchResults = searchablePages.filter((page) =>
+    !normalizedSearch || `${page.label} ${page.keywords}`.includes(normalizedSearch)
+  ).slice(0, 6)
+
+  const goToSearchResult = (page) => {
+    setSearchQuery('')
+    setShowSearchResults(false)
+    navigate(page.to)
+  }
+
+  const handleSearchKeyDown = (event) => {
+    if (event.key === 'Enter' && searchResults[0]) {
+      event.preventDefault()
+      goToSearchResult(searchResults[0])
+    }
+    if (event.key === 'Escape') {
+      setSearchQuery('')
+      setShowSearchResults(false)
+    }
+  }
 
   return (
     <header className="sticky top-0 z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-outline-variant bg-surface/90 px-3 backdrop-blur-md sm:gap-4 sm:px-6 lg:ml-[260px] lg:px-8">
@@ -158,7 +207,7 @@ export default function TopBar({ onMenuClick }) {
         </button>
         <div className="lg:hidden flex items-center gap-2 min-w-0">
           <span className="brand-gradient flex h-8 w-8 shrink-0 rounded-lg p-[2px]">
-            <img src="/torkk_logo1.jpg" alt="Torkk" className="h-full w-full rounded-[7px] object-cover" />
+            <img src="/torkk-brand-logo.jpg" alt="Torkk" className="h-full w-full rounded-[7px] object-cover" />
           </span>
           <span className="hidden sm:inline font-headline-md text-headline-md font-bold brand-gradient-text leading-none truncate">Torkk Admin</span>
         </div>
@@ -168,6 +217,79 @@ export default function TopBar({ onMenuClick }) {
           <span className="truncate text-sm font-semibold text-on-surface">{currentPage}</span>
         </div>
       </div>
+
+      <div className="relative hidden min-w-0 flex-1 justify-center px-4 md:flex lg:max-w-[430px]">
+        <div className="relative w-full">
+          <Icon name="search" size={19} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-secondary" />
+          <input
+            ref={searchRef}
+            value={searchQuery}
+            onChange={(event) => { setSearchQuery(event.target.value); setShowSearchResults(true) }}
+            onFocus={() => setShowSearchResults(true)}
+            onKeyDown={handleSearchKeyDown}
+            aria-label="Search admin pages"
+            placeholder="Search pages, rides, drivers... (Ctrl + K)"
+            className="app-input h-10 w-full rounded-full bg-surface-container-low pl-10 pr-20 text-xs shadow-none placeholder:text-secondary/75"
+          />
+          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-outline-variant bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-secondary lg:block">Ctrl K</kbd>
+        </div>
+      </div>
+
+      {showSearchResults && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/55 px-4 pt-[10vh] backdrop-blur-sm"
+          onMouseDown={() => setShowSearchResults(false)}
+          role="presentation"
+        >
+          <div
+            className="w-full max-w-xl overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-2xl"
+            onMouseDown={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick navigation"
+          >
+            <div className="flex items-center gap-3 border-b border-outline-variant px-4 py-3">
+              <Icon name="search" size={21} className="shrink-0 text-primary" />
+              <input
+                ref={paletteInputRef}
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                aria-label="Search pages, rides, and drivers"
+                placeholder="Search pages, rides, drivers..."
+                className="min-w-0 flex-1 bg-transparent text-sm text-on-surface outline-none placeholder:text-secondary/75"
+              />
+              <kbd className="hidden shrink-0 rounded-md border border-outline-variant bg-surface-container-low px-2 py-1 text-[10px] font-semibold text-secondary sm:block">ESC</kbd>
+            </div>
+            <div className="max-h-[min(60vh,420px)] overflow-y-auto py-2">
+              <div className="px-4 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
+                {normalizedSearch ? 'Matching pages' : 'Quick navigation'}
+              </div>
+              {searchResults.length ? searchResults.map((page) => (
+                <button
+                  type="button"
+                  key={page.to}
+                  onClick={() => goToSearchResult(page)}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-on-surface transition-colors hover:bg-surface-container-low"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-container text-primary"><Icon name={page.icon} size={18} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block whitespace-normal font-semibold">{page.label}</span>
+                    <span className="block whitespace-normal text-[11px] leading-5 text-secondary">{page.keywords}</span>
+                  </span>
+                  <Icon name="arrow_forward" size={17} className="shrink-0 text-secondary" />
+                </button>
+              )) : (
+                <p className="px-4 py-8 text-center text-xs text-secondary">No admin pages found</p>
+              )}
+            </div>
+            <div className="hidden items-center justify-between border-t border-outline-variant bg-surface-container-low px-4 py-2 text-[10px] text-secondary sm:flex">
+              <span>Press Enter to open the first result</span>
+              <span>Click outside to close</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Right: action group ── */}
       <div className="flex items-center gap-1 sm:gap-3 lg:gap-5 h-full shrink-0">
@@ -206,7 +328,7 @@ export default function TopBar({ onMenuClick }) {
         {/* Notifications Bell */}
         <div className="relative">
           <button
-            onClick={() => { setShowNotifPanel(!showNotifPanel); setShowQuickActions(false); if (!showNotifPanel) clearUnreadNotifs(); }}
+            onClick={() => { setShowNotifPanel(!showNotifPanel); if (!showNotifPanel) clearUnreadNotifs(); }}
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors relative"
           >
             <Icon name="notifications" size={24} />
@@ -281,46 +403,13 @@ export default function TopBar({ onMenuClick }) {
           )}
         </div>
 
-        {/* Quick Actions */}
-        <div className="relative">
-          <button
-            onClick={() => { setShowQuickActions(!showQuickActions); setShowNotifPanel(false) }}
-            className={`w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center transition-colors ${showQuickActions ? 'bg-primary-container text-primary' : 'text-on-surface-variant hover:text-primary hover:bg-surface-container-low'}`}
-            title="Quick actions"
-          >
-            <Icon name="bolt" size={24} />
-          </button>
-          {showQuickActions && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowQuickActions(false)} />
-              <div className="absolute right-0 top-full mt-2 w-60 bg-surface border border-outline-variant rounded-card shadow-2xl z-50 py-2 overflow-hidden">
-                <p className="px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-secondary">Quick Actions</p>
-                {QUICK_ACTIONS.map(a => (
-                  <button
-                    key={a.to}
-                    onClick={() => { setShowQuickActions(false); navigate(a.to) }}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 text-body-sm font-medium text-on-surface hover:bg-surface-container-low transition-colors text-left"
-                  >
-                    <Icon name={a.icon} size={18} className="text-secondary shrink-0" />
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-
         {/* Divider */}
         <div className="h-8 w-px bg-outline-variant hidden sm:block"></div>
 
         {/* Profile + Logout */}
         <div className="flex items-center gap-1.5 sm:gap-2.5">
-          <div className="hidden lg:block text-right leading-tight min-w-0 max-w-[140px]">
-            <p className="font-label-md text-label-md font-bold text-on-surface truncate">{admin?.name || 'Admin'}</p>
-            <p className="text-[10px] text-secondary capitalize truncate">{admin?.role?.replace(/_/g, ' ') || ''}</p>
-          </div>
           {admin?.avatarUrl ? (
-            <img src={admin.avatarUrl} alt="" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-outline-variant shrink-0" />
+            <img src={admin.avatarUrl} alt="Admin profile" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-outline-variant shrink-0" />
           ) : (
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-xs shrink-0">
               {admin?.name ? admin.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : 'A'}

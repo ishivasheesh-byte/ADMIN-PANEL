@@ -4,12 +4,12 @@
 
 :root {
   --torkk-navy: #111a4d;
-  --torkk-blue: #2563eb;
-  --torkk-purple: #5b21b6;
-  --torkk-magenta: #d81b8c;
+  --torkk-blue: #0f3fbf;
+  --torkk-purple: #40105f;
+  --torkk-magenta: #ba2879;
   --torkk-background: #f6f7fb;
-  --torkk-gradient: linear-gradient(135deg, #2563eb 0%, #5b21b6 48%, #d81b8c 100%);
-  --torkk-dark-gradient: linear-gradient(135deg, #172554 0%, #3730a3 35%, #7e22ce 65%, #be185d 100%);
+  --torkk-gradient: linear-gradient(135deg, #0f3fbf 0%, #40105f 48%, #ba2879 100%);
+  --torkk-dark-gradient: linear-gradient(135deg, #111a4d 0%, #40105f 55%, #ba2879 100%);
   --pink-50: #fdf2f8;
   --pink-100: #fce7f3;
   --pink-200: #fbcfe8;
@@ -82,7 +82,7 @@
   --app-sidebar-width: 260px;
   --app-radius: 14px;
   --app-radius-sm: 10px;
-  --app-focus: rgba(37, 99, 235, 0.2);
+  --app-focus: rgba(15, 63, 191, 0.22);
 }
 
 .dark {
@@ -120,7 +120,7 @@
   --color-on-surface-variant: #94a3b8;
   --color-background: #090b17;
   --color-on-background: #e2e8f0;
-  --color-primary: #a78bfa;
+  --color-primary: #c084fc;
   --color-on-primary: #ffffff;
   --color-primary-container: #312e81;
   --color-on-primary-container: #ede9fe;
