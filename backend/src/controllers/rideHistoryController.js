@@ -22,11 +22,11 @@ const RIDE_SELECT = `
   r.estimated_fare::float8 AS "fareEstimate",
   COALESCE(r.driver_earnings, 0)::float8 AS "driverEarnings",
   r.payment_method AS "paymentMethod",
-  COALESCE(r.driver_rating, 0) AS "rating",
+  COALESCE(dr.rating, 0)::float8 AS "rating",
   r.pickup_otp AS "otp",
   r.transaction_id AS "transactionId",
   r.upi_id AS "upiId",
-  r.ride_feedback AS "rideFeedback",
+  dr.feedback AS "rideFeedback",
   r.created_at AS "createdAt",
   r.created_at AS "requestedAt",
   r.updated_at AS "completedAt",
@@ -43,6 +43,7 @@ const RIDE_FROM = `
   LEFT JOIN users c ON c.phone = r.customer_phone
   LEFT JOIN drivers d ON d.id = r.driver_id
   LEFT JOIN vehicles v ON v.driver_id = d.id
+  LEFT JOIN driver_ratings dr ON dr.ride_id = r.id::text
 `;
 
 function buildRideRow(row) {
@@ -78,7 +79,7 @@ function buildWhere(req) {
     const range = customerRating === '5' ? [5, 6] : customerRating === '4+' ? [4, 6] : customerRating === '3+' ? [3, 6] : customerRating === 'below3' ? [0, 3] : null;
     if (range) {
       params.push(range[0], range[1]);
-      where.push(`r.driver_rating >= $${params.length - 1} AND r.driver_rating < $${params.length}`);
+      where.push(`dr.rating >= $${params.length - 1} AND dr.rating < $${params.length}`);
     }
   }
   if (dateFrom) { params.push(dateFrom); where.push(`r.created_at >= $${params.length}::timestamp`); }
@@ -117,7 +118,7 @@ exports.getAll = async (req, res, next) => {
     const { sortBy = 'completedAt', sortOrder = 'desc' } = req.query;
     const { cond, params } = buildWhere(req);
 
-    const sortCol = sortBy === 'date' ? 'r.created_at' : sortBy === 'fare' ? 'r.estimated_fare' : sortBy === 'distance' ? 'r.distance_km' : sortBy === 'rating' ? 'r.driver_rating' : 'r.created_at';
+    const sortCol = sortBy === 'date' ? 'r.created_at' : sortBy === 'fare' ? 'r.estimated_fare' : sortBy === 'distance' ? 'r.distance_km' : sortBy === 'rating' ? 'dr.rating' : 'r.created_at';
     const dir = String(sortOrder).toLowerCase() === 'asc' ? 'ASC' : 'DESC';
 
     const [data, countRes] = await Promise.all([

@@ -110,6 +110,8 @@ export default function LiveRides() {
   const [searchQuery, setSearchQuery] = useState('')
   const [showFilters, setShowFilters] = useState(false)
   const [sortBy, setSortBy] = useState('sos_first')
+  const [showLegend, setShowLegend] = useState(false)
+  const [showOfflineDrivers, setShowOfflineDrivers] = useState(false)
 
   const [mapType, setMapType] = useState('roadmap')
   const [showTraffic, setShowTraffic] = useState(false)
@@ -124,8 +126,6 @@ export default function LiveRides() {
   const [contextMenu, setContextMenu] = useState(null)
   const [dismissedSos, setDismissedSos] = useState(new Set())
   const [offlineDrivers, setOfflineDrivers] = useState([])
-  const sosAlarmRef = useRef(null)
-  const sosAlarmIntervalRef = useRef(null)
   const contextMenuRef = useRef(null)
 
   const sosActiveRides = useMemo(() => liveRides.filter(r => r.hasActiveSos && !dismissedSos.has(r.id)), [liveRides, dismissedSos])
@@ -146,14 +146,6 @@ export default function LiveRides() {
     return () => clearInterval(iv)
   }, [fetchLiveData])
 
-  useEffect(() => {
-    if (sosActiveRides.length > 0) {
-      playSosAlarm()
-      sosAlarmIntervalRef.current = setInterval(() => playSosAlarm(), 1200)
-    }
-    return () => { stopSosAlarm(); clearInterval(sosAlarmIntervalRef.current); sosAlarmIntervalRef.current = null }
-  }, [sosActiveRides.length])
-
   const prevSosRideIds = useRef(new Set())
   const driversWithLocationRef = useRef([])
   useEffect(() => {
@@ -172,33 +164,8 @@ export default function LiveRides() {
     prevSosRideIds.current = new Set(sosActiveRides.map(r => r.id))
   }, [sosActiveRides])
 
-  function playSosAlarm() {
-    try {
-      if (sosAlarmRef.current) return
-      const ctx = new (window.AudioContext || window.webkitAudioContext)()
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'square'
-      osc.frequency.setValueAtTime(800, ctx.currentTime)
-      osc.frequency.setValueAtTime(600, ctx.currentTime + 0.3)
-      gain.gain.setValueAtTime(0.3, ctx.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.6)
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start()
-      osc.stop(ctx.currentTime + 0.6)
-      sosAlarmRef.current = { ctx, osc }
-      setTimeout(() => { sosAlarmRef.current = null }, 700)
-    } catch {}
-  }
-
-  function stopSosAlarm() {
-    try { if (sosAlarmRef.current) { sosAlarmRef.current.osc.stop(); sosAlarmRef.current.ctx.close(); sosAlarmRef.current = null } } catch {}
-    clearInterval(sosAlarmIntervalRef.current)
-    sosAlarmIntervalRef.current = null
-  }
-
   useEffect(() => {
+    fetchLiveRides({ city: filterCity, paymentMethod: filterPayment, status: filterStatus, vehicleType: filterVehicle, search: searchQuery || undefined })
     const interval = setInterval(() => {
       fetchLiveRides({ city: filterCity, paymentMethod: filterPayment, status: filterStatus, vehicleType: filterVehicle, search: searchQuery || undefined })
     }, 8000)
@@ -223,26 +190,36 @@ export default function LiveRides() {
   }, [])
 
   const driversWithLocation = useMemo(() => liveRides
-    .filter((r) => r.driver)
     .map((ride) => {
-      const loc = driverLocations.get(ride.driverId)
-      const tele = telemetryUpdates.get(ride.driverId)
+      const loc = ride.driverId ? driverLocations.get(ride.driverId) : null
+      const tele = ride.driverId ? telemetryUpdates.get(ride.driverId) : null
       const durationSec = ride.startedAt ? (Date.now() - new Date(ride.startedAt).getTime()) / 1000 : ride.duration
+      const fallbackDriver = ride.driver || {
+        id: `unassigned-${ride.id}`,
+        name: ride.status === 'requested' || ride.status === 'searching' ? 'Searching for Driver' : 'Unassigned',
+        phone: '—',
+        avgRating: 0,
+        gender: null,
+        city: null,
+        totalRides: 0,
+        vehicle: { vehicleType: ride.vehicleType || 'Standard', plateNumber: '—' },
+      }
       return {
-        id: ride.driverId,
+        id: ride.id ? `ride-${ride.id}` : (ride.driverId ? `driver-${ride.driverId}` : `ride-${Math.random()}`),
+        driverId: ride.driverId,
         rideId: ride.id,
         rideNumber: ride.rideNumber,
-        name: ride.driver.name,
-        phone: ride.driver.phone,
-        avgRating: ride.driver.avgRating,
-        gender: ride.driver.gender,
-        city: ride.driver.city,
-        totalRides: ride.driver.totalRides,
-        vehicle: ride.driver.vehicle,
+        name: fallbackDriver.name,
+        phone: fallbackDriver.phone,
+        avgRating: fallbackDriver.avgRating,
+        gender: fallbackDriver.gender,
+        city: fallbackDriver.city,
+        totalRides: fallbackDriver.totalRides,
+        vehicle: fallbackDriver.vehicle,
         customer: ride.customer,
-        location: loc || (ride.locations?.[0] ? { lat: ride.locations[0].lat, lng: ride.locations[0].lng, speed: ride.locations[0].speed, heading: ride.locations[0].heading, timestamp: ride.locations[0].recordedAt } : null),
-        origin: { lat: ride.originLat, lng: ride.originLng, address: ride.originAddress },
-        destination: { lat: ride.destLat, lng: ride.destLng, address: ride.destAddress },
+        location: loc || (ride.locations?.[0] ? { lat: Number(ride.locations[0].lat), lng: Number(ride.locations[0].lng), speed: ride.locations[0].speed, heading: ride.locations[0].heading, timestamp: ride.locations[0].recordedAt } : (ride.originLat && ride.originLng ? { lat: Number(ride.originLat), lng: Number(ride.originLng), speed: 0, heading: 0, timestamp: ride.requestedAt } : null)),
+        origin: { lat: Number(ride.originLat), lng: Number(ride.originLng), address: ride.originAddress },
+        destination: { lat: Number(ride.destLat), lng: Number(ride.destLng), address: ride.destAddress },
         status: ride.status,
         fareEstimate: ride.fareEstimate,
         fareFinal: ride.fareFinal,
@@ -394,19 +371,20 @@ export default function LiveRides() {
   }, [])
 
   useEffect(() => {
-    if (selectedDriverId && selectedRide) {
-      const loc = driverLocations.get(selectedDriverId)
-      const tele = telemetryUpdates.get(selectedDriverId)
+    const driverId = selectedRide?.driverId || (typeof selectedDriverId === 'number' ? selectedDriverId : null)
+    if (driverId && selectedRide) {
+      const loc = driverLocations.get(driverId)
+      const tele = telemetryUpdates.get(driverId)
       if (loc || tele) {
         setSelectedRide(prev => prev ? { ...prev, location: loc || prev.location, telemetry: tele || prev.telemetry } : prev)
       }
     }
-  }, [selectedDriverId, driverLocations, telemetryUpdates])
+  }, [selectedDriverId, selectedRide?.driverId, driverLocations, telemetryUpdates])
 
   useEffect(() => {
     if (selectedRide && origin && destination && routeData?.[0]) {
-      const loc = driverLocations.get(selectedRide.id)
-      if (loc) {
+      const loc = selectedRide.driverId ? (driverLocations.get(selectedRide.driverId) || selectedRide.location) : selectedRide.location
+      if (loc?.lat && loc?.lng) {
         const distFromOrigin = haversineKm(origin.lat, origin.lng, loc.lat, loc.lng)
         const totalDist = routeData[0].distance?.value ? routeData[0].distance.value / 1000 : null
         if (totalDist) {
@@ -417,7 +395,12 @@ export default function LiveRides() {
     }
   }, [selectedRide, driverLocations, origin, destination, routeData])
 
-  const mapCenter = origin || { lat: 28.6139, lng: 77.2090 }
+  const mapCenter = useMemo(() => {
+    if (origin?.lat && origin?.lng) return origin
+    const firstWithLoc = driversWithLocation.find(d => d.location?.lat && d.location?.lng)
+    if (firstWithLoc?.location) return { lat: firstWithLoc.location.lat, lng: firstWithLoc.location.lng }
+    return { lat: 28.6139, lng: 77.2090 }
+  }, [origin, driversWithLocation])
 
   const genderStats = useMemo(() => {
     const driversOnline = { female: 0, male: 0 }
@@ -440,72 +423,184 @@ export default function LiveRides() {
     return { driversOnline, driversBusy, customersRiding }
   }, [driversWithLocation])
 
+  const totalDriversOnline = liveData?.driversOnline ?? (genderStats.driversOnline.female + genderStats.driversOnline.male)
+  const assignedFleetCount = useMemo(() => driversWithLocation.filter(d => d.driverId).length, [driversWithLocation])
+  const searchingRequestsCount = useMemo(() => driversWithLocation.filter(d => !d.driverId || d.status === 'searching' || d.status === 'requested').length, [driversWithLocation])
+
+  const activeFilters = useMemo(() => {
+    const list = []
+    if (filterStatus) list.push({ key: 'status', label: `Status: ${filterStatus.replace(/_/g, ' ')}`, clear: () => setFilterStatus('') })
+    if (filterCity) list.push({ key: 'city', label: `City: ${filterCity}`, clear: () => setFilterCity('') })
+    if (filterPayment) list.push({ key: 'payment', label: `Pay: ${filterPayment.toUpperCase()}`, clear: () => setFilterPayment('') })
+    if (filterVehicle) list.push({ key: 'vehicle', label: `Vehicle: ${filterVehicle}`, clear: () => setFilterVehicle('') })
+    if (filterDriverGender) list.push({ key: 'driverGender', label: `Driver: ${filterDriverGender === 'female' ? '♀ F' : '♂ M'}`, clear: () => setFilterDriverGender('') })
+    if (filterCustomerGender) list.push({ key: 'customerGender', label: `Customer: ${filterCustomerGender === 'female' ? '♀ F' : '♂ M'}`, clear: () => setFilterCustomerGender('') })
+    if (searchQuery.trim()) list.push({ key: 'search', label: `Search: "${searchQuery}"`, clear: () => setSearchQuery('') })
+    return list
+  }, [filterStatus, filterCity, filterPayment, filterVehicle, filterDriverGender, filterCustomerGender, searchQuery])
+
+  const handleClearAllFilters = () => {
+    setFilterStatus('')
+    setFilterCity('')
+    setFilterPayment('')
+    setFilterVehicle('')
+    setFilterDriverGender('')
+    setFilterCustomerGender('')
+    setSearchQuery('')
+  }
+
   return (
-    <main className="h-full flex flex-col relative overflow-hidden">
+    <main className="h-full flex flex-col relative overflow-hidden bg-gray-100">
       {toast && (
-        <div className={`fixed top-6 right-6 left-6 sm:left-auto max-w-[calc(100vw-3rem)] z-[60] px-5 py-3 rounded-xl shadow-lg text-sm font-bold transition-all ${
+        <div className={`fixed top-6 right-6 left-6 sm:left-auto max-w-[calc(100vw-3rem)] z-[70] px-5 py-3 rounded-xl shadow-lg text-sm font-bold transition-all ${
           toast.type === 'error' ? 'bg-red-500 text-white' : 'bg-green-500 text-white'
         }`}>{toast.msg}</div>
       )}
 
-      {/* ── SOS Banner ─────────────────────────────────────── */}
+      {/* ── 1. SOS Emergency Bar (Compact, in document flow, no overlap) ──── */}
       {sosActiveRides.length > 0 && (
-        <div className="absolute top-0 left-0 right-0 z-50 bg-red-600 text-white px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 animate-pulse">
-          <div className="flex items-center gap-3 min-w-0">
-            <Icon name="warning" className="text-[20px] shrink-0" />
-            <span className="font-bold text-xs sm:text-sm">SOS EMERGENCY — {sosActiveRides.length} Active Alert{sosActiveRides.length > 1 ? 's' : ''}</span>
+        <aside aria-label="Active emergency alerts" className="shrink-0 z-50 bg-gradient-to-r from-red-600 via-rose-600 to-red-600 text-white px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shadow-md border-b border-red-700">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white"></span>
+            </span>
+            <Icon name="warning" className="text-[18px] shrink-0 text-white" />
+            <span className="font-extrabold text-xs tracking-wide uppercase">
+              CRITICAL SOS ALERT: {sosActiveRides.length} Active Emergenc{sosActiveRides.length > 1 ? 'ies' : 'y'}
+            </span>
+            <div className="hidden sm:flex items-center gap-1.5 ml-2">
+              {sosActiveRides.map(r => (
+                <button
+                  key={r.id}
+                  onClick={() => {
+                    setSosPanelRide(r)
+                    handleSelectRide(driversWithLocation.find(d => d.rideId === r.id) || {
+                      rideId: r.id, id: r.driverId, rideNumber: r.rideNumber,
+                      origin: { lat: r.originLat, lng: r.originLng, address: r.originAddress },
+                      destination: { lat: r.destLat, lng: r.destLng, address: r.destAddress },
+                      name: r.driver?.name, customer: r.customer,
+                    })
+                  }}
+                  className="px-2 py-0.5 bg-black/25 hover:bg-black/40 text-white rounded text-[11px] font-mono font-bold transition-colors border border-white/30"
+                  title="Jump to SOS ride"
+                >
+                  #{r.rideNumber}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {sosActiveRides.map(r => (
-              <button key={r.id} onClick={() => { setSosPanelRide(r); handleSelectRide(driversWithLocation.find(d => d.rideId === r.id) || { rideId: r.id, id: r.driverId, rideNumber: r.rideNumber, origin: { lat: r.originLat, lng: r.originLng, address: r.originAddress }, destination: { lat: r.destLat, lng: r.destLng, address: r.destAddress }, name: r.driver?.name, customer: r.customer }) }}
-                className="px-3 py-1 bg-white/20 rounded text-xs font-bold hover:bg-white/30">
-                #{r.rideNumber}
-              </button>
-            ))}
-            <button onClick={() => { setDismissedSos(prev => new Set([...prev, ...sosActiveRides.map(r => r.id)])); setSosPanelRide(null); stopSosAlarm() }} className="px-3 py-1 bg-white/20 rounded text-xs font-bold hover:bg-white/30">Dismiss</button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                const firstSos = sosActiveRides[0]
+                setSosPanelRide(firstSos)
+                handleSelectRide(driversWithLocation.find(d => d.rideId === firstSos.id) || {
+                  rideId: firstSos.id, id: firstSos.driverId, rideNumber: firstSos.rideNumber,
+                  origin: { lat: firstSos.originLat, lng: firstSos.originLng, address: firstSos.originAddress },
+                  destination: { lat: firstSos.destLat, lng: firstSos.destLng, address: firstSos.destAddress },
+                  name: firstSos.driver?.name, customer: firstSos.customer,
+                })
+              }}
+              className="px-2.5 py-1 bg-white text-red-700 font-bold rounded text-[11px] hover:bg-red-50 transition-colors shadow-sm flex items-center gap-1"
+            >
+              <Icon name="visibility" className="text-[13px]" />
+              View Details
+            </button>
+            <button
+              onClick={() => {
+                setDismissedSos(prev => new Set([...prev, ...sosActiveRides.map(r => r.id)]))
+                setSosPanelRide(null)
+                stopSosAlarm()
+              }}
+              className="px-2.5 py-1 bg-black/25 hover:bg-black/40 text-white rounded text-[11px] font-semibold transition-colors border border-white/20"
+            >
+              Dismiss
+            </button>
           </div>
-        </div>
+        </aside>
       )}
 
-      {/* ── Top Bar KPIs ───────────────────────────────────── */}
-      <div className="absolute top-0 left-0 right-0 z-30 bg-white/80 backdrop-blur-xl border-b border-gray-200">
-        <div className="flex items-center gap-2 px-2 sm:px-4 py-2 overflow-x-auto">
-          <div className="flex items-center gap-1 shrink-0">
-            {[
-              { label: 'Live Rides', value: driversWithLocation.length, color: 'text-green-600', icon: 'directions_car' },
-              { label: 'Drivers Online', value: `${genderStats.driversOnline.female + genderStats.driversOnline.male}`, color: 'text-blue-600', icon: 'person' },
-              { label: 'Available', value: `${(genderStats.driversOnline.female + genderStats.driversOnline.male) - (genderStats.driversBusy.female + genderStats.driversBusy.male)}`, color: 'text-emerald-600', icon: 'check_circle' },
-              { label: 'SOS', value: sosActiveRides.length, color: sosActiveRides.length > 0 ? 'text-red-600 font-black' : 'text-gray-600', icon: 'emergency' },
-              { label: 'Customers', value: `${(genderStats.customersRiding.female + genderStats.customersRiding.male)}`, color: 'text-purple-600', icon: 'group' },
-            ].map((kpi, i) => (
-              <div key={i} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-gray-100 transition-colors shrink-0">
-                <Icon name={kpi.icon} className={`text-[14px] ${kpi.color}`} />
+      {/* ── 2. Operational Header / KPI Bar (In document flow, no overlap) ─ */}
+      <header className="shrink-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm">
+        <div className="flex items-center justify-between px-3 sm:px-4 py-1.5 gap-2 overflow-x-auto">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 pr-2 border-r border-gray-200">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-800">Live Rides</h2>
+            </div>
+
+            {/* KPIs */}
+            <div className="flex items-center gap-1 sm:gap-2">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-100 hover:bg-gray-100 transition-colors shrink-0" title="Total active rides in the system">
+                <Icon name="directions_car" className="text-[15px] text-emerald-600" />
                 <div className="flex flex-col">
-                  <span className={`text-[13px] font-black leading-none ${kpi.color}`}>{kpi.value}</span>
-                  <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider leading-none mt-0.5">{kpi.label}</span>
+                  <span className="text-[12px] font-bold leading-none text-gray-900 tabular-nums">{driversWithLocation.length}</span>
+                  <span className="text-[8px] text-gray-500 font-semibold uppercase tracking-wider leading-none mt-0.5">Active Rides</span>
                 </div>
               </div>
-            ))}
+
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-100 hover:bg-gray-100 transition-colors shrink-0" title="Assigned drivers currently executing trips">
+                <Icon name="local_taxi" className="text-[15px] text-blue-600" />
+                <div className="flex flex-col">
+                  <span className="text-[12px] font-bold leading-none text-gray-900 tabular-nums">{assignedFleetCount}</span>
+                  <span className="text-[8px] text-gray-500 font-semibold uppercase tracking-wider leading-none mt-0.5">Fleet on Duty</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-100 hover:bg-gray-100 transition-colors shrink-0" title="Rides currently awaiting driver match">
+                <Icon name="person_search" className="text-[15px] text-indigo-600" />
+                <div className="flex flex-col">
+                  <span className="text-[12px] font-bold leading-none text-gray-900 tabular-nums">{searchingRequestsCount}</span>
+                  <span className="text-[8px] text-gray-500 font-semibold uppercase tracking-wider leading-none mt-0.5">Searching Driver</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-100 hover:bg-gray-100 transition-colors shrink-0" title="Total registered drivers online in database">
+                <Icon name="person" className="text-[15px] text-purple-600" />
+                <div className="flex flex-col">
+                  <span className="text-[12px] font-bold leading-none text-gray-900 tabular-nums">{totalDriversOnline}</span>
+                  <span className="text-[8px] text-gray-500 font-semibold uppercase tracking-wider leading-none mt-0.5">Drivers Online</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 border border-gray-100 hover:bg-gray-100 transition-colors shrink-0" title="Active emergency incidents">
+                <Icon name="emergency" className={`text-[15px] ${sosActiveRides.length > 0 ? 'text-red-600 animate-pulse' : 'text-gray-400'}`} />
+                <div className="flex flex-col">
+                  <span className={`text-[12px] font-bold leading-none tabular-nums ${sosActiveRides.length > 0 ? 'text-red-600' : 'text-gray-700'}`}>{sosActiveRides.length}</span>
+                  <span className="text-[8px] text-gray-500 font-semibold uppercase tracking-wider leading-none mt-0.5">SOS Alerts</span>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 ml-auto shrink-0">
-            {liveData?.services && (
-              <div className="flex items-center gap-3 text-[10px] font-bold mr-3">
-                <span className={liveData.services.database ? 'text-green-600' : 'text-red-600'}>DB</span>
-                <span className={liveData.services.redis ? 'text-green-600' : 'text-amber-600'}>Redis</span>
-                <span className={liveData.services.mapsApi ? 'text-green-600' : 'text-red-600'}>Maps</span>
-              </div>
-            )}
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg">
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></span>
-              <span className="text-[10px] font-bold text-gray-500">{connected ? 'LIVE' : 'OFFLINE'}</span>
+          {/* Right quick status indicators */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden sm:flex items-center gap-2 text-[10px] font-semibold px-2 py-1 rounded-md bg-gray-50 border border-gray-200">
+              <span className="flex items-center gap-1" title="PostgreSQL Database status">
+                <span className={`w-1.5 h-1.5 rounded-full ${liveData?.services?.database ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                DB
+              </span>
+              <span className="flex items-center gap-1" title="Redis Cache status">
+                <span className={`w-1.5 h-1.5 rounded-full ${liveData?.services?.redis ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                Redis
+              </span>
+              <span className="flex items-center gap-1" title="Google Maps API status">
+                <span className={`w-1.5 h-1.5 rounded-full ${liveData?.services?.mapsApi ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                Maps
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gray-50 border border-gray-200">
+              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+              <span className="text-[10px] font-bold text-gray-700">{connected ? 'LIVE' : 'OFFLINE'}</span>
             </div>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* ── Main Content ───────────────────────────────────── */}
-      <div className="flex-1 pt-[44px] relative">
+      {/* ── 3. Main Operational Area: Map + Sidebars ──────────────────────── */}
+      <div className="flex-1 relative overflow-hidden">
         <MapView
           center={mapCenter}
           zoom={13}
@@ -521,30 +616,86 @@ export default function LiveRides() {
         />
 
         {/* ── Left Panel: Active Rides ─────────────────────── */}
-        <div className="absolute left-2 right-2 bottom-2 h-[40vh] md:left-4 md:right-auto md:top-4 md:bottom-4 md:h-auto md:w-80 bg-white/95 backdrop-blur-xl border border-gray-200 rounded-xl shadow-2xl flex flex-col overflow-hidden z-20">
-          <div className="p-3 border-b border-gray-200">
+        <div className="absolute left-2 right-2 bottom-2 h-[45vh] md:left-4 md:right-auto md:top-4 md:bottom-4 md:h-auto md:w-84 max-h-[calc(100vh-100px)] bg-white/95 backdrop-blur-xl border border-gray-200 rounded-xl shadow-2xl flex flex-col overflow-hidden z-20">
+          {/* Panel Header */}
+          <div className="p-3 border-b border-gray-200 bg-white shrink-0">
             <div className="flex justify-between items-center mb-2">
-              <h3 className="text-sm font-black text-gray-900">Active Rides</h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">{filteredDrivers.length} Live</span>
+              <div className="flex items-center gap-1.5">
+                <Icon name="local_taxi" className="text-[16px] text-primary" />
+                <h3 className="text-sm font-semibold text-gray-900">Active Rides</h3>
+              </div>
+              <span className="text-[10px] font-semibold tabular-nums px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                {filteredDrivers.length} Live
+              </span>
             </div>
-            <input
-              type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search ride, driver, customer, phone, plate..."
-              className="w-full text-[11px] border border-gray-200 rounded-lg px-3 py-2 bg-white text-gray-700 focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-gray-400"
-            />
-            <div className="flex items-center justify-between mt-2">
-              <button onClick={() => setShowFilters(!showFilters)} className="flex items-center gap-1 text-[10px] font-bold text-gray-500 hover:text-primary transition-colors">
-                <Icon name="tune" className="text-[14px]" /> {showFilters ? 'Hide' : 'Filters'}
+
+            {/* Search Input */}
+            <div className="relative">
+              <Icon name="search" className="absolute left-2.5 top-2.5 text-[14px] text-gray-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search ride #, driver, customer, phone..."
+                className="w-full text-[11px] border border-gray-200 rounded-lg pl-8 pr-3 py-2 bg-gray-50/50 text-gray-800 focus:bg-white focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-gray-400 transition-all"
+              />
+              {searchQuery && (
+                <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600 text-[12px]">
+                  ×
+                </button>
+              )}
+            </div>
+
+            {/* Filter Toggle & Sorting */}
+            <div className="flex items-center justify-between mt-2 pt-1">
+              <button
+                onClick={() => setShowFilters(!showFilters)}
+                className={`flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded transition-colors ${
+                  showFilters || activeFilters.length > 0
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-gray-500 hover:text-gray-800 hover:bg-gray-100'
+                }`}
+              >
+                <Icon name="tune" className="text-[14px]" />
+                <span>Filters</span>
+                {activeFilters.length > 0 && (
+                  <span className="ml-1 px-1.5 py-0.2 rounded-full bg-primary text-white text-[9px] font-black">
+                    {activeFilters.length}
+                  </span>
+                )}
               </button>
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}
-                className="text-[10px] font-bold border border-gray-200 rounded px-2 py-1 bg-white text-gray-600 outline-none cursor-pointer">
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="text-[10px] font-bold border border-gray-200 rounded-lg px-2 py-1 bg-white text-gray-600 outline-none cursor-pointer hover:border-gray-300"
+              >
                 {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
+
+            {/* Active Filter Chips Summary */}
+            {activeFilters.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 mt-1 border-t border-gray-100">
+                <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">
+                  {activeFilters.length} active:
+                </span>
+                {activeFilters.map((f, i) => (
+                  <span key={i} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary/10 text-primary border border-primary/20">
+                    {f.label}
+                    <button onClick={f.clear} className="hover:text-red-600 text-[11px] leading-none">×</button>
+                  </span>
+                ))}
+                <button onClick={handleClearAllFilters} className="text-[9px] font-bold text-red-600 hover:underline ml-auto">
+                  Reset
+                </button>
+              </div>
+            )}
           </div>
 
+          {/* Expandable Filter Options */}
           {showFilters && (
-            <div className="p-2 border-b border-gray-200 space-y-1.5 bg-gray-50/50">
+            <div className="p-2.5 border-b border-gray-200 space-y-2 bg-gray-50/70 shrink-0">
               <div className="grid grid-cols-3 gap-1.5">
                 <select value={filterCity} onChange={(e) => setFilterCity(e.target.value)} className="text-[10px] font-bold border border-gray-200 rounded px-1.5 py-1 bg-white outline-none">
                   <option value="">City</option>
@@ -562,7 +713,7 @@ export default function LiveRides() {
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 <select value={filterDriverGender} onChange={(e) => setFilterDriverGender(e.target.value)} className="text-[10px] font-bold border border-gray-200 rounded px-1.5 py-1 bg-white outline-none">
-                  <option value="">Driver Gender</option>
+                  <option value="">Driver</option>
                   <option value="female">♀ Female</option><option value="male">♂ Male</option>
                 </select>
                 <select value={filterCustomerGender} onChange={(e) => setFilterCustomerGender(e.target.value)} className="text-[10px] font-bold border border-gray-200 rounded px-1.5 py-1 bg-white outline-none">
@@ -580,136 +731,215 @@ export default function LiveRides() {
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-1.5" style={{ scrollbarWidth: 'thin' }}>
+          {/* Ride List */}
+          <div className="flex-1 overflow-y-auto p-2 space-y-2" style={{ scrollbarWidth: 'thin' }}>
             {loading ? (
-              <div className="flex justify-center py-8"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
+              <div className="flex flex-col items-center justify-center py-10 gap-2">
+                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                <span className="text-[11px] font-bold text-gray-500">Loading live rides...</span>
+              </div>
             ) : filteredDrivers.length === 0 ? (
-              <div className="text-center py-8 text-gray-400 text-sm">No active rides</div>
+              <div className="text-center py-10 text-gray-400 text-xs">
+                <Icon name="search_off" className="text-[28px] mx-auto mb-1 text-gray-300" />
+                No active rides matching filters
+              </div>
             ) : (
               filteredDrivers.map((ride) => {
                 const isSelected = selectedDriverId === ride.id
-                const isExpanded = expandedCard === ride.id
                 const genderViolation = checkGenderViolation(ride, ride.customer)
                 const stopDuration = getStopDuration(ride)
                 const progress = routeProgress.completed != null && isSelected ? routeProgress.completed : null
+                const isSearching = !ride.driverId || ride.status === 'searching' || ride.status === 'requested'
 
                 return (
-                  <div key={ride.id} className="relative">
+                  <div key={ride.rideId || ride.id} className="relative group">
                     <div
                       onClick={() => handleSelectRide(ride)}
-                      className={`p-2.5 rounded-lg border-l-4 flex flex-col gap-1.5 cursor-pointer transition-all ${
-                        isSelected ? 'border-l-purple-600 bg-purple-50 ring-1 ring-purple-200 shadow-md' :
-                        ride.hasActiveSos ? 'border-l-red-500 bg-red-50 ring-1 ring-red-200 animate-pulse' :
-                        `border-l-gray-300 hover:bg-gray-50 ${CARD_BORDER[ride.status] || 'border-l-gray-300'}`
+                      className={`p-2.5 rounded-xl border flex flex-col gap-2 cursor-pointer transition-all ${
+                        isSelected
+                          ? 'border-purple-500 bg-purple-50/70 ring-2 ring-purple-200 shadow-md'
+                          : ride.hasActiveSos
+                          ? 'border-red-500 bg-red-50/80 ring-2 ring-red-200 animate-pulse'
+                          : 'border-gray-200 bg-white hover:border-gray-300 hover:shadow-sm'
                       }`}
                     >
-                      {/* Row 1: Ride ID + Status + Speed */}
-                      <div className="flex justify-between items-center">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`font-mono text-[11px] font-bold ${isSelected ? 'text-purple-700' : 'text-gray-700'}`}>#{ride.rideNumber}</span>
-                          {ride.rideType === 'female_safe' && <span className="text-[7px] font-bold px-1 py-0.5 rounded bg-purple-100 text-purple-700 border border-purple-200">FEMALE SAFE</span>}
-                          {ride.hasActiveSos && (() => {
-                            const activeSos = ride.sosEvents?.find(e => e.status === 'active' || e.status === 'acknowledged')
-                            const triggeredBy = activeSos?.triggeredBy
-                            return <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-red-500 text-white animate-pulse">SOS {triggeredBy ? `(${triggeredBy})` : ''}</span>
-                          })()}
-                          {genderViolation && <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white animate-pulse">GENDER VIOLATION</span>}
-                          {stopDuration && stopDuration > 600 && <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">STOPPED {Math.floor(stopDuration / 60)}m</span>}
-                          {ride.lastLocationAt && (Date.now() - new Date(ride.lastLocationAt).getTime()) > 30000 && <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-gray-500 text-white">GPS LOST · {Math.round((Date.now() - new Date(ride.lastLocationAt).getTime()) / 1000)}s ago</span>}
-                          {ride.cancelReason && <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700">Cancelled: {ride.cancelReason}</span>}
+                      {/* Row 1: Ride ID + Badges + Status */}
+                      <div className="flex justify-between items-center gap-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={`font-mono text-[12px] font-black ${isSelected ? 'text-purple-800' : 'text-gray-900'}`}>
+                            #{ride.rideNumber}
+                          </span>
+                          {ride.rideType === 'female_safe' && (
+                            <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 border border-purple-200 shrink-0">
+                              FEMALE SAFE
+                            </span>
+                          )}
+                          {ride.hasActiveSos && (
+                            <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-red-600 text-white animate-pulse shrink-0">
+                              SOS
+                            </span>
+                          )}
+                          {genderViolation && (
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white animate-pulse shrink-0">
+                              GENDER VIOLATION
+                            </span>
+                          )}
+                          {stopDuration && stopDuration > 600 && (
+                            <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white shrink-0">
+                              STOPPED {Math.floor(stopDuration / 60)}m
+                            </span>
+                          )}
                         </div>
-                        <div className="flex items-center gap-1">
-                          {ride.location && <span className="text-[10px] font-bold text-green-600 font-mono">{Math.round(ride.location.speed || 0)}km/h</span>}
-                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${STATUS_COLORS[ride.status] || 'bg-gray-100 text-gray-600'}`}>
-                            {ride.status?.replace(/_/g, ' ').toUpperCase()}
+
+                        {/* Status badge */}
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isSearching ? (
+                            <span className="inline-flex items-center gap-1 text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
+                              Searching for Driver
+                            </span>
+                          ) : (
+                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${STATUS_COLORS[ride.status] || 'bg-gray-100 text-gray-600 border-gray-200'}`}>
+                              {ride.status?.replace(/_/g, ' ').toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Row 2: Route Display (Pickup → Destination) */}
+                      <div className="space-y-1 text-[10px] text-gray-600 bg-gray-50/70 p-2 rounded-lg border border-gray-100">
+                        <div className="flex items-start gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 mt-1 shrink-0" />
+                          <span className="truncate font-medium text-gray-800" title={ride.origin?.address}>
+                            {ride.origin?.address || 'Pickup location'}
+                          </span>
+                        </div>
+                        <div className="flex items-start gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-rose-500 mt-1 shrink-0" />
+                          <span className="truncate font-medium text-gray-800" title={ride.destination?.address}>
+                            {ride.destination?.address || 'Destination location'}
                           </span>
                         </div>
                       </div>
 
-                      {/* Row 2: Driver + Customer */}
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-purple-100 flex items-center justify-center text-[10px] font-bold text-purple-700 border border-purple-200 shrink-0">
-                          {ride.name?.split(' ').map(n => n[0]).join('')}
+                      {/* Row 3: Driver & Customer Details */}
+                      <div className="flex items-center justify-between text-[11px] pt-0.5">
+                        {/* Driver / State */}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {ride.driverId ? (
+                            <>
+                              <div className="w-6 h-6 rounded-full bg-purple-100 flex items-center justify-center text-[9px] font-bold text-purple-700 border border-purple-200 shrink-0">
+                                {ride.name?.split(' ').map(n => n[0]).join('') || 'D'}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1">
+                                  <span className="font-bold text-gray-800 truncate text-[11px]">{ride.name}</span>
+                                  {genderBadge(ride.gender, true)}
+                                </div>
+                                <div className="flex items-center gap-1 text-[9px] text-gray-500">
+                                  <span>★ {ride.avgRating ? Number(ride.avgRating).toFixed(1) : '—'}</span>
+                                  <span>·</span>
+                                  <span className="truncate">{ride.vehicle?.vehicleType} ({ride.vehicle?.plateNumber})</span>
+                                </div>
+                              </div>
+                            </>
+                          ) : (
+                            <div className="flex items-center gap-1.5 text-amber-700 bg-amber-50 px-2 py-1 rounded text-[10px] font-semibold border border-amber-200">
+                              <Icon name="search" className="text-[12px] text-amber-600" />
+                              <span>Awaiting Driver Assignment</span>
+                            </div>
+                          )}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1">
-                            <p className="text-[11px] font-bold leading-tight truncate">{ride.name}</p>
-                            {genderBadge(ride.gender, true)}
-                          </div>
-                          <p className="text-[9px] text-gray-500 truncate">→ {ride.destination?.address || 'No destination'}</p>
-                          <div className="flex items-center gap-1">
-                            <p className="text-[9px] text-gray-500 truncate">{ride.customer?.name || 'Unknown'}</p>
+
+                        {/* Customer */}
+                        <div className="text-right shrink-0 pl-2">
+                          <div className="flex items-center justify-end gap-1">
+                            <span className="font-semibold text-gray-700 text-[10px] truncate max-w-[100px]">
+                              {ride.customer?.name || 'Customer'}
+                            </span>
                             {genderBadge(ride.customer?.gender, true)}
                           </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-[11px] font-bold text-gray-800">₹{Number(ride.fareFinal || ride.fareEstimate || 0).toFixed(0)}</p>
-                          {ride.etaMinutes != null && <p className="text-[9px] text-blue-600 font-bold">ETA {ride.etaMinutes}m</p>}
-                          {ride.duration && <p className="text-[9px] text-gray-500">{formatDuration(ride.duration)}</p>}
+                          <span className="text-[9px] text-gray-400 font-mono">
+                            {ride.customer?.phone || ''}
+                          </span>
                         </div>
                       </div>
 
-                      {/* Row 3: Meta + Telemetry */}
-                      <div className="flex items-center justify-between text-[9px] text-gray-500">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold">★ {ride.avgRating ? Number(ride.avgRating).toFixed(1) : '—'}</span>
-                          <span className="bg-gray-100 px-1 py-0 rounded">{ride.vehicle?.vehicleType || '—'}</span>
-                          <span className="uppercase font-bold">{ride.paymentMethod || '—'}</span>
-                          {ride.rideType === 'female_safe' && (
-                            <span className="px-1 py-0 rounded bg-purple-100 text-purple-700 font-bold">Female Safe</span>
-                          )}
-                          <span>{ride.vehicle?.plateNumber || ''}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {ride.etaMinutes != null && (
-                            <span className="text-blue-600 font-bold">ETA {ride.etaMinutes}m</span>
-                          )}
-                          {ride.telemetry.battery != null && (
-                            <span className={`font-bold ${ride.telemetry.battery < 20 ? 'text-red-500' : 'text-green-600'}`}>
-                              {ride.telemetry.battery}%
+                      {/* Row 4: Commercials, Speed & ETA */}
+                      <div className="flex items-center justify-between text-[10px] pt-1 border-t border-gray-100 text-gray-500">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[12px] font-black text-gray-900">
+                            ₹{Number(ride.fareFinal || ride.fareEstimate || 0).toFixed(0)}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-bold uppercase text-[8px] border border-gray-200">
+                            {ride.paymentMethod || 'PAYMENT'}
+                          </span>
+                          {ride.distance && (
+                            <span className="text-[9px] text-gray-500 font-medium">
+                              {Number(ride.distance).toFixed(1)} km
                             </span>
                           )}
-                          {ride.location && <span className="text-green-600 font-bold">●</span>}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {ride.location?.speed != null && ride.location.speed > 0 && (
+                            <span className="text-emerald-600 font-mono font-bold text-[9px]">
+                              {Math.round(ride.location.speed)} km/h
+                            </span>
+                          )}
+                          {ride.etaMinutes != null && (
+                            <span className="text-blue-600 font-bold text-[9px] bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
+                              ETA {ride.etaMinutes}m
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      {/* Progress bar */}
+                      {/* Active Route Progress (if selected) */}
                       {isSelected && progress != null && (
-                        <div className="mt-1">
-                          <div className="flex justify-between text-[8px] text-gray-500 mb-0.5">
-                            <span>Pickup</span><span>{Math.round(progress * 100)}%</span><span>Destination</span>
+                        <div className="pt-1">
+                          <div className="flex justify-between text-[8px] text-gray-500 mb-0.5 font-medium">
+                            <span>Trip Progress</span>
+                            <span>{Math.round(progress * 100)}%</span>
                           </div>
-                          <div className="w-full h-1 bg-gray-200 rounded-full overflow-hidden">
-                            <div className="h-full bg-green-500 rounded-full transition-all" style={{ width: `${progress * 100}%` }} />
+                          <div className="w-full h-1 bg-gray-100 rounded-full overflow-hidden">
+                            <div className="h-full bg-purple-600 rounded-full transition-all" style={{ width: `${progress * 100}%` }} />
                           </div>
                         </div>
                       )}
                     </div>
 
-                    {/* 3-dot context menu */}
-                    <button onClick={(e) => { e.stopPropagation(); setContextMenu(contextMenu === ride.id ? null : ride.id) }}
-                      className="absolute top-2 right-2 p-1 rounded hover:bg-gray-200 transition-colors z-10">
-                      <Icon name="more_vert" className="text-[14px] text-gray-400" />
+                    {/* Context Menu Trigger */}
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setContextMenu(contextMenu === ride.id ? null : ride.id) }}
+                      className="absolute top-2.5 right-2.5 p-1 rounded hover:bg-gray-200 transition-colors z-10 opacity-60 hover:opacity-100"
+                      title="Ride actions"
+                    >
+                      <Icon name="more_vert" className="text-[14px] text-gray-500" />
                     </button>
 
+                    {/* Context Menu Dropdown */}
                     {contextMenu === ride.id && (
-                      <div ref={contextMenuRef} className="absolute top-7 right-2 bg-white border border-gray-200 rounded-xl shadow-xl p-1.5 min-w-[160px] z-50">
+                      <div ref={contextMenuRef} className="absolute top-8 right-2 bg-white border border-gray-200 rounded-xl shadow-xl p-1.5 min-w-[170px] z-50">
                         {[
                           { icon: 'visibility', label: 'View Details', action: () => handleSelectRide(ride) },
-                          { icon: 'my_location', label: 'Track Ride', action: () => handleSelectRide(ride) },
-                          { icon: 'phone', label: 'Call Driver', action: () => window.open(`tel:${ride.phone}`) },
-                          { icon: 'phone', label: 'Call Customer', action: () => window.open(`tel:${ride.customer?.phone}`) },
+                          { icon: 'my_location', label: 'Track on Map', action: () => handleSelectRide(ride) },
+                          ...ride.phone && ride.phone !== '—' ? [{ icon: 'phone', label: 'Call Driver', action: () => window.open(`tel:${ride.phone}`) }] : [],
+                          ...ride.customer?.phone ? [{ icon: 'phone', label: 'Call Customer', action: () => window.open(`tel:${ride.customer?.phone}`) }] : [],
                           ...ride.hasActiveSos ? [
                             { icon: 'groups', label: 'Notify Safety Team', action: () => handleNotifySafetyTeam(ride), cls: 'text-amber-600' },
                             { icon: 'local_police', label: 'Notify Police', action: () => handleNotifyPolice(ride), cls: 'text-indigo-600' },
                           ] : [],
                           { icon: 'cancel', label: 'Cancel Ride', action: () => handleCancelRide(ride.rideId, 'Admin cancelled') },
-                          { icon: 'person_remove', label: 'Pause Driver', action: () => handlePauseDriver(ride.id) },
+                          ...ride.driverId ? [{ icon: 'person_remove', label: 'Pause Driver', action: () => handlePauseDriver(ride.driverId) }] : [],
                           { icon: 'content_copy', label: 'Copy Ride ID', action: () => { navigator.clipboard.writeText(ride.rideId); showToast('Copied!') } },
                         ].map((item, i) => (
-                          <button key={i} onClick={(e) => { e.stopPropagation(); item.action(); setContextMenu(null) }}
-                            className={`w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold hover:bg-gray-100 rounded-lg transition-colors ${item.cls || 'text-gray-700'}`}>
-                            <Icon name={item.icon} className={`text-[14px] ${item.cls || 'text-gray-400'}`} /> {item.label}
+                          <button
+                            key={i}
+                            onClick={(e) => { e.stopPropagation(); item.action(); setContextMenu(null) }}
+                            className={`w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-bold hover:bg-gray-100 rounded-lg transition-colors ${item.cls || 'text-gray-700'}`}
+                          >
+                            <Icon name={item.icon} className={`text-[14px] ${item.cls || 'text-gray-400'}`} />
+                            {item.label}
                           </button>
                         ))}
                       </div>
@@ -720,141 +950,217 @@ export default function LiveRides() {
             )}
           </div>
 
-          {/* Offline Drivers Section */}
+          {/* Collapsible Offline Drivers Section */}
           {offlineDrivers.length > 0 && (
-            <div className="mx-2 mb-2 border-t border-gray-200 pt-2">
-              <p className="text-[9px] font-black text-gray-400 uppercase tracking-wider mb-1.5 px-1">Offline Drivers ({offlineDrivers.length})</p>
-              <div className="space-y-1 max-h-32 overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
-                {offlineDrivers.slice(0, 10).map(d => (
-                  <div key={d.id} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-50">
-                    <span className="w-2 h-2 rounded-full bg-gray-400 shrink-0"></span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[10px] font-bold text-gray-600 truncate">{d.name}</p>
-                      <p className="text-[8px] text-gray-400">{d.vehicle?.plateNumber || '—'}</p>
+            <div className="border-t border-gray-200 bg-gray-50/70 p-2 shrink-0">
+              <button
+                onClick={() => setShowOfflineDrivers(!showOfflineDrivers)}
+                className="w-full flex items-center justify-between text-[10px] font-bold text-gray-600 hover:text-gray-900"
+              >
+                <span className="flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                  Offline Drivers ({offlineDrivers.length})
+                </span>
+                <Icon name={showOfflineDrivers ? 'expand_less' : 'expand_more'} className="text-[14px]" />
+              </button>
+              {showOfflineDrivers && (
+                <div className="space-y-1 max-h-28 overflow-y-auto mt-2 pt-1 border-t border-gray-200" style={{ scrollbarWidth: 'thin' }}>
+                  {offlineDrivers.map(d => (
+                    <div key={d.id} className="flex items-center justify-between px-2 py-1 rounded bg-white border border-gray-100 text-[9px]">
+                      <span className="font-bold text-gray-700 truncate">{d.name}</span>
+                      <span className="text-gray-400">{d.vehicle?.plateNumber || d.city || '—'}</span>
                     </div>
-                    <span className="text-[8px] text-gray-400">{d.city || '—'}</span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* ── Right Panel: Safety + Telemetry ────────────────── */}
-        <div className="hidden lg:flex absolute right-4 top-4 bottom-4 w-[260px] flex-col gap-3 z-20">
-          {/* Safety Status */}
-          <div className="bg-white/95 backdrop-blur-xl border border-gray-200 rounded-xl p-4 shadow-lg">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-[11px] font-black text-gray-500 uppercase tracking-wider">Safety</h4>
-              {sosActiveRides.length > 0 ? (
-                <div className="flex items-center gap-1.5 px-2 py-0.5 bg-red-100 text-red-700 rounded-full">
-                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></div>
-                  <span className="text-[9px] font-bold">ALERT</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5 px-2 py-0.5 bg-green-100 text-green-700 rounded-full">
-                  <div className="w-1.5 h-1.5 bg-green-500 rounded-full"></div>
-                  <span className="text-[9px] font-bold">SAFE</span>
-                </div>
-              )}
+        {/* ── Right Panel: System Health + Telemetry ───────── */}
+        <div className="hidden lg:flex absolute right-4 top-4 bottom-4 w-[270px] flex-col gap-2.5 z-20 max-h-[calc(100vh-100px)] overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
+          {/* Card 1: System Health */}
+          <div className="bg-white/95 backdrop-blur-xl border border-gray-200 rounded-xl p-3 shadow-lg shrink-0">
+            <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-gray-100">
+              <div className="flex items-center gap-1.5">
+                <Icon name="monitor_heart" className="text-[15px] text-primary" />
+                <h4 className="text-[11px] font-black text-gray-800 uppercase tracking-wider">System Health</h4>
+              </div>
+              <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
+                connected && liveData?.services?.database
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                  : 'bg-amber-100 text-amber-800 border border-amber-200'
+              }`}>
+                {connected && liveData?.services?.database ? 'OPERATIONAL' : 'DEGRADED'}
+              </span>
             </div>
-            <div className="space-y-2 text-[11px]">
+
+            {/* 6 Scannable Health Indicators */}
+            <div className="space-y-1.5 text-[11px]">
               {[
-                { label: 'SOS Alerts', value: `${sosActiveRides.length} Active`, color: sosActiveRides.length > 0 ? 'text-red-600 font-black' : 'text-green-600' },
-                { label: 'GPS', value: liveData?.services?.gps ? 'Healthy' : driversWithLocation.some(d => d.location) ? 'Healthy' : 'No Data', color: driversWithLocation.some(d => d.location) ? 'text-green-600' : 'text-amber-600' },
-                { label: 'WebSocket', value: connected ? 'Connected' : 'Disconnected', color: connected ? 'text-green-600' : 'text-red-600' },
-                { label: 'Database', value: liveData?.services?.database ? 'Healthy' : '—', color: liveData?.services?.database ? 'text-green-600' : 'text-red-600' },
-                { label: 'Redis', value: liveData?.services?.redis ? 'Connected' : 'In-Memory', color: liveData?.services?.redis ? 'text-green-600' : 'text-amber-600' },
-                { label: 'Maps API', value: liveData?.services?.mapsApi ? 'Healthy' : '—', color: liveData?.services?.mapsApi ? 'text-green-600' : 'text-red-600' },
+                {
+                  label: 'SOS Monitor',
+                  value: sosActiveRides.length > 0 ? `${sosActiveRides.length} Active` : '0 Active',
+                  dot: sosActiveRides.length > 0 ? 'bg-red-500 animate-ping' : 'bg-emerald-500',
+                  color: sosActiveRides.length > 0 ? 'text-red-600 font-black' : 'text-emerald-700',
+                },
+                {
+                  label: 'GPS Tracking',
+                  value: driversWithLocation.some(d => d.location) ? 'Active' : 'No Data',
+                  dot: driversWithLocation.some(d => d.location) ? 'bg-emerald-500' : 'bg-amber-500',
+                  color: driversWithLocation.some(d => d.location) ? 'text-emerald-700' : 'text-amber-700',
+                },
+                {
+                  label: 'WebSocket',
+                  value: connected ? 'Connected' : 'Disconnected',
+                  dot: connected ? 'bg-emerald-500' : 'bg-red-500',
+                  color: connected ? 'text-emerald-700' : 'text-red-700',
+                },
+                {
+                  label: 'Database',
+                  value: liveData?.services?.database ? 'Healthy' : 'Degraded',
+                  dot: liveData?.services?.database ? 'bg-emerald-500' : 'bg-red-500',
+                  color: liveData?.services?.database ? 'text-emerald-700' : 'text-red-700',
+                },
+                {
+                  label: 'Redis Cache',
+                  value: liveData?.services?.redis ? 'Connected' : 'In-Memory',
+                  dot: liveData?.services?.redis ? 'bg-emerald-500' : 'bg-amber-500',
+                  color: liveData?.services?.redis ? 'text-emerald-700' : 'text-amber-700',
+                },
+                {
+                  label: 'Maps API',
+                  value: liveData?.services?.mapsApi ? 'Healthy' : 'Offline',
+                  dot: liveData?.services?.mapsApi ? 'bg-emerald-500' : 'bg-red-500',
+                  color: liveData?.services?.mapsApi ? 'text-emerald-700' : 'text-red-700',
+                },
               ].map((item, i) => (
-                <div key={i} className="flex items-center justify-between">
-                  <span className="text-gray-500">{item.label}</span>
+                <div key={i} className="flex items-center justify-between py-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`w-1.5 h-1.5 rounded-full ${item.dot} shrink-0`} />
+                    <span className="text-gray-600 font-medium text-[10px]">{item.label}</span>
+                  </div>
                   <span className={`font-bold text-[10px] ${item.color}`}>{item.value}</span>
                 </div>
               ))}
             </div>
+          </div>
 
-            <div className="mt-3 pt-3 border-t border-gray-100">
-              <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-wider mb-2">Drivers Online</h5>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="text-center p-2 bg-pink-50 rounded-lg">
-                  <p className="text-[16px] font-black text-pink-600 leading-none">{genderStats.driversOnline.female}</p>
-                  <p className="text-[8px] font-bold text-pink-500 mt-1">♀ Female</p>
-                  <p className="text-[8px] text-gray-500">{genderStats.driversBusy.female} busy</p>
+          {/* Card 2: Operations & Demand Breakdown */}
+          <div className="bg-white/95 backdrop-blur-xl border border-gray-200 rounded-xl p-3 shadow-lg shrink-0">
+            <h4 className="text-[10px] font-black text-gray-500 uppercase tracking-wider mb-2">Fleet & Demand</h4>
+
+            {/* Drivers Online Breakdown */}
+            <div className="mb-2">
+              <div className="flex justify-between items-center mb-1">
+                <span className="text-[10px] font-bold text-gray-700">Drivers Online</span>
+                <span className="text-[11px] font-black text-primary">{totalDriversOnline}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="p-1.5 bg-pink-50 rounded-lg text-center border border-pink-100">
+                  <p className="text-[13px] font-black text-pink-600 leading-none">{genderStats.driversOnline.female}</p>
+                  <p className="text-[8px] font-bold text-pink-500 mt-0.5">♀ Female</p>
+                  <p className="text-[7px] text-gray-500">{genderStats.driversBusy.female} busy</p>
                 </div>
-                <div className="text-center p-2 bg-blue-50 rounded-lg">
-                  <p className="text-[16px] font-black text-blue-600 leading-none">{genderStats.driversOnline.male}</p>
-                  <p className="text-[8px] font-bold text-blue-500 mt-1">♂ Male</p>
-                  <p className="text-[8px] text-gray-500">{genderStats.driversBusy.male} busy</p>
+                <div className="p-1.5 bg-blue-50 rounded-lg text-center border border-blue-100">
+                  <p className="text-[13px] font-black text-blue-600 leading-none">{genderStats.driversOnline.male}</p>
+                  <p className="text-[8px] font-bold text-blue-500 mt-0.5">♂ Male</p>
+                  <p className="text-[7px] text-gray-500">{genderStats.driversBusy.male} busy</p>
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-gray-100">
-              <h5 className="text-[9px] font-black text-gray-400 uppercase tracking-wider mb-2">Customers Riding</h5>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="text-center p-2 bg-pink-50 rounded-lg">
-                  <p className="text-[16px] font-black text-pink-600 leading-none">{genderStats.customersRiding.female}</p>
-                  <p className="text-[8px] font-bold text-pink-500">♀ Female</p>
+            {/* Customers Riding Breakdown */}
+            <div className="pt-2 border-t border-gray-100">
+              <div className="flex justify-between items-center mb-1">
+                <span className="text-[10px] font-bold text-gray-700">Customers Riding</span>
+                <span className="text-[11px] font-black text-purple-700">
+                  {genderStats.customersRiding.female + genderStats.customersRiding.male}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="p-1.5 bg-pink-50 rounded-lg text-center border border-pink-100">
+                  <p className="text-[13px] font-black text-pink-600 leading-none">{genderStats.customersRiding.female}</p>
+                  <p className="text-[8px] font-bold text-pink-500 mt-0.5">♀ Female</p>
                 </div>
-                <div className="text-center p-2 bg-blue-50 rounded-lg">
-                  <p className="text-[16px] font-black text-blue-600 leading-none">{genderStats.customersRiding.male}</p>
-                  <p className="text-[8px] font-bold text-blue-500">♂ Male</p>
+                <div className="p-1.5 bg-blue-50 rounded-lg text-center border border-blue-100">
+                  <p className="text-[13px] font-black text-blue-600 leading-none">{genderStats.customersRiding.male}</p>
+                  <p className="text-[8px] font-bold text-blue-500 mt-0.5">♂ Male</p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Vehicle Telemetry */}
-          <div className="bg-gray-900 text-white rounded-xl p-4 shadow-lg flex-1 flex flex-col gap-3 overflow-hidden">
-            <h4 className="text-[11px] font-black text-gray-400 uppercase tracking-wider border-b border-gray-700 pb-2">Vehicle Telemetry</h4>
-            <div className="flex-1 flex flex-col justify-around">
-              <div className="flex flex-col items-center">
-                <p className="text-[10px] text-gray-500">Speed</p>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-[36px] font-black leading-tight text-white">
-                    {selectedRide?.telemetry?.speed != null ? Math.round(selectedRide.telemetry.speed) :
-                     selectedRide?.location?.speed != null ? Math.round(selectedRide.location.speed) : '—'}
-                  </span>
-                  <span className="text-[11px] text-gray-400 font-bold">km/h</span>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
+          {/* Card 3: Vehicle Telemetry */}
+          <div className="bg-gray-900 text-white rounded-xl p-3 shadow-lg flex-1 flex flex-col gap-2.5 min-h-[190px]">
+            <div className="flex items-center justify-between border-b border-gray-800 pb-1.5">
+              <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-wider">Vehicle Telemetry</h4>
+              {selectedRide ? (
+                <span className="text-[9px] font-mono text-purple-400 font-bold">#{selectedRide.rideNumber}</span>
+              ) : (
+                <span className="text-[8px] text-gray-500 font-semibold">Select ride to inspect</span>
+              )}
+            </div>
+
+            {selectedRide ? (
+              <div className="flex-1 flex flex-col justify-around">
                 <div className="flex flex-col items-center">
-                  <p className="text-[9px] text-gray-500">Battery</p>
-                  <div className="w-full h-1.5 bg-gray-700 rounded-full mt-1 overflow-hidden">
-                    <div className="h-full bg-white rounded-full transition-all" style={{ width: `${selectedRide?.telemetry?.battery || 0}%` }} />
+                  <p className="text-[9px] text-gray-400">Current Speed</p>
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[28px] font-black leading-tight text-white font-mono">
+                      {selectedRide?.telemetry?.speed != null ? Math.round(selectedRide.telemetry.speed) :
+                       selectedRide?.location?.speed != null ? Math.round(selectedRide.location.speed) : '0'}
+                    </span>
+                    <span className="text-[10px] text-gray-400 font-bold">km/h</span>
                   </div>
-                  <p className="text-[11px] font-bold mt-0.5">{selectedRide?.telemetry?.battery ?? '—'}%</p>
                 </div>
-                <div className="flex flex-col items-center">
-                  <p className="text-[9px] text-gray-500">GPS</p>
-                  <p className="text-[11px] font-bold mt-2">
-                    {selectedRide?.telemetry?.accuracy != null ? `±${Math.round(selectedRide.telemetry.accuracy)}m` : '—'}
-                  </p>
+
+                <div className="grid grid-cols-2 gap-2 text-center">
+                  <div className="bg-gray-800/60 p-1.5 rounded-lg">
+                    <p className="text-[8px] text-gray-400">Battery</p>
+                    <p className="text-[11px] font-bold mt-0.5 font-mono">
+                      {selectedRide?.telemetry?.battery != null ? `${selectedRide.telemetry.battery}%` : '—'}
+                    </p>
+                  </div>
+                  <div className="bg-gray-800/60 p-1.5 rounded-lg">
+                    <p className="text-[8px] text-gray-400">GPS Accuracy</p>
+                    <p className="text-[11px] font-bold mt-0.5 font-mono">
+                      {selectedRide?.telemetry?.accuracy != null ? `±${Math.round(selectedRide.telemetry.accuracy)}m` : '—'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-center">
+                  <div className="bg-gray-800/60 p-1.5 rounded-lg">
+                    <p className="text-[8px] text-gray-400">Heading</p>
+                    <p className="text-[11px] font-bold mt-0.5 font-mono">
+                      {getHeadingLabel(selectedRide?.telemetry?.heading || selectedRide?.location?.heading)}
+                    </p>
+                  </div>
+                  <div className="bg-gray-800/60 p-1.5 rounded-lg">
+                    <p className="text-[8px] text-gray-400">Network</p>
+                    <p className="text-[11px] font-bold mt-0.5 capitalize truncate">
+                      {selectedRide?.telemetry?.network || '4G/LTE'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-gray-800 flex justify-between text-[9px]">
+                  <span className="text-gray-500">Last Ping: {timeAgo(selectedRide?.location?.timestamp)}</span>
+                  <span className={connected ? 'text-emerald-400 font-bold' : 'text-red-400'}>
+                    {connected ? 'Realtime' : 'Offline'}
+                  </span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col items-center">
-                  <p className="text-[9px] text-gray-500">Heading</p>
-                  <p className="text-[11px] font-bold mt-1">{getHeadingLabel(selectedRide?.telemetry?.heading || selectedRide?.location?.heading)}</p>
-                </div>
-                <div className="flex flex-col items-center">
-                  <p className="text-[9px] text-gray-500">Network</p>
-                  <p className="text-[11px] font-bold mt-1 capitalize">{selectedRide?.telemetry?.network || '—'}</p>
-                </div>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-2 text-gray-500">
+                <Icon name="speed" className="text-[28px] text-gray-600 mb-1" />
+                <p className="text-[10px] font-bold text-gray-400">No Vehicle Selected</p>
+                <p className="text-[8px] text-gray-500 mt-1 leading-relaxed">
+                  Click any active ride on the map or left panel to stream telemetry & speed.
+                </p>
               </div>
-            </div>
-            <div className="pt-2 border-t border-gray-700">
-              <div className="flex justify-between text-[10px]">
-                <span className="text-gray-500">Last GPS</span>
-                <span className="text-green-400">{timeAgo(selectedRide?.location?.timestamp)}</span>
-              </div>
-              <div className="flex justify-between text-[10px] mt-1">
-                <span className="text-gray-500">Tracking</span>
-                <span className={connected ? 'text-green-400' : 'text-red-400'}>{connected ? 'Active' : 'Inactive'}</span>
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -914,12 +1220,12 @@ export default function LiveRides() {
                       )}
                       <div className="flex justify-between">
                         <span className="text-red-600 font-bold">Current Address</span>
-                        <span className="font-bold text-right max-w-[200px] truncate">{selectedRide.location ? (selectedRide.origin?.address || `${selectedRide.location.lat?.toFixed(4)}, ${selectedRide.location.lng?.toFixed(4)}`) : 'No GPS data'}</span>
+                        <span className="font-bold text-right max-w-[200px] truncate">{selectedRide.location ? (selectedRide.origin?.address || `${Number(selectedRide.location.lat).toFixed(4)}, ${Number(selectedRide.location.lng).toFixed(4)}`) : 'No GPS data'}</span>
                       </div>
                       {selectedRide.location && (
                         <div className="flex justify-between">
                           <span className="text-red-600 font-bold">GPS Coordinates</span>
-                          <span className="font-mono font-bold text-[9px]">{selectedRide.location.lat?.toFixed(6)}, {selectedRide.location.lng?.toFixed(6)}</span>
+                          <span className="font-mono font-bold text-[9px]">{Number(selectedRide.location.lat).toFixed(6)}, {Number(selectedRide.location.lng).toFixed(6)}</span>
                         </div>
                       )}
                       <div className="flex justify-between">
@@ -969,7 +1275,7 @@ export default function LiveRides() {
                       <p className="text-sm font-bold truncate">{selectedRide.name}</p>
                       {genderBadge(selectedRide.gender)}
                     </div>
-                    <p className="text-[10px] text-gray-500">★ {selectedRide.avgRating?.toFixed(1) || 'N/A'} • {selectedRide.totalRides || 0} trips</p>
+                    <p className="text-[10px] text-gray-500">★ {selectedRide.avgRating != null && !isNaN(Number(selectedRide.avgRating)) ? Number(selectedRide.avgRating).toFixed(1) : 'N/A'} • {selectedRide.totalRides || 0} trips</p>
                   </div>
                 </div>
                 {selectedRide.vehicle && (
@@ -1140,43 +1446,72 @@ export default function LiveRides() {
         )}
 
         {/* ── Map Legend ─────────────────────────────────────── */}
-        <div className="hidden md:block absolute md:left-[340px] bottom-6 bg-white/95 backdrop-blur-xl border border-gray-200 rounded-xl shadow-lg px-3 py-2.5 z-20">
-          <p className="text-[9px] font-black text-gray-400 uppercase tracking-wider mb-1.5">Marker Legend</p>
-          <div className="space-y-1">
-            {[
-              { color: 'bg-purple-600', label: 'Female Driver + Female Customer' },
-              { color: 'bg-blue-600', label: 'Male Driver + Male Customer' },
-              { color: 'bg-amber-500', label: 'Male Driver + Female Customer' },
-              { color: 'bg-teal-500', label: 'Female Driver + Male Customer' },
-              { color: 'bg-green-500', label: 'Waiting for Request' },
-              { color: 'bg-gray-400', label: 'Offline' },
-              { color: 'bg-red-600 animate-pulse', label: 'SOS Active' },
-            ].map((item, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className={`w-3 h-3 rounded-full ${item.color} border border-white shadow-sm shrink-0`}></span>
-                <span className="text-[10px] font-bold text-gray-600">{item.label}</span>
-              </div>
-            ))}
+        <div className="hidden md:block absolute md:left-[368px] bottom-6 bg-white/95 backdrop-blur-xl border border-gray-200 rounded-xl shadow-lg px-3 py-2.5 z-20 transition-all max-w-[280px]">
+          <div className="flex items-center justify-between gap-2 mb-1.5 border-b border-gray-100 pb-1">
+            <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider">Map Legend</span>
+            <button
+              onClick={() => setShowLegend(!showLegend)}
+              className="text-[9px] font-bold text-gray-500 hover:text-gray-800"
+            >
+              {showLegend ? 'Hide' : 'Show'}
+            </button>
           </div>
+          {showLegend && (
+            <div className="space-y-1.5 pt-0.5">
+              {[
+                { symbol: 'P', color: 'bg-indigo-600', label: 'Pickup Request (Awaiting Driver)' },
+                { symbol: 'D', color: 'bg-emerald-600', label: 'Driver En Route to Pickup' },
+                { symbol: '♀ / ♂', color: 'bg-purple-600', label: 'Ride in Progress (Transit)' },
+                { symbol: '!', color: 'bg-red-600 animate-pulse', label: 'SOS Active Alert' },
+                { symbol: '●', color: 'bg-gray-400', label: 'Offline / Lost GPS' },
+              ].map((item, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className={`w-4 h-4 rounded-full ${item.color} text-white text-[9px] font-black flex items-center justify-center border border-white shadow-sm shrink-0`}>
+                    {item.symbol}
+                  </span>
+                  <span className="text-[10px] font-medium text-gray-700 leading-tight">{item.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── Map Controls ──────────────────────────────────── */}
-        <div className="absolute top-14 right-2 md:top-16 md:right-4 lg:right-[280px] flex flex-col gap-2 z-20">
-          <button onClick={() => setMapType(mapType === 'roadmap' ? 'satellite' : 'roadmap')}
-            className="w-10 h-10 bg-white rounded-lg shadow-lg flex items-center justify-center hover:bg-gray-100 transition-colors border border-gray-200"
-            title={mapType === 'roadmap' ? 'Satellite' : 'Normal'}>
-            <Icon name={mapType === 'roadmap' ? 'satellite' : 'map'} className="text-[18px]" />
+        <div className="absolute top-4 right-2 md:top-4 md:right-4 lg:right-[290px] flex flex-col gap-2 z-20">
+          <button
+            onClick={() => setMapType(mapType === 'roadmap' ? 'satellite' : 'roadmap')}
+            className="w-9 h-9 bg-white/95 backdrop-blur rounded-lg shadow-md flex items-center justify-center hover:bg-gray-100 transition-colors border border-gray-200"
+            title={mapType === 'roadmap' ? 'Switch to Satellite' : 'Switch to Roadmap'}
+          >
+            <Icon name={mapType === 'roadmap' ? 'satellite' : 'map'} className="text-[17px] text-gray-700" />
           </button>
-          <button onClick={() => setShowTraffic(!showTraffic)}
-            className={`w-10 h-10 bg-white rounded-lg shadow-lg flex items-center justify-center hover:bg-gray-100 transition-colors border border-gray-200 ${showTraffic ? 'text-primary ring-2 ring-primary/30' : ''}`}
-            title="Traffic">
-            <Icon name="traffic" className="text-[18px]" />
+          <button
+            onClick={() => setShowTraffic(!showTraffic)}
+            className={`w-9 h-9 bg-white/95 backdrop-blur rounded-lg shadow-md flex items-center justify-center hover:bg-gray-100 transition-colors border border-gray-200 ${
+              showTraffic ? 'text-primary ring-2 ring-primary/30' : 'text-gray-700'
+            }`}
+            title="Toggle Live Traffic"
+          >
+            <Icon name="traffic" className="text-[17px]" />
           </button>
-          <button onClick={() => { setOrigin(null); setDestination(null); setRouteData(null) }}
-            className="w-10 h-10 bg-white rounded-lg shadow-lg flex items-center justify-center hover:bg-gray-100 transition-colors border border-gray-200"
-            title="Clear Route">
-            <Icon name="clear_all" className="text-[18px] text-gray-600" />
+          <button
+            onClick={() => setShowLegend(!showLegend)}
+            className={`w-9 h-9 bg-white/95 backdrop-blur rounded-lg shadow-md flex items-center justify-center hover:bg-gray-100 transition-colors border border-gray-200 ${
+              showLegend ? 'text-primary ring-2 ring-primary/30' : 'text-gray-700'
+            }`}
+            title="Toggle Map Legend"
+          >
+            <Icon name="info" className="text-[17px]" />
           </button>
+          {(origin || destination || routeData) && (
+            <button
+              onClick={() => { setOrigin(null); setDestination(null); setRouteData(null) }}
+              className="w-9 h-9 bg-white/95 backdrop-blur rounded-lg shadow-md flex items-center justify-center hover:bg-red-50 text-red-600 transition-colors border border-gray-200"
+              title="Clear Route"
+            >
+              <Icon name="clear_all" className="text-[17px]" />
+            </button>
+          )}
         </div>
       </div>
     </main>

@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import Icon from '../components/Icon'
+import PageHeader from '../components/PageHeader'
+import EmptyState from '../components/EmptyState'
+import { TableSkeleton } from '../components/LoadingSkeleton'
 import api from '../lib/api'
 
 const NOTIF_TYPES = [
@@ -40,14 +43,28 @@ const TYPE_ICONS = {
 }
 
 const TYPE_COLORS = {
-  new_ride: '#3B82F6', ride_accepted: '#22C55E', ride_started: '#F97316',
-  ride_completed: '#22C55E', ride_cancelled: '#EF4444', driver_registered: '#3B82F6',
-  driver_approved: '#22C55E', driver_rejected: '#EF4444', driver_document_uploaded: '#A855F7',
-  customer_complaint: '#F97316', complaint_resolved: '#22C55E',
-  payment_received: '#22C55E', payment_failed: '#EF4444', payment_refunded: '#F97316',
-  subscription_purchased: '#A855F7', subscription_expired: '#F97316',
-  wallet_recharge: '#3B82F6', coupon_created: '#14B8A6', coupon_expired: '#F97316',
-  system_alert: '#F59E0B', server_error: '#DC2626', admin_login: '#6366F1',
+  new_ride: 'bg-blue-500 text-white',
+  ride_accepted: 'bg-emerald-500 text-white',
+  ride_started: 'bg-amber-500 text-white',
+  ride_completed: 'bg-emerald-600 text-white',
+  ride_cancelled: 'bg-error text-white',
+  driver_registered: 'bg-indigo-500 text-white',
+  driver_approved: 'bg-emerald-500 text-white',
+  driver_rejected: 'bg-error text-white',
+  driver_document_uploaded: 'bg-purple-500 text-white',
+  customer_complaint: 'bg-amber-600 text-white',
+  complaint_resolved: 'bg-emerald-600 text-white',
+  payment_received: 'bg-emerald-600 text-white',
+  payment_failed: 'bg-error text-white',
+  payment_refunded: 'bg-amber-500 text-white',
+  subscription_purchased: 'bg-purple-600 text-white',
+  subscription_expired: 'bg-amber-600 text-white',
+  wallet_recharge: 'bg-blue-600 text-white',
+  coupon_created: 'bg-teal-600 text-white',
+  coupon_expired: 'bg-amber-600 text-white',
+  system_alert: 'bg-amber-500 text-white',
+  server_error: 'bg-error text-white',
+  admin_login: 'bg-indigo-600 text-white',
 }
 
 const DATE_FILTERS = [
@@ -59,10 +76,10 @@ const DATE_FILTERS = [
 ]
 
 const PRIORITY_STYLES = {
-  low: 'bg-gray-100 text-gray-600',
-  normal: 'bg-blue-100 text-blue-700',
-  high: 'bg-orange-100 text-orange-700',
-  critical: 'bg-red-100 text-red-700',
+  low: 'bg-surface-container text-secondary',
+  normal: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400',
+  high: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400',
+  critical: 'bg-error/10 text-error',
 }
 
 function getRelativeTime(ts) {
@@ -110,10 +127,10 @@ export default function NotificationInbox() {
       if (dateFilter) params.append('dateFilter', dateFilter)
       const { data } = await api.get(`/admin/notifications?${params.toString()}`)
       if (data.success) {
-        setNotifications(data.data)
-        setPage(data.pagination.page)
-        setTotalPages(data.pagination.totalPages)
-        setTotal(data.pagination.total)
+        setNotifications(data.data || [])
+        setPage(data.pagination?.page || 1)
+        setTotalPages(data.pagination?.totalPages || 1)
+        setTotal(data.pagination?.total || 0)
       }
     } catch {
       setError('Failed to load notifications')
@@ -147,196 +164,230 @@ export default function NotificationInbox() {
     try {
       await api.delete(`/admin/notifications/${id}`)
       setNotifications((prev) => prev.filter((n) => n.id !== id))
-      setTotal((t) => t - 1)
+      setTotal((t) => Math.max(0, t - 1))
     } catch {}
   }
 
   const toggleSelect = (id) => {
     setSelectedIds((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id); else next.add(id)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
       return next
     })
   }
 
-  const toggleSelectAll = () => {
-    if (selectedIds.size === notifications.length) setSelectedIds(new Set())
-    else setSelectedIds(new Set(notifications.map((n) => n.id)))
-  }
-
-  const selectedCount = selectedIds.size
-
   return (
-    <main className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-headline-md text-headline-md font-bold">Notification History</h1>
-          <p className="text-body-sm text-secondary mt-1">View all admin notifications ({total} total)</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {total > 0 && (
+    <main className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6">
+      <PageHeader
+        eyebrow="Activity Center"
+        title="Notification Inbox"
+        subtitle={`System-wide operational events and administration audit stream (${total} events recorded).`}
+        icon="inbox"
+        actions={
+          <div className="flex items-center gap-2">
+            {total > 0 && (
+              <button
+                onClick={handleMarkAllRead}
+                className="app-btn-secondary flex items-center gap-2"
+              >
+                <Icon name="done_all" className="text-[18px]" />
+                <span>Mark All Read</span>
+              </button>
+            )}
             <button
-              onClick={handleMarkAllRead}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-outline-variant font-bold text-body-sm hover:bg-surface-container-low transition-all"
+              onClick={() => fetchNotifs(1)}
+              disabled={loading}
+              className="app-btn-secondary flex items-center gap-2"
             >
-              <Icon name="done_all" size={16} />
-              Mark All Read
+              <Icon name="refresh" className={`text-[18px] ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
             </button>
-          )}
-          <button
-            onClick={() => fetchNotifs(1)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-outline-variant font-bold text-body-sm hover:bg-surface-container-low transition-all"
-            disabled={loading}
-          >
-            <Icon name="refresh" size={16} />
-            Refresh
-          </button>
-        </div>
-      </div>
+          </div>
+        }
+      />
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-outline-variant p-4 space-y-4">
+      {/* Filter Toolbar */}
+      <div className="app-card p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[200px]">
-            <Icon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary" />
+          <div className="relative flex-1 min-w-[220px]">
+            <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary text-[18px]" />
             <input
               type="text"
-              placeholder="Search by title, message..."
+              placeholder="Search notifications by title or text..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-lg border border-outline-variant bg-surface font-bold text-sm dark:bg-gray-700"
+              className="app-input w-full pl-9"
             />
           </div>
-          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-outline-variant bg-surface font-bold text-sm dark:bg-gray-700">
-            {NOTIF_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="app-select"
+          >
+            {NOTIF_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
           </select>
-          <select value={readFilter} onChange={(e) => setReadFilter(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-outline-variant bg-surface font-bold text-sm dark:bg-gray-700">
-            <option value="">All Status</option>
-            <option value="false">Unread</option>
-            <option value="true">Read</option>
+
+          <select
+            value={readFilter}
+            onChange={(e) => setReadFilter(e.target.value)}
+            className="app-select"
+          >
+            <option value="">All Statuses</option>
+            <option value="false">Unread Only</option>
+            <option value="true">Read Only</option>
           </select>
-          <select value={dateFilter} onChange={(e) => setDateFilter(e.target.value)}
-            className="px-4 py-2 rounded-lg border border-outline-variant bg-surface font-bold text-sm dark:bg-gray-700">
-            {DATE_FILTERS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
+
+          <select
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="app-select"
+          >
+            {DATE_FILTERS.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-2xl border border-outline-variant overflow-hidden">
+      {/* Notification Stream */}
+      <div className="app-card overflow-hidden">
         {loading ? (
-          <div className="p-6 space-y-4">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="animate-pulse flex items-start gap-4">
-                <div className="w-10 h-10 bg-gray-200 dark:bg-gray-700 rounded-full shrink-0" />
-                <div className="flex-1 space-y-2">
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-3/4" />
-                  <div className="h-3 bg-gray-200 dark:bg-gray-700 rounded w-1/2" />
-                </div>
-              </div>
-            ))}
+          <div className="p-6">
+            <TableSkeleton rows={6} cols={3} />
           </div>
         ) : error ? (
           <div className="p-12 text-center">
-            <Icon name="error_outline" size={40} className="text-secondary mx-auto mb-3" />
+            <Icon name="error_outline" className="text-error mx-auto mb-3 text-[40px]" />
             <p className="text-body-sm text-secondary mb-4">{error}</p>
-            <button onClick={() => fetchNotifs(1)}
-              className="px-5 py-2 rounded-xl bg-primary text-on-primary font-bold text-sm hover:opacity-90 transition-all">
+            <button
+              onClick={() => fetchNotifs(1)}
+              className="app-btn-primary px-5 py-2 text-body-sm"
+            >
               Retry
             </button>
           </div>
         ) : notifications.length === 0 ? (
-          <div className="p-12 text-center">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-surface-container-low flex items-center justify-center">
-              <Icon name="notifications_off" className="text-secondary" size={32} />
-            </div>
-            <p className="font-bold text-body-md text-secondary">No notifications yet</p>
-            <p className="text-body-sm text-secondary mt-1">Notifications will appear here as events occur.</p>
+          <div className="py-16">
+            <EmptyState
+              icon="notifications_off"
+              title="Inbox is clear"
+              description="No operational notifications match your current filter settings."
+            />
           </div>
         ) : (
           <>
-            <div className="divide-y divide-outline-variant">
+            <div className="divide-y divide-outline-variant/60">
               {notifications.map((n) => {
                 const icon = TYPE_ICONS[n.type] || 'notifications'
-                const color = TYPE_COLORS[n.type] || '#6B7280'
+                const colorClass = TYPE_COLORS[n.type] || 'bg-secondary text-white'
+                const isUnread = !n.isRead
+
                 return (
                   <div
                     key={n.id}
-                    className={`flex items-start gap-3 px-5 py-4 transition-colors ${
-                      !n.isRead ? 'bg-primary-container/10 dark:bg-primary/5' : 'hover:bg-surface-container-low'
+                    className={`flex items-start gap-4 px-5 py-4 transition-colors ${
+                      isUnread
+                        ? 'bg-primary/5 dark:bg-primary/10 border-l-4 border-primary'
+                        : 'hover:bg-surface-container-low/40 border-l-4 border-transparent'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={selectedIds.has(n.id)}
                       onChange={() => toggleSelect(n.id)}
-                      className="mt-1 w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary shrink-0"
+                      className="mt-1.5 w-4 h-4 rounded border-outline-variant text-primary focus:ring-primary/20 shrink-0 cursor-pointer"
                     />
-                    <div
-                      className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white"
-                      style={{ backgroundColor: color }}
-                    >
-                      <Icon name={icon} size={20} />
+
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${colorClass}`}>
+                      <Icon name={icon} className="text-[20px]" />
                     </div>
+
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-2 min-w-0">
-                          {!n.isRead && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
-                          <p className={`font-bold text-body-md truncate ${!n.isRead ? '' : 'text-secondary'}`}>
+                          {isUnread && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
+                          <p className={`text-body-sm font-semibold truncate ${isUnread ? 'text-on-surface' : 'text-secondary'}`}>
                             {n.title}
                           </p>
                         </div>
-                        <span className="text-[10px] text-secondary whitespace-nowrap shrink-0">
+                        <span className="text-[11px] font-mono-data text-secondary whitespace-nowrap shrink-0">
                           {getRelativeTime(n.createdAt)}
                         </span>
                       </div>
-                      <p className="text-body-sm text-secondary mt-0.5">{n.message}</p>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${PRIORITY_STYLES[n.priority] || 'bg-gray-100 text-gray-600'}`}>
-                          {n.priority || 'normal'}
+
+                      <p className="text-body-xs text-secondary mt-1 leading-relaxed">{n.message}</p>
+
+                      <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                        <span className={`app-badge text-[10px] ${PRIORITY_STYLES[n.priority] || 'bg-surface-container text-secondary'}`}>
+                          {n.priority ? n.priority.toUpperCase() : 'NORMAL'}
                         </span>
-                        <span className="hidden sm:inline text-[10px] text-secondary">{formatFullDate(n.createdAt)}</span>
+                        <span className="text-[11px] font-mono-data text-secondary">
+                          {formatFullDate(n.createdAt)}
+                        </span>
                         {n.targetUrl && (
-                          <a href={n.targetUrl} className="text-[10px] text-primary font-bold hover:underline"
-                            onClick={(e) => { e.stopPropagation(); window.open(n.targetUrl, '_blank') }}>
-                            View →
+                          <a
+                            href={n.targetUrl}
+                            className="text-[11px] text-primary font-semibold hover:underline inline-flex items-center gap-1"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              window.open(n.targetUrl, '_blank')
+                            }}
+                          >
+                            <span>Open Details</span>
+                            <Icon name="arrow_forward" className="text-[12px]" />
                           </a>
                         )}
                       </div>
                     </div>
+
                     <div className="flex items-center gap-1 shrink-0">
-                      {!n.isRead && (
-                        <button onClick={() => handleMarkRead(n.id)}
-                          className="p-1.5 rounded-lg text-secondary hover:text-primary hover:bg-primary-container dark:hover:bg-primary/20 transition-all"
-                          title="Mark as read">
-                          <Icon name="check_circle" size={16} />
+                      {isUnread && (
+                        <button
+                          onClick={() => handleMarkRead(n.id)}
+                          className="p-1.5 rounded-lg text-secondary hover:text-primary hover:bg-surface-container transition-colors"
+                          title="Mark as read"
+                        >
+                          <Icon name="check_circle" className="text-[18px]" />
                         </button>
                       )}
-                      <button onClick={() => handleDelete(n.id)}
-                        className="p-1.5 rounded-lg text-secondary hover:text-error hover:bg-error-container dark:hover:bg-red-900/30 transition-all"
-                        title="Delete">
-                        <Icon name="delete" size={16} />
+                      <button
+                        onClick={() => handleDelete(n.id)}
+                        className="p-1.5 rounded-lg text-secondary hover:text-error hover:bg-error/10 transition-colors"
+                        title="Delete notification"
+                      >
+                        <Icon name="delete" className="text-[18px]" />
                       </button>
                     </div>
                   </div>
                 )
               })}
             </div>
+
             {totalPages > 1 && (
-              <div className="p-4 border-t border-outline-variant flex items-center justify-between">
-                <span className="text-sm text-secondary">Page {page} of {totalPages}</span>
+              <div className="p-4 border-t border-outline-variant/60 flex items-center justify-between bg-surface-container-low/20">
+                <span className="text-body-xs text-secondary font-medium">
+                  Page {page} of {totalPages}
+                </span>
                 <div className="flex gap-2">
                   <button
                     onClick={() => fetchNotifs(page - 1)}
                     disabled={page <= 1}
-                    className="px-3 py-1.5 rounded-lg border border-outline-variant font-bold text-sm hover:bg-surface-container-low disabled:opacity-50"
+                    className="app-btn-secondary py-1.5 px-3 text-body-xs disabled:opacity-50"
                   >
                     Previous
                   </button>
                   <button
                     onClick={() => fetchNotifs(page + 1)}
                     disabled={page >= totalPages}
-                    className="px-3 py-1.5 rounded-lg border border-outline-variant font-bold text-sm hover:bg-surface-container-low disabled:opacity-50"
+                    className="app-btn-secondary py-1.5 px-3 text-body-xs disabled:opacity-50"
                   >
                     Next
                   </button>

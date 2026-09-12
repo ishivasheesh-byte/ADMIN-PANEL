@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import Icon from '../components/Icon'
 import MapView from '../components/MapView'
+import PageHeader from '../components/PageHeader'
+import StatCard from '../components/StatCard'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
 
@@ -10,7 +12,7 @@ export default function Analytics() {
   const [selectedRegion, setSelectedRegion] = useState('')
   const [period, setPeriod] = useState('7d')
   const [loading, setLoading] = useState(true)
-  
+
   // Data states
   const [summary, setSummary] = useState(null)
   const [completedRides, setCompletedRides] = useState(null)
@@ -23,7 +25,6 @@ export default function Analytics() {
   const [topRoutes, setTopRoutes] = useState([])
   const [cityBreakdown, setCityBreakdown] = useState([])
   const [todayStatus, setTodayStatus] = useState(null)
-  const [infoCard, setInfoCard] = useState(null)
 
   // Fetch regions on mount
   useEffect(() => {
@@ -104,11 +105,11 @@ export default function Analytics() {
       if (period) params.append('period', period)
       params.append('format', 'csv')
       const queryString = params.toString()
-      
+
       const response = await api.get(`/analytics/export?${queryString}`, {
         responseType: 'blob',
       })
-      
+
       const url = window.URL.createObjectURL(new Blob([response.data]))
       const link = document.createElement('a')
       link.href = url
@@ -121,227 +122,243 @@ export default function Analytics() {
     }
   }
 
-  // KPI cards based on new summary endpoint
-  const kpis = [
-    { 
-      key: 'revenue',
-      label: 'Total Gross Revenue', 
-      value: summary ? `₹${(summary.grossRevenue || 0).toLocaleString()}` : '—', 
-      trend: `${summary?.growthPercentage || 0}% growth`, 
-      icon: 'payments',
-      info: 'Sum of all completed ride payments (amount) in the selected region and time period.\n\nGrowth % compares this period\'s revenue to the same duration immediately before it (e.g. 30d vs prior 30d). Fees are the platform commission deducted from each payment.' 
-    },
-    { 
-      key: 'completed',
-      label: 'Completed Rides', 
-      value: completedRides?.completed?.toLocaleString() || '—', 
-      trend: `${completedRides?.todayCompleted || 0} today`, 
-      icon: 'hail',
-      info: 'Total rides with status COMPLETED in the selected region and time period.\n\nCompletion rate: (Completed ÷ Total Rides) × 100. Today shows rides completed since midnight.' 
-    },
-    { 
-      key: 'active',
-      label: 'Active Platform Users', 
-      value: activeUsers?.totalActive?.toLocaleString() || '—', 
-      trend: `${activeUsers?.onlineDrivers || 0} online`, 
-      icon: 'group',
-      info: 'Sum of active customers (status: active) and verified drivers (status: online or offline, isVerified: true).\n\nOnline drivers count includes only those currently connected via the app.' 
-    },
-  ]
-
-  const safetyKpis = [
-    { 
-      key: 'avgFare',
-      label: 'Avg. Fare', 
-      value: summary ? `₹${summary.avgFare || 0}` : '—', 
-      trend: 'Per ride',
-      info: 'Average final fare across all completed rides in the selected region and time period.\n\nCalculated as: Sum of fareFinal ÷ Number of completed rides.' 
-    },
-    { 
-      key: 'online',
-      label: 'Online Drivers', 
-      value: onlineDrivers.count || '—', 
-      trend: `${connected ? 'Live' : 'Offline'}`,
-      info: 'Number of female drivers currently online and available for ride requests.\n\nLive status reflects real-time Redis tracking. If Redis is unavailable, falls back to database status.' 
-    },
-    { 
-      key: 'verifications',
-      label: 'Pending Verifications', 
-      value: pendingVerifications?.pending || 0, 
-      trend: 'Needs review', 
-      down: true,
-      info: 'Driver documents (license, RC, insurance, etc.) waiting for admin review.\n\nIncludes rejected and approved-today counts for context. High numbers may indicate a backlog needing attention.' 
-    },
-    { 
-      key: 'tickets',
-      label: 'Open Tickets', 
-      value: openTickets?.total || 0, 
-      trend: 'Support',
-      info: 'Active support tickets from customers and drivers in OPEN or IN_PROGRESS status.\n\nBroken down by priority: high (safety, payments), medium (account issues), low (general queries).' 
-    },
-  ]
+  const todayTotal = todayStatus?.total || 0
+  const todayCompleted = todayStatus?.completed || 0
+  const todayCancelled = todayStatus?.cancelled || 0
+  const todayOngoing = todayStatus?.ongoing || 0
+  const completionRate = todayTotal > 0 ? Math.round((todayCompleted / todayTotal) * 100) : 0
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-headline-lg font-headline-lg text-on-background">Platform Analytics & Insights</h2>
-          <p className="text-body-md text-secondary mt-1">Comprehensive operational health and market growth data.</p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <button 
-            onClick={handleExport}
-            className="flex items-center gap-2 border border-outline-variant px-4 py-2 rounded-xl text-body-sm font-medium bg-white card-shadow hover:bg-surface-container-low transition-colors"
-          >
-            <Icon name="download" className="text-sm" /> Export Report
+    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+      <PageHeader
+        eyebrow="Intelligence & Operations"
+        title="Platform Analytics"
+        subtitle="Operational telemetry, trip demand density, revenue trajectory, and regional breakdown metrics."
+        icon="analytics"
+        badge={
+          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 rounded-full text-[11px] font-semibold">
+            <div className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+            <span>{connected ? 'Live Feed Connected' : 'Offline Feed'}</span>
+          </div>
+        }
+        actions={
+          <button onClick={handleExport} className="app-btn-secondary flex items-center gap-2">
+            <Icon name="download" className="text-[18px]" />
+            <span>Export Report</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Filters */}
-      <div className="bg-white p-4 rounded-xl border border-outline-variant flex flex-wrap gap-4 items-center">
-        <select 
-          value={selectedRegion}
-          onChange={(e) => setSelectedRegion(e.target.value)}
-          className="border border-outline-variant rounded-lg px-3 py-2 text-body-sm bg-white focus:ring-2 focus:ring-primary/20 outline-none"
-        >
-          <option value="">Region: All Regions</option>
-          {regions.map((region) => (
-            <option key={region} value={region}>{region}</option>
-          ))}
-        </select>
-        <div className="flex gap-1 bg-surface-container-low rounded-lg p-1">
-          {['7d', '30d', '90d'].map((r) => (
-            <button
-              key={r}
-              onClick={() => setPeriod(r)}
-              className={`px-3 py-1 rounded-md text-[12px] font-bold transition-colors ${period === r ? 'bg-primary text-on-primary' : 'text-secondary hover:bg-white'}`}
+      {/* Filter and Control Bar */}
+      <div className="app-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              value={selectedRegion}
+              onChange={(e) => setSelectedRegion(e.target.value)}
+              className="app-select"
             >
-              {r.toUpperCase()}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2 ml-auto">
-          <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></span>
-          <span className="text-body-sm text-secondary">Live Data</span>
-        </div>
-      </div>
+              <option value="">All Regions</option>
+              {regions.map((region) => (
+                <option key={region} value={region}>
+                  {region}
+                </option>
+              ))}
+            </select>
 
-      {/* Executive Summary */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {kpis.map((kpi, i) => (
-          <div key={i} className="glass-card p-6 rounded-xl shadow-sm relative overflow-hidden cursor-pointer hover:shadow-md transition-shadow" onClick={() => setInfoCard(infoCard === kpi.key ? null : kpi.key)}>
-            <div className="flex justify-between items-start">
-              <h4 className="text-secondary font-label-md mb-1 uppercase tracking-wider">{kpi.label}</h4>
-              <div className="flex items-center gap-2">
-                <Icon name={kpi.icon} className="text-primary/30" />
-                <button onClick={e => { e.stopPropagation(); setInfoCard(infoCard === kpi.key ? null : kpi.key) }}
-                  className="w-5 h-5 rounded-full bg-surface-container flex items-center justify-center text-secondary hover:bg-surface-container-high transition-colors">
-                  <span className="text-[12px] font-bold">i</span>
-                </button>
-              </div>
+            {/* Time Window Switcher */}
+            <div className="flex items-center gap-1 p-1 bg-surface-container-low/60 rounded-xl border border-outline-variant/60">
+              {['7d', '30d', '90d'].map((r) => {
+                const isSelected = period === r
+                return (
+                  <button
+                    key={r}
+                    onClick={() => setPeriod(r)}
+                    className={`px-3 py-1.5 rounded-lg text-[12px] font-bold transition-all uppercase ${
+                      isSelected
+                        ? 'bg-surface text-on-surface shadow-xs'
+                        : 'text-secondary hover:text-on-surface hover:bg-surface-container/50'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                )
+              })}
             </div>
-            <div className="flex items-baseline gap-2">
-              <p className="font-display text-headline-lg text-on-background">{kpi.value}</p>
-              <span className="text-[12px] font-bold px-2 py-0.5 rounded-full text-green-600 bg-green-100">{kpi.trend}</span>
-            </div>
-            {infoCard === kpi.key && (
-              <div className="mt-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant text-xs text-secondary leading-relaxed whitespace-pre-line" onClick={e => e.stopPropagation()}>
-                {kpi.info}
-              </div>
-            )}
           </div>
-        ))}
-      </div>
 
-      {/* Safety & Efficiency */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-        {safetyKpis.map((kpi, i) => (
-          <div key={i} className="glass-card p-5 rounded-xl shadow-sm cursor-pointer hover:shadow-md transition-shadow" onClick={() => setInfoCard(infoCard === kpi.key ? null : kpi.key)}>
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-secondary font-label-md uppercase tracking-wider text-[11px]">{kpi.label}</h4>
-              <button onClick={e => { e.stopPropagation(); setInfoCard(infoCard === kpi.key ? null : kpi.key) }}
-                className="w-5 h-5 rounded-full bg-surface-container flex items-center justify-center text-secondary hover:bg-surface-container-high transition-colors">
-                <span className="text-[12px] font-bold">i</span>
-              </button>
-            </div>
-            <p className="font-display text-headline-md text-on-background">{kpi.value}</p>
-            <span className={`text-[11px] font-bold ${kpi.down ? 'text-amber-600' : 'text-green-600'}`}>{kpi.trend}</span>
-            {infoCard === kpi.key && (
-              <div className="mt-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant text-xs text-secondary leading-relaxed whitespace-pre-line" onClick={e => e.stopPropagation()}>
-                {kpi.info}
-              </div>
-            )}
+          <div className="flex items-center gap-2 text-body-xs text-secondary font-mono-data">
+            <span>Range:</span>
+            <span className="font-semibold text-on-surface">
+              {period === '7d' ? 'Last 7 Days' : period === '30d' ? 'Last 30 Days' : 'Last Quarter (90 Days)'}
+            </span>
           </div>
-        ))}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      {/* Primary KPI Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard
+          title="Total Gross Revenue"
+          value={summary ? `₹${(summary.grossRevenue || 0).toLocaleString('en-IN')}` : '—'}
+          icon="payments"
+          subtext={`${summary?.growthPercentage || 0}% vs previous period`}
+          trend={summary?.growthPercentage ? { value: `${summary.growthPercentage}%`, isPositive: summary.growthPercentage >= 0 } : null}
+          info="Sum of all completed ride payments in the selected region and time window. Growth compares this period directly to the preceding period."
+        />
+        <StatCard
+          title="Completed Trips"
+          value={completedRides?.completed?.toLocaleString('en-IN') || '—'}
+          icon="hail"
+          subtext={`${completedRides?.todayCompleted || 0} completed today`}
+          info="Total rides reaching COMPLETED status within the selected filter criteria. Includes passenger pickups across all vehicle categories."
+        />
+        <StatCard
+          title="Active Platform Users"
+          value={activeUsers?.totalActive?.toLocaleString('en-IN') || '—'}
+          icon="group"
+          subtext={`${activeUsers?.onlineDrivers || 0} drivers active now`}
+          info="Aggregate count of active riders and verified drivers who have engaged with the platform during this reporting interval."
+        />
+      </div>
+
+      {/* Secondary Operational Metrics */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <StatCard
+          title="Avg. Trip Fare"
+          value={summary ? `₹${summary.avgFare || 0}` : '—'}
+          icon="receipt"
+          subtext="Per completed ride"
+          info="Average gross value generated per completed passenger ride."
+        />
+        <StatCard
+          title="Online Drivers"
+          value={onlineDrivers.count || '0'}
+          icon="local_taxi"
+          subtext={connected ? 'Live on Redis' : 'Database state'}
+          livePulse={connected}
+          info="Female drivers currently active on the mobile application and available for dispatch."
+        />
+        <StatCard
+          title="Pending Documents"
+          value={pendingVerifications?.pending || 0}
+          icon="verified_user"
+          subtext="Driver review queue"
+          info="Driver profiles awaiting document review and verification."
+        />
+        <StatCard
+          title="Open Tickets"
+          value={openTickets?.total || 0}
+          icon="support_agent"
+          subtext="Support Desk cases"
+          info="Unresolved customer or driver support complaints requiring attention."
+        />
+      </div>
+
+      {/* Map & Demand Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Live Driver Map */}
-        <div className="lg:col-span-2 glass-card rounded-xl shadow-sm overflow-hidden">
-          <div className="p-6 border-b border-outline-variant flex justify-between items-center">
+        <div className="lg:col-span-8 app-card overflow-hidden flex flex-col">
+          <div className="p-4 sm:p-5 border-b border-outline-variant/60 bg-surface-container-low/30 flex items-center justify-between">
             <div>
-              <h3 className="font-headline-md font-bold text-on-background">Live Driver Locations</h3>
-              <p className="text-body-sm text-secondary">{liveDrivers.length} drivers online in real-time</p>
+              <h3 className="font-semibold text-on-surface text-body-md">Live Fleet Coverage</h3>
+              <p className="text-[12px] text-secondary">
+                {liveDrivers.length} active drivers reporting GPS coordinates in real-time
+              </p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></span>
-              <span className="text-[12px] font-bold text-secondary">{connected ? 'LIVE' : 'OFFLINE'}</span>
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-surface-container-high rounded-full text-[11px] font-semibold text-secondary">
+              <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+              <span>{connected ? 'GPS STREAM' : 'OFFLINE'}</span>
             </div>
           </div>
-          <div className="h-80">
+          <div className="h-96 w-full relative">
             <MapView
               center={{ lat: 28.6139, lng: 77.2090 }}
               zoom={11}
-              drivers={liveDrivers.map(d => ({ id: d.id, location: { lat: d.lat, lng: d.lng } }))}
+              drivers={liveDrivers.map((d) => ({ id: d.id, location: { lat: d.lat, lng: d.lng } }))}
               style={{ width: '100%', height: '100%' }}
             />
           </div>
         </div>
 
-        {/* Booking Heatmap */}
-        <div className="glass-card rounded-xl shadow-sm p-6">
-          <h3 className="font-headline-md font-bold text-on-background mb-1">Peak Booking Patterns</h3>
-          <p className="text-body-sm text-secondary mb-4">Hourly demand intensity</p>
-          <div className="space-y-1">
-            {bookingPattern.filter((_, i) => i % 3 === 0).map((hour, ri) => (
-              <div key={ri} className="flex items-center gap-1">
-                <span className="text-[9px] font-mono-data text-secondary w-12">{hour.hour}:00</span>
-                <div
-                  className="flex-1 h-4 rounded-sm transition-all hover:opacity-80 cursor-pointer"
-                  style={{ backgroundColor: `rgba(23, 3, 56, ${Math.max(hour.intensity * 0.01, 0.05)})` }}
-                  title={`${hour.rides} rides at ${hour.hour}:00`}
-                />
+        {/* Booking Demand Intensity */}
+        <div className="lg:col-span-4 app-card p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/60">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <Icon name="schedule" className="text-[20px]" />
               </div>
-            ))}
-          </div>
-          <div className="flex items-center justify-between mt-4 text-[9px] text-secondary">
-            <span>LOW DEMAND</span>
-            <div className="flex gap-0.5">
-              {[10, 20, 30, 50, 70, 90].map((o, i) => (
-                <div key={i} className="w-3 h-3 rounded-sm" style={{ backgroundColor: `rgba(23, 3, 56, ${o * 0.01})` }}></div>
+              <div>
+                <h3 className="font-semibold text-on-surface text-body-md">Peak Hourly Demand</h3>
+                <p className="text-[12px] text-secondary">Diurnal ride booking density</p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-2">
+              {bookingPattern.filter((_, i) => i % 3 === 0).map((hour, ri) => (
+                <div key={ri} className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono-data text-secondary w-12 text-right">
+                    {String(hour.hour).padStart(2, '0')}:00
+                  </span>
+                  <div
+                    className="flex-1 h-3.5 rounded-sm transition-all hover:opacity-80 cursor-pointer bg-primary"
+                    style={{
+                      opacity: Math.max((hour.intensity || 0) * 0.01, 0.08),
+                    }}
+                    title={`${hour.rides || 0} rides at ${hour.hour}:00`}
+                  />
+                  <span className="text-[10px] font-mono-data text-secondary w-8 text-right">
+                    {hour.rides || 0}
+                  </span>
+                </div>
               ))}
             </div>
-            <span>PEAK SURGE</span>
+          </div>
+
+          <div className="pt-4 border-t border-outline-variant/60 flex items-center justify-between text-[10px] text-secondary uppercase font-semibold">
+            <span>Low Demand</span>
+            <div className="flex gap-1">
+              {[0.1, 0.3, 0.5, 0.7, 1.0].map((op, i) => (
+                <div key={i} className="w-3.5 h-3 rounded-xs bg-primary" style={{ opacity: op }} />
+              ))}
+            </div>
+            <span>Surge Peak</span>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      {/* Bottom Insights Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Top Routes */}
-        <div className="glass-card rounded-xl shadow-sm p-6">
-          <h3 className="font-headline-md font-bold text-on-background mb-4">Top Routes</h3>
-          <div className="space-y-3">
+        <div className="app-card p-6 flex flex-col">
+          <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/60">
+            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+              <Icon name="alt_route" className="text-[20px]" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-on-surface text-body-md">Top Traffic Corridors</h3>
+              <p className="text-[12px] text-secondary">High-frequency trip routes</p>
+            </div>
+          </div>
+
+          <div className="space-y-3 flex-1">
             {topRoutes.length === 0 ? (
-              <p className="text-body-sm text-secondary">No route data yet</p>
+              <p className="text-body-xs text-secondary py-8 text-center">No route telemetry available.</p>
             ) : (
-              topRoutes.map((route, i) => (
-                <div key={i} className="flex items-center gap-3 p-2 rounded-lg hover:bg-surface-container-low transition-colors">
-                  <span className="w-6 h-6 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center">{i + 1}</span>
+              topRoutes.slice(0, 6).map((route, i) => (
+                <div
+                  key={i}
+                  className="flex items-center gap-3 p-2.5 rounded-xl bg-surface-container-low/40 border border-outline-variant/40"
+                >
+                  <span className="w-6 h-6 rounded-lg bg-primary/10 text-primary text-[11px] font-bold flex items-center justify-center shrink-0">
+                    {i + 1}
+                  </span>
                   <div className="flex-1 min-w-0">
-                    <p className="text-body-sm font-medium truncate">{route.route}</p>
+                    <p className="text-body-xs font-semibold text-on-surface truncate">{route.route}</p>
                   </div>
-                  <span className="text-body-sm font-bold text-primary">{route.rides}</span>
+                  <span className="text-body-xs font-mono-data font-bold text-primary shrink-0">
+                    {route.rides} rides
+                  </span>
                 </div>
               ))
             )}
@@ -349,59 +366,105 @@ export default function Analytics() {
         </div>
 
         {/* City Breakdown */}
-        <div className="glass-card rounded-xl shadow-sm p-6">
-          <h3 className="font-headline-md font-bold text-on-background mb-4">City Breakdown</h3>
-          <div className="space-y-3">
+        <div className="app-card p-6 flex flex-col">
+          <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/60">
+            <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+              <Icon name="location_city" className="text-[20px]" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-on-surface text-body-md">Regional Distribution</h3>
+              <p className="text-[12px] text-secondary">Passenger volume by city</p>
+            </div>
+          </div>
+
+          <div className="space-y-3 flex-1">
             {cityBreakdown.length === 0 ? (
-              <p className="text-body-sm text-secondary">No city data yet</p>
+              <p className="text-body-xs text-secondary py-8 text-center">No city telemetry available.</p>
             ) : (
-              cityBreakdown.slice(0, 8).map((city, i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <span className="text-body-sm font-medium w-24 truncate">{city.city}</span>
-                  <div className="flex-1 h-2 bg-surface-container-highest rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-primary rounded-full"
-                      style={{ width: `${Math.min((city.customers / Math.max(cityBreakdown[0]?.customers || 1, 1)) * 100, 100)}%` }}
-                    />
+              cityBreakdown.slice(0, 6).map((city, i) => {
+                const maxVol = Math.max(cityBreakdown[0]?.customers || 1, 1)
+                const pct = Math.min(((city.customers || 0) / maxVol) * 100, 100)
+                return (
+                  <div key={i} className="space-y-1">
+                    <div className="flex items-center justify-between text-body-xs">
+                      <span className="font-semibold text-on-surface">{city.city}</span>
+                      <span className="font-mono-data text-secondary text-[11px]">
+                        {city.customers?.toLocaleString('en-IN')} riders
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-surface-container-highest rounded-full overflow-hidden">
+                      <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
-                  <span className="text-[11px] font-bold text-secondary w-8 text-right">{city.customers}</span>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
         </div>
 
-        {/* Ride Status Donut */}
-        <div className="glass-card rounded-xl shadow-sm p-6 flex flex-col items-center justify-center">
-          <h3 className="font-headline-md font-bold text-on-background mb-6">Today's Ride Status</h3>
-          <div className="relative w-32 h-32">
-            <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-              <circle className="stroke-surface-container-highest" cx="18" cy="18" fill="none" r="16" strokeWidth="3" />
-              <circle className="stroke-primary" cx="18" cy="18" fill="none" r="16"
-                strokeDasharray={`${(todayStatus?.completed || 0) * 100 / Math.max((todayStatus?.total || 1), 1)}, 100`}
-                strokeWidth="3" />
-              <circle className="stroke-error" cx="18" cy="18" fill="none" r="16"
-                strokeDasharray={`${(todayStatus?.cancelled || 0) * 100 / Math.max((todayStatus?.total || 1), 1)}, 100`}
-                strokeDashoffset={`-${(todayStatus?.completed || 0) * 100 / Math.max((todayStatus?.total || 1), 1)}`}
-                strokeWidth="3" />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-headline-lg font-display text-primary">{todayStatus?.total || 0}</span>
-              <span className="text-[10px] text-secondary">Today</span>
+        {/* Operational Fulfillment Status */}
+        <div className="app-card p-6 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-3 mb-4 pb-3 border-b border-outline-variant/60">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <Icon name="donut_large" className="text-[20px]" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-on-surface text-body-md">Today's Dispatch State</h3>
+                <p className="text-[12px] text-secondary">Fulfillment status overview</p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-surface-container-low/60 border border-outline-variant/60 text-center mb-5">
+              <p className="text-xs font-semibold text-secondary uppercase tracking-wider">Completion Rate</p>
+              <p className="text-3xl font-bold text-on-surface tabular-nums mt-1">{completionRate}%</p>
+              <p className="text-body-xs text-secondary mt-0.5">{todayCompleted} of {todayTotal} trips fulfilled</p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-body-xs">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  <span className="text-secondary">Completed</span>
+                </div>
+                <span className="font-semibold text-on-surface tabular-nums">{todayCompleted}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-body-xs">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  <span className="text-secondary">Ongoing / Active</span>
+                </div>
+                <span className="font-semibold text-on-surface tabular-nums">{todayOngoing}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-body-xs">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-error" />
+                  <span className="text-secondary">Cancelled</span>
+                </div>
+                <span className="font-semibold text-on-surface tabular-nums">{todayCancelled}</span>
+              </div>
             </div>
           </div>
-          <div className="mt-4 w-full space-y-2">
-            <div className="flex justify-between text-body-sm">
-              <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-primary"></div><span className="text-secondary">Completed</span></div>
-              <span className="font-bold">{todayStatus?.completed || 0}</span>
-            </div>
-            <div className="flex justify-between text-body-sm">
-              <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-tertiary"></div><span className="text-secondary">Ongoing</span></div>
-              <span className="font-bold">{todayStatus?.ongoing || 0}</span>
-            </div>
-            <div className="flex justify-between text-body-sm">
-              <div className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-error"></div><span className="text-secondary">Cancelled</span></div>
-              <span className="font-bold">{todayStatus?.cancelled || 0}</span>
+
+          <div className="mt-5 pt-3 border-t border-outline-variant/60">
+            <div className="w-full h-2 rounded-full overflow-hidden flex bg-surface-container-highest">
+              <div
+                className="h-full bg-emerald-500 transition-all"
+                style={{ width: `${todayTotal > 0 ? (todayCompleted / todayTotal) * 100 : 0}%` }}
+                title="Completed"
+              />
+              <div
+                className="h-full bg-amber-500 transition-all"
+                style={{ width: `${todayTotal > 0 ? (todayOngoing / todayTotal) * 100 : 0}%` }}
+                title="Ongoing"
+              />
+              <div
+                className="h-full bg-error transition-all"
+                style={{ width: `${todayTotal > 0 ? (todayCancelled / todayTotal) * 100 : 0}%` }}
+                title="Cancelled"
+              />
             </div>
           </div>
         </div>

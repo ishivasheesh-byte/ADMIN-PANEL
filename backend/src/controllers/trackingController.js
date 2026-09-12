@@ -455,6 +455,23 @@ exports.registerDeviceToken = async (req, res, next) => {
       },
     });
 
+    // Synchronize to mobile fcm_tokens and drivers table for push delivery compatibility
+    if (userType === 'driver') {
+      try {
+        const driver = await q1(`SELECT phone FROM drivers WHERE id = $1`, [userId]);
+        if (driver?.phone) {
+          await query(`
+            INSERT INTO fcm_tokens (phone, user_type, fcm_token, updated_at)
+            VALUES ($1, 'driver', $2, NOW())
+            ON CONFLICT (phone, user_type) DO UPDATE SET fcm_token = EXCLUDED.fcm_token, updated_at = NOW()
+          `, [driver.phone, token]);
+          await query(`UPDATE drivers SET fcm_token = $1 WHERE id = $2`, [token, userId]);
+        }
+      } catch (syncErr) {
+        console.warn('Failed to sync fcm_tokens for driver:', syncErr.message);
+      }
+    }
+
     res.status(201).json({ success: true, message: 'Device token registered' });
   } catch (error) {
     next(error);

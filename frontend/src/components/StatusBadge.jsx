@@ -1,26 +1,75 @@
 const tones = {
-  active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  online: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  completed: 'bg-blue-50 text-blue-700 border-blue-200',
-  approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  verified: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  acknowledged: 'bg-amber-50 text-amber-700 border-amber-200',
-  inactive: 'bg-slate-100 text-slate-600 border-slate-200',
-  offline: 'bg-slate-100 text-slate-600 border-slate-200',
-  cancelled: 'bg-red-50 text-red-700 border-red-200',
-  rejected: 'bg-red-50 text-red-700 border-red-200',
-  false_alarm: 'bg-slate-100 text-slate-600 border-slate-200',
+  // Positive / Successful / Active
+  active: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  online: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  completed: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  paid: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  approved: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  verified: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  resolved: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  driver_accepted: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  driver_arrived: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800/50',
+
+  // Pending / Waiting / In-progress
+  pending: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
+  waiting: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
+  requested: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
+  searching: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
+  driver_assigned: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/50',
+  in_progress: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50',
+  open: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
+  acknowledged: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50',
+  re_upload: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/50',
+
+  // Critical / Negative / Inactive
+  cancelled: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
+  failed: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
+  rejected: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
+  suspended: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
+  blocked: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50',
+  refunded: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/50',
+  expired: 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800/50 dark:text-gray-400 dark:border-gray-700/50',
+  inactive: 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800/50 dark:text-gray-400 dark:border-gray-700/50',
+  offline: 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800/50 dark:text-gray-400 dark:border-gray-700/50',
+  closed: 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800/50 dark:text-gray-400 dark:border-gray-700/50',
+  false_alarm: 'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800/50 dark:text-gray-400 dark:border-gray-700/50',
 }
 
-export default function StatusBadge({ status, label, className = '' }) {
-  const key = String(status || '').toLowerCase()
-  const tone = tones[key] || 'bg-surface-container-low text-on-surface-variant border-outline-variant'
+const dotColors = {
+  active: 'bg-emerald-500',
+  online: 'bg-emerald-500',
+  completed: 'bg-emerald-500',
+  paid: 'bg-emerald-500',
+  approved: 'bg-emerald-500',
+  verified: 'bg-emerald-500',
+  resolved: 'bg-emerald-500',
+  pending: 'bg-amber-500',
+  waiting: 'bg-amber-500',
+  open: 'bg-amber-500',
+  in_progress: 'bg-emerald-500',
+  requested: 'bg-amber-500',
+  searching: 'bg-amber-500',
+  driver_assigned: 'bg-indigo-500',
+  cancelled: 'bg-rose-500',
+  failed: 'bg-rose-500',
+  rejected: 'bg-rose-500',
+  suspended: 'bg-rose-500',
+  blocked: 'bg-rose-500',
+}
+
+export default function StatusBadge({ status, label, className = '', pulse = false }) {
+  const key = String(status || '').toLowerCase().trim()
+  const tone = tones[key] || 'bg-surface-container text-secondary border-outline-variant/60'
+  const dot = dotColors[key] || 'bg-current opacity-70'
   const text = label || String(status || 'Unknown').replace(/_/g, ' ')
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize ${tone} ${className}`}>
-      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize whitespace-nowrap ${tone} ${className}`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full shrink-0 ${dot} ${pulse ? 'animate-pulse' : ''}`}
+      />
       {text}
     </span>
   )

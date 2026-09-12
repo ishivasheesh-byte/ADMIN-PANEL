@@ -1,21 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import Icon from '../components/Icon'
 import api from '../lib/api'
-import { formatDateTime, getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
-
-const ACTION_STYLES = {
-  create: 'bg-green-100 text-green-700',
-  update: 'bg-blue-100 text-blue-700',
-  delete: 'bg-red-100 text-red-700',
-  login: 'bg-purple-100 text-purple-700',
-  logout: 'bg-gray-100 text-gray-600',
-  sos_trigger: 'bg-red-100 text-red-700',
-  sos_acknowledge: 'bg-amber-100 text-amber-700',
-  sos_resolve: 'bg-green-100 text-green-700',
-  sos_false_alarm: 'bg-gray-100 text-gray-600',
-  password_change: 'bg-orange-100 text-orange-700',
-  role_change: 'bg-indigo-100 text-indigo-700',
-}
+import PageHeader from '../components/PageHeader'
+import SearchToolbar from '../components/SearchToolbar'
+import EmptyState from '../components/EmptyState'
+import { TableSkeleton } from '../components/LoadingSkeleton'
 
 const ACTION_ICONS = {
   create: 'add_circle',
@@ -64,8 +53,6 @@ export default function ActivityLogs() {
   const [pagination, setPagination] = useState(null)
   const [filterAction, setFilterAction] = useState('')
   const [filterResource, setFilterResource] = useState('')
-  const [timeFmt] = useState(getStoredTimeFormat())
-  const [dateFmt] = useState(getStoredDateFormat())
 
   const fetchLogs = useCallback(async () => {
     setLoading(true)
@@ -85,131 +72,175 @@ export default function ActivityLogs() {
     }
   }, [page, filterAction, filterResource])
 
-  useEffect(() => { fetchLogs() }, [fetchLogs])
+  useEffect(() => {
+    fetchLogs()
+  }, [fetchLogs])
 
-  const allActions = [...new Set(logs.map((l) => l.action))].sort()
-  const allResources = [...new Set(logs.map((l) => l.resource))].sort()
+  const allActions = [...new Set(logs.map((l) => l.action))].filter(Boolean).sort()
+  const allResources = [...new Set(logs.map((l) => l.resource))].filter(Boolean).sort()
+
+  const totalPages = pagination ? pagination.totalPages : 1
+  const showStart = pagination && pagination.total > 0 ? (pagination.page - 1) * pagination.limit + 1 : 0
+  const showEnd = pagination ? Math.min(pagination.page * pagination.limit, pagination.total) : 0
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-3">
-            <h2 className="text-headline-lg font-headline-lg text-on-background">Activity Logs</h2>
-            <span className="px-2 py-0.5 bg-surface-container-high text-secondary rounded-full text-[10px] font-bold">Audit Trail</span>
-          </div>
-          <p className="text-body-md text-secondary mt-1">Track all admin actions and system events for compliance and debugging.</p>
-        </div>
-        <button onClick={fetchLogs}
-          className="flex items-center gap-2 px-4 py-2 border border-outline-variant rounded-xl text-body-sm font-medium hover:bg-surface-container-low transition-colors">
-          <Icon name="refresh" className="text-sm" /> Refresh
-        </button>
-      </div>
+    <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+      {/* Page Header */}
+      <PageHeader
+        title="Admin Activity Logs"
+        description="Comprehensive immutable audit trail of administrator modifications, auth events, and operational interventions."
+        icon="manage_search"
+        badge={
+          <span className="font-semibold text-secondary text-xs">
+            System Compliance Trail
+          </span>
+        }
+        actions={
+          <button
+            type="button"
+            onClick={fetchLogs}
+            className="app-button app-button-secondary px-3.5 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+          >
+            <Icon name="refresh" size={17} />
+            <span>Refresh Logs</span>
+          </button>
+        }
+      />
 
-      {/* Filters */}
-      <div className="flex gap-3 items-center flex-wrap">
-        <span className="text-body-sm text-secondary font-bold">Action:</span>
-        <button onClick={() => { setFilterAction(''); setPage(1) }}
-          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
-            !filterAction ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-secondary hover:bg-surface-container-high border border-outline-variant'
-          }`}>All</button>
-        {allActions.map((a) => (
-          <button key={a} onClick={() => { setFilterAction(a); setPage(1) }}
-            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
-              filterAction === a ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-secondary hover:bg-surface-container-high border border-outline-variant'
-            }`}>{a.replace(/_/g, ' ')}</button>
-        ))}
-        <div className="h-5 w-px bg-outline-variant mx-2" />
-        <span className="text-body-sm text-secondary font-bold">Resource:</span>
-        <button onClick={() => { setFilterResource(''); setPage(1) }}
-          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
-            !filterResource ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-secondary hover:bg-surface-container-high border border-outline-variant'
-          }`}>All</button>
-        {allResources.map((r) => (
-          <button key={r} onClick={() => { setFilterResource(r); setPage(1) }}
-            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
-              filterResource === r ? 'bg-primary text-on-primary' : 'bg-surface-container-low text-secondary hover:bg-surface-container-high border border-outline-variant'
-            }`}>{RESOURCE_LABELS[r] || r}</button>
-        ))}
-      </div>
+      {/* Filter Toolbar */}
+      <SearchToolbar
+        placeholder=""
+        filters={
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-secondary font-bold">Action:</span>
+              <select
+                value={filterAction}
+                onChange={(e) => {
+                  setFilterAction(e.target.value)
+                  setPage(1)
+                }}
+                className="app-input px-3 py-1.5 text-xs bg-surface-container-low rounded-xl border border-outline-variant/70 text-secondary focus:border-primary outline-none"
+              >
+                <option value="">All Actions</option>
+                {allActions.map((a) => (
+                  <option key={a} value={a}>
+                    {a.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-secondary font-bold">Resource:</span>
+              <select
+                value={filterResource}
+                onChange={(e) => {
+                  setFilterResource(e.target.value)
+                  setPage(1)
+                }}
+                className="app-input px-3 py-1.5 text-xs bg-surface-container-low rounded-xl border border-outline-variant/70 text-secondary focus:border-primary outline-none"
+              >
+                <option value="">All Resources</option>
+                {allResources.map((r) => (
+                  <option key={r} value={r}>
+                    {RESOURCE_LABELS[r] || r}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        }
+      />
 
       {/* Logs Table */}
-      <div className="glass-card rounded-xl shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          </div>
-        ) : logs.length === 0 ? (
-          <div className="text-center py-16">
-            <Icon name="history" className="text-[48px] text-outline mb-3" />
-            <p className="text-body-lg text-secondary font-bold">No activity logs found</p>
-            <p className="text-body-sm text-secondary mt-1">Try adjusting your filters.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[720px]">
+      <div className="app-card overflow-hidden">
+        <div className="app-table-wrap border-0 rounded-none">
+          {loading ? (
+            <TableSkeleton rows={10} cols={5} />
+          ) : logs.length === 0 ? (
+            <EmptyState
+              icon="manage_search"
+              title="No activity logs found"
+              description="No audit trail events match the selected filters."
+              actionText={filterAction || filterResource ? 'Reset Filters' : null}
+              onAction={() => {
+                setFilterAction('')
+                setFilterResource('')
+                setPage(1)
+              }}
+            />
+          ) : (
+            <table className="w-full text-left">
               <thead>
-                <tr className="bg-surface-container-low/50 border-b border-outline-variant">
-                  {['Admin', 'Action', 'Resource', 'IP Address', 'Time'].map((h) => (
-                    <th key={h} className="px-5 py-3.5 text-[11px] font-label-md text-secondary uppercase tracking-wider">{h}</th>
-                  ))}
+                <tr className="bg-surface-container-low border-b border-outline-variant/60 text-xs font-semibold uppercase tracking-wider text-secondary">
+                  <th className="px-5 py-3.5">Action</th>
+                  <th className="px-5 py-3.5">Admin</th>
+                  <th className="px-5 py-3.5">Resource</th>
+                  <th className="px-5 py-3.5">Details</th>
+                  <th className="px-5 py-3.5 text-right">Timestamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant">
+              <tbody className="divide-y divide-outline-variant/50 text-[13.5px]">
                 {logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-primary/5 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-primary-container flex items-center justify-center text-[11px] font-bold text-on-primary-container border border-outline-variant shrink-0">
-                          {log.admin?.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) || '??'}
-                        </div>
-                        <div>
-                          <p className="text-body-sm font-semibold">{log.admin?.name || 'Unknown'}</p>
-                          <p className="text-[10px] text-secondary">{log.admin?.email}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${ACTION_STYLES[log.action] || 'bg-gray-100 text-gray-700'}`}>
-                        <Icon name={ACTION_ICONS[log.action] || 'info'} className="text-[12px]" />
-                        {log.action.replace(/_/g, ' ')}
+                  <tr key={log.id} className="hover:bg-surface-container-low/70 transition-colors">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface-container text-on-surface">
+                        <Icon name={ACTION_ICONS[log.action] || 'history'} size={15} className="text-secondary" />
+                        <span className="capitalize">{log.action?.replace(/_/g, ' ')}</span>
                       </span>
                     </td>
-                    <td className="px-5 py-3">
-                      <span className="text-body-sm text-secondary">{RESOURCE_LABELS[log.resource] || log.resource}</span>
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <span className="font-semibold text-on-surface">{log.admin?.name || log.adminName || 'System'}</span>
+                    </td>
+                    <td className="px-5 py-3.5 whitespace-nowrap text-secondary font-medium">
+                      {RESOURCE_LABELS[log.resource] || log.resource || '—'}
                       {log.resourceId && (
-                        <p className="text-[10px] font-mono-data text-secondary mt-0.5 truncate max-w-[120px]" title={log.resourceId}>{log.resourceId.slice(0, 8)}...</p>
+                        <span className="ml-1 table-id text-secondary/80">
+                          #{String(log.resourceId).slice(-6)}
+                        </span>
                       )}
                     </td>
-                    <td className="px-5 py-3">
-                      <span className="text-[11px] font-mono-data text-secondary">{log.ipAddress || '—'}</span>
+                    <td className="px-5 py-3.5 max-w-sm truncate text-secondary">
+                      {typeof log.details === 'object' ? JSON.stringify(log.details) : log.details || '—'}
                     </td>
-                    <td className="px-5 py-3">
-                      <p className="text-[11px] text-secondary whitespace-nowrap">
-                        {formatDateTime(new Date(log.createdAt), timeFmt, dateFmt)}
-                      </p>
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap text-secondary text-xs tabular-nums">
+                      {log.createdAt ? new Date(log.createdAt).toLocaleString('en-IN') : '—'}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Pagination */}
-        {pagination && pagination.totalPages > 1 && (
-          <div className="flex items-center justify-between px-5 py-3 border-t border-outline-variant bg-surface-container-low/30">
-            <p className="text-[11px] text-secondary">
-              Page {pagination.page} of {pagination.totalPages} • {pagination.total} total entries
-            </p>
-            <div className="flex gap-2">
-              <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}
-                className="px-3 py-1 border border-outline-variant rounded-lg text-[11px] font-bold disabled:opacity-40 hover:bg-surface-container-high transition-colors">
-                Prev
+        {!loading && pagination && pagination.total > 0 && (
+          <div className="px-5 py-3.5 border-t border-outline-variant/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-secondary">
+            <span>
+              Showing <strong className="text-on-surface">{showStart}</strong> to{' '}
+              <strong className="text-on-surface">{showEnd}</strong> of{' '}
+              <strong className="text-on-surface">{pagination.total}</strong> log entries
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              >
+                <Icon name="chevron_left" size={16} />
               </button>
-              <button onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))} disabled={page >= pagination.totalPages}
-                className="px-3 py-1 border border-outline-variant rounded-lg text-[11px] font-bold disabled:opacity-40 hover:bg-surface-container-high transition-colors">
-                Next
+              <span className="px-3 py-1 font-semibold text-on-surface">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              >
+                <Icon name="chevron_right" size={16} />
               </button>
             </div>
           </div>

@@ -84,11 +84,11 @@ exports.getSummary = async (req, res, next) => {
 
     const [openTickets, todayStatus] = await Promise.all([
       prisma.supportTicket.count({ where: { status: { in: ['open', 'in_progress'] } } }),
-      q1(`SELECT status, count(*)::int AS n FROM rides WHERE created_at >= date_trunc('day', NOW()) GROUP BY status`),
+      query(`SELECT status, count(*)::int AS n FROM rides WHERE created_at >= date_trunc('day', NOW()) GROUP BY status`),
     ]);
 
     const statusCount = {};
-    todayStatus.rows.forEach((r) => { statusCount[r.status] = r.n; });
+    (todayStatus?.rows || []).forEach((r) => { statusCount[r.status] = r.n; });
 
     const growthPercentage = prevRevenue.total > 0 ? Math.round(((summary.grossRevenue - prevRevenue.total) / prevRevenue.total) * 100) : 0;
 

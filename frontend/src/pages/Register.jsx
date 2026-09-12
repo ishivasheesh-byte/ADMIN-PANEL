@@ -42,83 +42,84 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-surface flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-10">
+      <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-blue-600/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -right-24 h-96 w-96 rounded-full bg-pink-600/15 blur-3xl" />
+      <div className="relative w-full max-w-[430px]">
         {/* Header */}
-        <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-primary rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <Icon name="local_taxi" className="text-on-primary text-[32px]" />
+        <div className="mb-8 text-center">
+          <div className="brand-gradient mx-auto mb-5 flex h-16 w-16 rounded-2xl p-[3px] shadow-card">
+            <img src="/torkk-brand-logo.jpg" alt="Torkk" className="h-full w-full rounded-[13px] object-cover" />
           </div>
-          <h1 className="font-headline-lg text-headline-lg font-bold text-on-surface">Create account</h1>
-          <p className="text-secondary font-body-md mt-1">Join Torkk Admin Panel</p>
+          <p className="brand-gradient-text mb-2 text-[11px] font-bold uppercase tracking-[0.18em]">Operations workspace</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-on-surface">Create account</h1>
+          <p className="mt-2 text-sm text-secondary">Join Torkk Administration Team</p>
         </div>
 
         {/* Card */}
-        <div className="bg-surface-container-lowest rounded-xl border border-outline-variant p-8 shadow-sm">
+        <div className="app-card p-6 sm:p-8">
           {error && (
-            <div className="mb-4 p-3 bg-error-container rounded-lg flex items-center gap-2">
-              <Icon name="error" className="text-error text-[18px]" />
-              <p className="text-body-sm text-on-error-container">{error}</p>
+            <div className="mb-5 flex items-center gap-2 rounded-xl border border-error/20 bg-error-container p-3">
+              <Icon name="error" className="text-error" size={18} />
+              <p className="text-sm text-on-error-container">{error}</p>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-label-md font-medium text-on-surface-variant mb-1.5">Full Name</label>
+              <label className="mb-2 block text-xs font-semibold text-on-surface">Full Name</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="Jane Doe"
-                className="w-full px-4 py-2.5 bg-surface border border-outline-variant rounded-lg text-body-md focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                className="app-input w-full px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="block text-label-md font-medium text-on-surface-variant mb-1.5">Email</label>
+              <label className="mb-2 block text-xs font-semibold text-on-surface">Email Address</label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="admin@torkk.com"
-                className="w-full px-4 py-2.5 bg-surface border border-outline-variant rounded-lg text-body-md focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                className="app-input w-full px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="block text-label-md font-medium text-on-surface-variant mb-1.5">Password</label>
+              <label className="mb-2 block text-xs font-semibold text-on-surface">Password</label>
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={8}
-                placeholder="Min 8 characters"
-                className="w-full px-4 py-2.5 bg-surface border border-outline-variant rounded-lg text-body-md focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                placeholder="Min. 8 characters"
+                className="app-input w-full px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="block text-label-md font-medium text-on-surface-variant mb-1.5">Confirm Password</label>
+              <label className="mb-2 block text-xs font-semibold text-on-surface">Confirm Password</label>
               <input
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 placeholder="Re-enter password"
-                className="w-full px-4 py-2.5 bg-surface border border-outline-variant rounded-lg text-body-md focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                className="app-input w-full px-3.5 py-2.5 text-sm"
               />
             </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 bg-primary text-on-primary rounded-lg font-bold text-body-md hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="app-button app-button-primary flex w-full items-center justify-center gap-2 py-2.5 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting && <div className="w-4 h-4 border-2 border-on-primary border-t-transparent rounded-full animate-spin" />}
               Create Account
             </button>
           </form>
-
-
         </div>
 
         <p className="text-center text-body-sm text-secondary mt-6">

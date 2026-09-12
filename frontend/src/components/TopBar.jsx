@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useSocket } from '../contexts/SocketContext'
+import { useSos } from '../contexts/SosContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { formatTime, formatDate, getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
 import Icon from './Icon'
@@ -67,6 +68,7 @@ function getNotifIcon(n) {
 export default function TopBar({ onMenuClick }) {
   const { admin, logout } = useAuth()
   const { connected, unreadSosCount, clearUnreadSos, unreadNotifCount, clearUnreadNotifs, liveNotifications, dismissNotification } = useSocket()
+  const { activeCount } = useSos()
   const { toggleTheme, isDark } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
@@ -228,10 +230,10 @@ export default function TopBar({ onMenuClick }) {
             onFocus={() => setShowSearchResults(true)}
             onKeyDown={handleSearchKeyDown}
             aria-label="Search admin pages"
-            placeholder="Search pages, rides, drivers... (Ctrl + K)"
+            placeholder="Search"
             className="app-input h-10 w-full rounded-full bg-surface-container-low pl-10 pr-20 text-xs shadow-none placeholder:text-secondary/75"
           />
-          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-outline-variant bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-secondary lg:block">Ctrl K</kbd>
+          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-outline-variant bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-secondary lg:block"></kbd>
         </div>
       </div>
 
@@ -310,20 +312,25 @@ export default function TopBar({ onMenuClick }) {
         </button>
 
         {/* SOS Alert Button */}
-        <button
-          onClick={() => { clearUnreadSos(); navigate('/sos-alerts') }}
-          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-surface-container-low transition-colors relative ${
-            unreadSosCount > 0 ? 'text-error animate-bounce' : ''
-          }`}
-          title="SOS Alerts"
-        >
-          <Icon name="emergency" size={24} />
-          {unreadSosCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-error text-on-error rounded-full text-[10px] font-bold px-1">
-              {unreadSosCount > 99 ? '99+' : unreadSosCount}
-            </span>
-          )}
-        </button>
+        {(() => {
+          const count = activeCount > 0 ? activeCount : unreadSosCount
+          return (
+            <button
+              onClick={() => { clearUnreadSos(); navigate('/sos-alerts') }}
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-surface-container-low transition-colors relative ${
+                count > 0 ? 'text-error animate-bounce' : ''
+              }`}
+              title="SOS Alerts"
+            >
+              <Icon name="emergency" size={24} />
+              {count > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center bg-error text-on-error rounded-full text-[10px] font-bold px-1">
+                  {count > 99 ? '99+' : count}
+                </span>
+              )}
+            </button>
+          )
+        })()}
 
         {/* Notifications Bell */}
         <div className="relative">

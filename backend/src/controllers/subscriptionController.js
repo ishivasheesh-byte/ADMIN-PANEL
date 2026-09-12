@@ -4,7 +4,7 @@ const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { logActivity } = require('../middleware/auth');
 
-const PLAN_CATALOG = [
+const DEFAULT_PLAN_CATALOG = [
   { vehicleType: 'bike', planType: 'daily', price: 35, label: 'Bike - Daily' },
   { vehicleType: 'bike', planType: 'weekly', price: 99, label: 'Bike - Weekly' },
   { vehicleType: 'bike', planType: 'monthly', price: 249, label: 'Bike - Monthly' },
@@ -21,6 +21,27 @@ const PLAN_CATALOG = [
   { vehicleType: 'cab_xl', planType: 'weekly', price: 499, label: 'XL - Weekly' },
   { vehicleType: 'cab_xl', planType: 'monthly', price: 999, label: 'XL - Monthly' },
 ];
+
+async function getDynamicPlanCatalog() {
+  try {
+    const setting = await prisma.platformSetting.findUnique({
+      where: { key: 'subscription_plans' },
+    });
+    if (setting && setting.value) {
+      const parsed = JSON.parse(setting.value);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.error('Error fetching subscription plans from settings:', err);
+  }
+  return DEFAULT_PLAN_CATALOG.map((p) => ({
+    ...p,
+    status: 'active',
+    updatedAt: new Date().toISOString(),
+  }));
+}
 
 function addDays(date, days) {
   const result = new Date(date);
@@ -167,8 +188,10 @@ exports.create = async (req, res, next) => {
     const driver = await q1(`SELECT id, full_name AS "name", phone FROM drivers WHERE id = $1`, [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
-    const plan = PLAN_CATALOG.find((p) => p.vehicleType === vehicleType && p.planType === planType);
+    const catalog = await getDynamicPlanCatalog();
+    const plan = catalog.find((p) => p.vehicleType === vehicleType && p.planType === planType);
     if (!plan) throw new AppError('Invalid vehicle type or plan type.', 400);
+    if (plan.status === 'inactive') throw new AppError('This subscription plan is currently inactive.', 400);
 
     const now = new Date();
 
@@ -220,8 +243,10 @@ exports.renew = async (req, res, next) => {
     if (!subscription) throw new AppError('Subscription not found.', 404);
     if (subscription.status !== 'active') throw new AppError('Only active subscriptions can be renewed.', 400);
 
-    const plan = PLAN_CATALOG.find((p) => p.vehicleType === subscription.vehicleType && p.planType === subscription.planType);
+    const catalog = await getDynamicPlanCatalog();
+    const plan = catalog.find((p) => p.vehicleType === subscription.vehicleType && p.planType === subscription.planType);
     if (!plan) throw new AppError('Plan not found in catalog.', 400);
+    if (plan.status === 'inactive') throw new AppError('This subscription plan is currently inactive.', 400);
 
     const now = new Date();
     const baseDate = subscription.expiryDate > now ? subscription.expiryDate : now;
@@ -263,8 +288,116 @@ exports.cancel = async (req, res, next) => {
 // ─── GET /subscriptions/plans ──────────────────────────────────
 exports.getAvailablePlans = async (req, res, next) => {
   try {
-    res.json({ success: true, data: PLAN_CATALOG });
+    const catalog = await getDynamicPlanCatalog();
+    res.json({ success: true, data: catalog });
   } catch (error) {
     next(error);
   }
 };
+
+// ─── PUT /subscriptions/plans/:vehicleType ─────────────────────
+exports.updatePlan = async (req, res, next) => {
+  try {
+    const { vehicleType } = req.params;
+    const { dailyPrice, weeklyPrice, monthlyPrice, status, label } = req.body;
+
+    const catalog = await getDynamicPlanCatalog();
+    const existing = catalog.filter((p) => p.vehicleType === vehicleType);
+    if (existing.length === 0) {
+      throw new AppError(`Subscription plan for vehicle category '${vehicleType}' not found.`, 404);
+    }
+
+    const now = new Date().toISOString();
+    const updatedCatalog = catalog.map((p) => {
+      if (p.vehicleType !== vehicleType) return p;
+      let newPrice = p.price;
+      if (p.planType === 'daily' && dailyPrice !== undefined) newPrice = Number(dailyPrice);
+      if (p.planType === 'weekly' && weeklyPrice !== undefined) newPrice = Number(weeklyPrice);
+      if (p.planType === 'monthly' && monthlyPrice !== undefined) newPrice = Number(monthlyPrice);
+      const newStatus = status !== undefined ? status : (p.status || 'active');
+      const newLabel = label !== undefined ? label : p.label;
+      return {
+        ...p,
+        price: newPrice,
+        status: newStatus,
+        label: newLabel,
+        updatedAt: now,
+      };
+    });
+
+    await prisma.platformSetting.upsert({
+      where: { key: 'subscription_plans' },
+      update: { value: JSON.stringify(updatedCatalog) },
+      create: {
+        key: 'subscription_plans',
+        value: JSON.stringify(updatedCatalog),
+        category: 'subscriptions',
+        label: 'Subscription Plans',
+        dataType: 'json',
+      },
+    });
+
+    if (req.admin?.id) {
+      await logActivity(req.admin.id, 'update', 'subscriptions', `plan_${vehicleType}`, req);
+    }
+
+    res.json({
+      success: true,
+      message: `Subscription plan for ${vehicleType} updated successfully.`,
+      data: updatedCatalog,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ─── POST /subscriptions/plans ─────────────────────────────────
+exports.createPlan = async (req, res, next) => {
+  try {
+    const { vehicleType, dailyPrice, weeklyPrice, monthlyPrice, status, label } = req.body;
+    const normalizedType = vehicleType.toLowerCase().trim().replace(/\s+/g, '_');
+
+    const catalog = await getDynamicPlanCatalog();
+    const exists = catalog.some((p) => p.vehicleType === normalizedType);
+    if (exists) {
+      throw new AppError(`Subscription plan for '${normalizedType}' already exists. Use Edit Plan to update it.`, 400);
+    }
+
+    const now = new Date().toISOString();
+    const formattedLabel = label?.trim() || normalizedType.replace(/_/g, ' ').toUpperCase();
+    const newItems = [
+      { vehicleType: normalizedType, planType: 'daily', price: Number(dailyPrice), label: `${formattedLabel} - Daily`, status: status || 'active', updatedAt: now },
+      { vehicleType: normalizedType, planType: 'weekly', price: Number(weeklyPrice), label: `${formattedLabel} - Weekly`, status: status || 'active', updatedAt: now },
+      { vehicleType: normalizedType, planType: 'monthly', price: Number(monthlyPrice), label: `${formattedLabel} - Monthly`, status: status || 'active', updatedAt: now },
+    ];
+
+    const updatedCatalog = [...catalog, ...newItems];
+
+    await prisma.platformSetting.upsert({
+      where: { key: 'subscription_plans' },
+      update: { value: JSON.stringify(updatedCatalog) },
+      create: {
+        key: 'subscription_plans',
+        value: JSON.stringify(updatedCatalog),
+        category: 'subscriptions',
+        label: 'Subscription Plans',
+        dataType: 'json',
+      },
+    });
+
+    if (req.admin?.id) {
+      await logActivity(req.admin.id, 'create', 'subscriptions', `plan_${normalizedType}`, req);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: `Subscription plan for ${formattedLabel} created successfully.`,
+      data: updatedCatalog,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getDynamicPlanCatalog = getDynamicPlanCatalog;
+exports.PLAN_CATALOG = DEFAULT_PLAN_CATALOG;

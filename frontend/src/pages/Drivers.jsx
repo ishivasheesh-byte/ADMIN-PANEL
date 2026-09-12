@@ -3,24 +3,14 @@ import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
 import StatusBadge from '../components/StatusBadge'
+import PageHeader from '../components/PageHeader'
+import StatCard from '../components/StatCard'
+import SearchToolbar from '../components/SearchToolbar'
+import EmptyState from '../components/EmptyState'
+import { TableSkeleton } from '../components/LoadingSkeleton'
 
 function getInitials(name) {
-  return name ? name.split(' ').map(n => n[0]).join('') : ''
-}
-
-function SkeletonRow() {
-  return (
-    <tr className="animate-pulse">
-      <td className="px-6 py-4"><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-full bg-gray-200" /><div><div className="h-4 w-28 bg-gray-200 rounded mb-1" /><div className="h-3 w-20 bg-gray-200 rounded" /></div></div></td>
-      <td className="px-6 py-4"><div className="h-4 w-24 bg-gray-200 rounded" /></td>
-      <td className="px-6 py-4"><div className="h-4 w-20 bg-gray-200 rounded" /></td>
-      <td className="px-6 py-4"><div className="h-4 w-32 bg-gray-200 rounded mb-1" /><div className="h-3 w-24 bg-gray-200 rounded" /></td>
-      <td className="px-6 py-4"><div className="h-4 w-12 bg-gray-200 rounded" /></td>
-      <td className="px-6 py-4"><div className="h-4 w-20 bg-gray-200 rounded" /></td>
-      <td className="px-6 py-4"><div className="h-6 w-16 bg-gray-200 rounded-full" /></td>
-      <td className="px-6 py-4 text-right"><div className="flex justify-end gap-2"><div className="w-8 h-8 bg-gray-200 rounded-lg" /><div className="w-8 h-8 bg-gray-200 rounded-lg" /></div></td>
-    </tr>
-  )
+  return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'DR'
 }
 
 export default function Drivers() {
@@ -41,15 +31,25 @@ export default function Drivers() {
 
   const [suspendDialog, setSuspendDialog] = useState({ open: false, driver: null })
   const [suspendLoading, setSuspendLoading] = useState(false)
-  const [infoCard, setInfoCard] = useState(null)
 
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [addStep, setAddStep] = useState(0)
   const [addLoading, setAddLoading] = useState(false)
   const [addError, setAddError] = useState('')
   const [addForm, setAddForm] = useState({
-    name: '', email: '', phone: '', password: '', region: 'Delhi NCR', city: '', gender: 'female',
-    vehicleMake: '', vehicleModel: '', vehicleYear: '', vehicleColor: '', vehiclePlate: '', vehicleType: 'bike',
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    region: 'Delhi NCR',
+    city: '',
+    gender: 'female',
+    vehicleMake: '',
+    vehicleModel: '',
+    vehicleYear: '',
+    vehicleColor: '',
+    vehiclePlate: '',
+    vehicleType: 'bike',
   })
   const ALLOWED_CITIES = ['Delhi', 'Ghaziabad', 'Faridabad', 'Gurgaon', 'Noida', 'Greater Noida']
   const [citySearch, setCitySearch] = useState('')
@@ -68,7 +68,7 @@ export default function Drivers() {
       const res = await api.get(`/drivers?${params.toString()}`)
       setDrivers(res.data.data)
       setPagination(res.data.pagination)
-    } catch (err) {
+    } catch {
       if (!silent) setError('Unable to load drivers.')
     } finally {
       if (!silent) setLoading(false)
@@ -82,7 +82,9 @@ export default function Drivers() {
     } catch {}
   }, [])
 
-  useEffect(() => { fetchStats() }, [fetchStats])
+  useEffect(() => {
+    fetchStats()
+  }, [fetchStats])
 
   useEffect(() => {
     fetchDrivers(page, searchQuery, cityFilter, statusFilter)
@@ -107,26 +109,20 @@ export default function Drivers() {
     return () => socket.off('db:change', refresh)
   }, [socket, page, searchQuery, cityFilter, statusFilter, fetchDrivers, fetchStats])
 
-  const debouncedSearch = useCallback((q) => {
-    if (searchTimer.current) clearTimeout(searchTimer.current)
-    searchTimer.current = setTimeout(() => {
-      setPage(1)
-      fetchDrivers(1, q, cityFilter, statusFilter)
-    }, 300)
-  }, [cityFilter, statusFilter, fetchDrivers])
+  const debouncedSearch = useCallback(
+    (q) => {
+      if (searchTimer.current) clearTimeout(searchTimer.current)
+      searchTimer.current = setTimeout(() => {
+        setPage(1)
+        fetchDrivers(1, q, cityFilter, statusFilter)
+      }, 300)
+    },
+    [cityFilter, statusFilter, fetchDrivers]
+  )
 
-  const handleSearchChange = (e) => {
-    const v = e.target.value
+  const handleSearchChange = (v) => {
     setSearchQuery(v)
     debouncedSearch(v)
-  }
-
-  const handleSearchEnter = (e) => {
-    if (e.key === 'Enter') {
-      if (searchTimer.current) clearTimeout(searchTimer.current)
-      setPage(1)
-      fetchDrivers(1, searchQuery, cityFilter, statusFilter)
-    }
   }
 
   const handleFilterChange = (setter) => (e) => {
@@ -151,62 +147,67 @@ export default function Drivers() {
     setSuspendDialog({ open: true, driver })
   }
 
-  const handleSuspend = async () => {
+  const handleConfirmSuspend = async () => {
+    if (!suspendDialog.driver) return
     setSuspendLoading(true)
     try {
-      await api.post(`/drivers/${suspendDialog.driver.id}/suspend`)
+      await api.patch(`/drivers/${suspendDialog.driver.id}/status`, { status: 'suspended' })
       setSuspendDialog({ open: false, driver: null })
       fetchDrivers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to suspend driver')
-    } finally {
+      if (selectedDriver?.id === suspendDialog.driver.id) {
+        setSelectedDriver((prev) => ({ ...prev, status: 'suspended' }))
+      }
+    } catch {} finally {
       setSuspendLoading(false)
     }
   }
 
   const handleActivate = async (driver) => {
     try {
-      await api.post(`/drivers/${driver.id}/activate`)
+      await api.patch(`/drivers/${driver.id}/status`, { status: 'active' })
       fetchDrivers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to activate driver')
-    }
+      if (selectedDriver?.id === driver.id) {
+        setSelectedDriver((prev) => ({ ...prev, status: 'active' }))
+      }
+    } catch {}
   }
 
   const handleExport = async () => {
     try {
       const res = await api.get('/drivers/export', { responseType: 'blob' })
-      const url = window.URL.createObjectURL(new Blob([res.data]))
-      const link = document.createElement('a')
-      link.href = url
-      link.setAttribute('download', 'drivers.csv')
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
+      const blob = new Blob([res.data], { type: 'text/csv' })
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `drivers_${new Date().toISOString().slice(0, 10)}.csv`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
       window.URL.revokeObjectURL(url)
-    } catch (err) {
-      alert('Failed to export drivers')
-    }
+    } catch {}
   }
-
-  const totalPages = pagination.totalPages || 1
-  const showStart = pagination.total > 0 ? ((pagination.page - 1) * pagination.limit) + 1 : 0
-  const showEnd = Math.min(pagination.page * pagination.limit, pagination.total)
 
   const handleAddChange = (e) => {
     const { name, value } = e.target
-    setAddForm(prev => ({ ...prev, [name]: value }))
+    setAddForm((prev) => ({ ...prev, [name]: value }))
     setAddError('')
   }
 
   const handleAddDriver = async () => {
     const required = ['name', 'email', 'phone', 'password', 'city']
-    const missing = required.find(k => !addForm[k].trim())
-    if (missing) { setAddError(`${missing.charAt(0).toUpperCase() + missing.slice(1)} is required.`); return }
-    if (!ALLOWED_CITIES.includes(addForm.city)) { setAddError('Please select a valid city from the list.'); return }
-    setAddLoading(true); setAddError('')
+    const missing = required.find((k) => !addForm[k].trim())
+    if (missing) {
+      setAddError(`${missing.charAt(0).toUpperCase() + missing.slice(1)} is required.`)
+      return
+    }
+    if (!ALLOWED_CITIES.includes(addForm.city)) {
+      setAddError('Please select a valid city from the list.')
+      return
+    }
+    setAddLoading(true)
+    setAddError('')
     try {
       const payload = {
         name: addForm.name.trim(),
@@ -227,7 +228,21 @@ export default function Drivers() {
       }
       await api.post('/drivers', payload)
       setAddModalOpen(false)
-      setAddForm({ name: '', email: '', phone: '', password: '', region: 'Delhi NCR', city: '', gender: 'female', vehicleMake: '', vehicleModel: '', vehicleYear: '', vehicleColor: '', vehiclePlate: '', vehicleType: 'bike' })
+      setAddForm({
+        name: '',
+        email: '',
+        phone: '',
+        password: '',
+        region: 'Delhi NCR',
+        city: '',
+        gender: 'female',
+        vehicleMake: '',
+        vehicleModel: '',
+        vehicleYear: '',
+        vehicleColor: '',
+        vehiclePlate: '',
+        vehicleType: 'bike',
+      })
       setCitySearch('')
       setAddStep(0)
       fetchDrivers(1, searchQuery, cityFilter, statusFilter)
@@ -239,538 +254,600 @@ export default function Drivers() {
     }
   }
 
-  const getPageNumbers = () => {
-    const pages = []
-    const current = pagination.page
-    const total = totalPages
-    if (total <= 5) {
-      for (let i = 1; i <= total; i++) pages.push(i)
-    } else {
-      pages.push(1)
-      if (current > 3) pages.push('...')
-      const start = Math.max(2, current - 1)
-      const end = Math.min(total - 1, current + 1)
-      for (let i = start; i <= end; i++) pages.push(i)
-      if (current < total - 2) pages.push('...')
-      pages.push(total)
-    }
-    return pages
-  }
+  const totalPages = pagination.totalPages || 1
+  const showStart = pagination.total === 0 ? 0 : (page - 1) * 10 + 1
+  const showEnd = Math.min(page * 10, pagination.total)
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-display text-primary">Driver Management</h2>
-          <p className="text-secondary font-body-lg">Manage and monitor female driver partners.</p>
-        </div>
-        <div className="flex flex-wrap gap-2 items-center">
-          <button onClick={handleExport} className="flex items-center gap-2 bg-white border border-outline-variant px-4 py-2 rounded-xl text-on-surface font-semibold hover:shadow-sm transition-all active:scale-[0.98]">
-            <Icon name="download" className="text-[20px]" />
-            Export CSV
-          </button>
-          {/* <button onClick={() => setAddModalOpen(true)} className="flex items-center gap-2 bg-primary text-on-primary px-4 py-2 rounded-xl font-semibold hover:shadow-md transition-all active:scale-[0.98]">
-            <Icon name="person_add" className="text-[20px]" />
-            Add Driver
-          </button> */}
-        </div>
-      </div>
+    <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+      {/* Page Header */}
+      <PageHeader
+        title="Driver Management"
+        description="Oversee partner registrations, availability, documentation status, and vehicle verification."
+        icon="female"
+        actions={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExport}
+              className="app-button app-button-secondary px-3.5 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+            >
+              <Icon name="download" size={17} />
+              <span>Export CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="app-button app-button-primary px-3.5 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-soft"
+            >
+              <Icon name="person_add" size={17} />
+              <span>Add Driver</span>
+            </button>
+          </div>
+        }
+      />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {[
-          { key: 'total', label: 'Total Drivers', value: stats?.totalDrivers?.toLocaleString('en-IN') || '...', icon: 'groups', info: 'Total number of registered drivers on the platform. Includes all statuses — active, inactive, suspended, and pending verification. This is the cumulative count of every driver who has signed up.' },
-          { key: 'active', label: 'Active Now', value: stats?.activeNow?.toLocaleString('en-IN') || '...', live: true, icon: 'sensors', border: true, info: 'Number of drivers currently online and available to accept ride requests. A driver is considered active when they have toggled their availability status to "online" in the app. Updates in real-time.' },
-          { key: 'online', label: 'Online Rate', value: stats?.onlineRate ? `${stats.onlineRate}%` : '...', icon: 'speed', info: 'Percentage of total registered drivers who are currently online. Calculated as: (Active Now ÷ Total Drivers) × 100. A higher rate means better ride availability for customers.' },
-          { key: 'rating', label: 'Average Rating', value: stats?.averageRating ? `${Number(stats.averageRating).toFixed(2)}/5` : '...', icon: 'star', filled: true, info: 'Average customer rating across all drivers on the platform (out of 5). Calculated from completed ride ratings only. Drivers below 4.0 may be flagged for quality review.' },
-        ].map((card, i) => (
-          <div key={i} className={`glass-card p-6 rounded-xl shadow-sm cursor-pointer hover:shadow-md transition-shadow ${card.border ? 'border-l-4 border-l-primary' : ''}`} onClick={() => setInfoCard(infoCard === card.key ? null : card.key)}>
-            <div className="flex items-center justify-between mb-4">
-              <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                <Icon name={card.icon} filled={card.filled} />
-              </div>
-              <div className="flex items-center gap-2">
-                {card.live && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
-                    <span className="text-green-600 font-label-md text-xs font-bold">LIVE</span>
-                  </div>
-                )}
-                <button onClick={e => { e.stopPropagation(); setInfoCard(infoCard === card.key ? null : card.key) }}
-                  className="w-5 h-5 rounded-full bg-surface-container flex items-center justify-center text-secondary hover:bg-surface-container-high transition-colors">
-                  <span className="text-[12px] font-bold">i</span>
-                </button>
-              </div>
-            </div>
-            <h4 className="text-secondary font-label-md mb-1 uppercase tracking-wider text-[11px]">{card.label}</h4>
-            <p className="font-display text-headline-lg text-on-background">{card.value}</p>
-            {infoCard === card.key && (
-              <div className="mt-3 p-3 rounded-lg bg-surface-container-low border border-outline-variant text-xs text-secondary leading-relaxed whitespace-pre-line" onClick={e => e.stopPropagation()}>
-                {card.info}
-              </div>
-            )}
-          </div>
-        ))}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <StatCard
+          label="Total Drivers"
+          value={stats?.totalDrivers?.toLocaleString('en-IN') || '—'}
+          sub="Cumulative registered driver partners"
+          icon="groups"
+          iconBg="bg-surface-container text-secondary"
+          info="Total number of registered drivers on the platform across all statuses."
+        />
+        <StatCard
+          label="Active Now"
+          value={stats?.activeNow?.toLocaleString('en-IN') || '—'}
+          sub="Drivers online and ready for rides"
+          icon="sensors"
+          iconBg="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+          live={true}
+          info="Drivers currently marked online in the driver application."
+        />
+        <StatCard
+          label="Online Rate"
+          value={stats?.onlineRate ? `${stats.onlineRate}%` : '—'}
+          sub="Availability of total fleet"
+          icon="speed"
+          iconBg="bg-blue-500/10 text-blue-600 dark:text-blue-400"
+          info="Percentage of registered drivers who are currently online and available."
+        />
+        <StatCard
+          label="Average Rating"
+          value={stats?.averageRating ? `${Number(stats.averageRating).toFixed(2)} ★` : '—'}
+          sub="Completed ride customer score"
+          icon="star"
+          iconBg="bg-amber-500/10 text-amber-600 dark:text-amber-400"
+          info="Average feedback score across all completed trips (out of 5)."
+        />
       </div>
 
-      {/* Filter Bar */}
-      <div className="glass-card p-4 rounded-xl shadow-sm mb-6 flex flex-wrap items-center gap-4">
-        <div className="flex-1 min-w-0 relative">
-          <Icon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-outline" />
-          <input
-            className="w-full bg-surface border border-outline-variant rounded-lg pl-10 pr-4 py-2 font-body-md focus:ring-2 focus:ring-primary/20 outline-none"
-            placeholder="Search by name, ID or phone..."
-            type="text"
-            value={searchQuery}
-            onChange={handleSearchChange}
-            onKeyDown={handleSearchEnter}
-          />
-          {searchQuery && (
-            <button onClick={() => { setSearchQuery(''); setPage(1); fetchDrivers(1, '', cityFilter, statusFilter) }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-secondary hover:text-on-surface">
-              <Icon name="close" className="text-[18px]" />
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            className="bg-surface border border-outline-variant rounded-lg px-4 py-2 font-body-md text-secondary focus:ring-2 focus:ring-primary/20 outline-none"
-            value={statusFilter}
-            onChange={handleFilterChange(setStatusFilter)}
-          >
-            <option value="">Verification Status</option><option value="verified">Verified</option><option value="pending">Pending</option><option value="suspended">Suspended</option>
-          </select>
-          <select
-            className="bg-surface border border-outline-variant rounded-lg px-4 py-2 font-body-md text-secondary focus:ring-2 focus:ring-primary/20 outline-none"
-            value={cityFilter}
-            onChange={handleFilterChange(setCityFilter)}
-          >
-            <option value="">City</option><option>Delhi</option><option>Ghaziabad</option><option>Faridabad</option><option>Gurgaon</option><option>Noida</option><option>Greater Noida</option>
-          </select>
-        </div>
-      </div>
+      {/* Search & Filter Toolbar */}
+      <SearchToolbar
+        searchQuery={searchQuery}
+        onSearchChange={handleSearchChange}
+        placeholder="Search by name, ID, phone..."
+        filters={
+          <>
+            <select
+              value={statusFilter}
+              onChange={handleFilterChange(setStatusFilter)}
+              className="app-input px-3 py-1.5 text-xs bg-surface-container-low rounded-xl border border-outline-variant/70 text-secondary focus:border-primary outline-none"
+            >
+              <option value="">All Statuses</option>
+              <option value="verified">Verified</option>
+              <option value="pending">Pending</option>
+              <option value="suspended">Suspended</option>
+            </select>
+            <select
+              value={cityFilter}
+              onChange={handleFilterChange(setCityFilter)}
+              className="app-input px-3 py-1.5 text-xs bg-surface-container-low rounded-xl border border-outline-variant/70 text-secondary focus:border-primary outline-none"
+            >
+              <option value="">All Cities</option>
+              <option value="Delhi">Delhi</option>
+              <option value="Ghaziabad">Ghaziabad</option>
+              <option value="Faridabad">Faridabad</option>
+              <option value="Gurgaon">Gurgaon</option>
+              <option value="Noida">Noida</option>
+              <option value="Greater Noida">Greater Noida</option>
+            </select>
+          </>
+        }
+      />
 
-      {/* Data Table */}
-      <div className="glass-card rounded-xl shadow-sm overflow-hidden border border-outline-variant">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[720px]">
-            <thead className="bg-surface-container-low border-b border-outline-variant">
-              <tr>
-                {['Driver Partner', 'Contact', 'Region', 'City', 'Vehicle Details', 'Rating', 'Earnings', 'Status', 'Actions'].map((h) => (
-                  <th key={h} className={`px-6 py-4 font-label-md text-secondary uppercase tracking-wider ${h === 'Actions' ? 'text-right' : ''}`}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant">
-              {loading ? (
-                <>
-                  <SkeletonRow /><SkeletonRow /><SkeletonRow /><SkeletonRow /><SkeletonRow />
-                  <SkeletonRow /><SkeletonRow /><SkeletonRow /><SkeletonRow /><SkeletonRow />
-                </>
-              ) : error ? (
-                <tr>
-                  <td colSpan={9} className="px-6 py-16 text-center">
-                    <Icon name="error_outline" className="text-[40px] text-error/40 mx-auto mb-3" />
-                    <p className="text-body-md text-secondary mb-3">{error}</p>
-                    <button onClick={() => fetchDrivers(page, searchQuery, cityFilter, statusFilter)}
-                      className="px-4 py-2 bg-primary text-on-primary rounded-lg text-body-sm font-bold hover:shadow-md transition-all">
-                      Retry
-                    </button>
-                  </td>
+      {/* Table Card */}
+      <div className="app-card overflow-hidden">
+        <div className="app-table-wrap border-0 rounded-none">
+          {loading ? (
+            <TableSkeleton rows={8} cols={7} />
+          ) : drivers.length === 0 ? (
+            <EmptyState
+              icon="female"
+              title="No drivers found"
+              description="No driver partners match the specified search or filter criteria."
+              actionText={searchQuery || statusFilter || cityFilter ? 'Clear Filters' : null}
+              onAction={() => {
+                setSearchQuery('')
+                setStatusFilter('')
+                setCityFilter('')
+                setPage(1)
+                fetchDrivers(1, '', '', '')
+              }}
+            />
+          ) : (
+            <table className="w-full text-left">
+              <thead>
+                <tr className="bg-surface-container-low border-b border-outline-variant/60 text-xs uppercase font-semibold text-secondary tracking-wider">
+                  <th className="px-5 py-3.5">Driver</th>
+                  <th className="px-5 py-3.5">Contact</th>
+                  <th className="px-5 py-3.5">City</th>
+                  <th className="px-5 py-3.5">Vehicle</th>
+                  <th className="px-5 py-3.5">Rating</th>
+                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3.5 text-right">Actions</th>
                 </tr>
-              ) : drivers.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-6 py-16 text-center">
-                    <Icon name="search_off" className="text-[40px] text-secondary/30 mx-auto mb-3" />
-                    <p className="text-body-md text-secondary">No drivers found</p>
-                    {(searchQuery || cityFilter || statusFilter) && (
-                      <button onClick={() => { setSearchQuery(''); setCityFilter(''); setStatusFilter(''); setPage(1); fetchDrivers(1, '', '', '') }}
-                        className="mt-3 px-4 py-2 bg-primary/10 text-primary rounded-lg text-body-sm font-bold hover:bg-primary/20 transition-colors">
-                        Clear Filters
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ) : (
-                drivers.map((d) => (
-                  <tr key={d.id} className="hover:bg-primary/5 transition-colors cursor-pointer" onClick={() => openDrawer(d)}>
-                    <td className="px-6 py-4">
+              </thead>
+              <tbody className="divide-y divide-outline-variant/50 text-[13.5px]">
+                {drivers.map((d) => (
+                  <tr
+                    key={d.id}
+                    onClick={() => openDrawer(d)}
+                    className="hover:bg-surface-container-low/70 transition-colors cursor-pointer"
+                  >
+                    <td className="px-5 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-secondary-container overflow-hidden flex items-center justify-center font-bold text-sm">
-                          {d.avatarUrl ? <img src={d.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(d.name)}
+                        <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center font-bold text-xs text-secondary shrink-0 overflow-hidden">
+                          {d.avatarUrl ? (
+                            <img src={d.avatarUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            getInitials(d.name)
+                          )}
                         </div>
                         <div>
-                          <div className="font-body-md font-bold text-on-background">{d.name}</div>
-                          <div className="font-mono-data text-secondary text-xs">{d.driverCode || 'DRV-0000'}</div>
+                          <p className="font-semibold text-on-surface">{d.name}</p>
+                          <p className="table-id text-secondary mt-0.5">{d.driverCode || `DRV-${d.id}`}</p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 font-mono-data text-on-background">{d.phone}</td>
-                    <td className="px-6 py-4">
-                      <span className="font-body-md text-on-background">{d.region || 'Delhi NCR'}</span>
+                    <td className="px-5 py-3.5 whitespace-nowrap font-mono text-secondary">
+                      {d.phone || '—'}
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-1.5 text-secondary">
-                        <Icon name="location_on" className="text-primary text-sm" />
-                        <span className="font-body-md">{d.city || '—'}</span>
-                      </div>
+                    <td className="px-5 py-3.5 whitespace-nowrap text-secondary">
+                      {d.city || '—'}
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="font-body-md text-on-background">{d.vehicle?.make} {d.vehicle?.model}</div>
-                      <div className="font-mono-data text-secondary text-xs">{d.vehicle?.plateNumber || '—'}</div>
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <p className="font-semibold text-on-surface">
+                        {d.vehicle?.make ? `${d.vehicle.make} ${d.vehicle.model || ''}` : 'No vehicle'}
+                      </p>
+                      <p className="font-mono text-[10px] text-secondary">
+                        {d.vehicle?.plateNumber || '—'}
+                      </p>
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-1">
-                        <Icon name="star" className="text-yellow-500 text-sm" filled />
-                        <span className="font-mono-data font-bold">{Number(d.avgRating).toFixed(2)}</span>
-                      </div>
+                    <td className="px-5 py-3.5 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 font-bold text-on-surface">
+                        <Icon name="star" size={14} className="text-amber-500" />
+                        {Number(d.avgRating || 0).toFixed(1)}
+                      </span>
                     </td>
-                    <td className="px-6 py-4 font-mono-data text-on-background">₹{d.totalEarnings?.toLocaleString('en-IN') || '0'}</td>
-                    <td className="px-6 py-4">
+                    <td className="px-5 py-3.5 whitespace-nowrap">
                       <StatusBadge status={d.status} />
                     </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                        <button className="p-1.5 hover:bg-surface-variant rounded-md text-primary transition-colors" onClick={() => openDrawer(d)} title="View Details">
-                          <Icon name="visibility" />
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openDrawer(d)}
+                          title="View Driver Details"
+                          className="p-1.5 rounded-lg text-secondary hover:text-primary hover:bg-surface-container transition-colors"
+                        >
+                          <Icon name="visibility" size={18} />
                         </button>
                         {d.status === 'suspended' ? (
-                          <button className="p-1.5 bg-primary/10 rounded-md text-primary transition-colors" onClick={() => handleActivate(d)} title="Reactivate Driver">
-                            <Icon name="check_circle" />
+                          <button
+                            type="button"
+                            onClick={() => handleActivate(d)}
+                            title="Reactivate Driver"
+                            className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-500/10 transition-colors"
+                          >
+                            <Icon name="check_circle" size={18} />
                           </button>
                         ) : (
-                          <button className="p-1.5 hover:bg-error-container rounded-md text-error transition-colors" onClick={() => openSuspendDialog(d)} title="Suspend Driver">
-                            <Icon name="block" />
+                          <button
+                            type="button"
+                            onClick={() => openSuspendDialog(d)}
+                            title="Suspend Driver"
+                            className="p-1.5 rounded-lg text-red-600 hover:bg-red-500/10 transition-colors"
+                          >
+                            <Icon name="block" size={18} />
                           </button>
                         )}
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
+
+        {/* Pagination */}
         {!loading && pagination.total > 0 && (
-          <div className="px-6 py-4 flex items-center justify-between bg-surface border-t border-outline-variant">
-            <span className="text-secondary font-label-md">
-              Showing {showStart} to {showEnd} of {pagination.total?.toLocaleString('en-IN')} drivers
+          <div className="px-5 py-3.5 border-t border-outline-variant/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-secondary">
+            <span>
+              Showing <strong className="text-on-surface">{showStart}</strong> to{' '}
+              <strong className="text-on-surface">{showEnd}</strong> of{' '}
+              <strong className="text-on-surface">{pagination.total?.toLocaleString('en-IN')}</strong> drivers
             </span>
             <div className="flex items-center gap-1">
               <button
-                className="p-1 hover:bg-surface-container-high rounded-lg text-secondary disabled:opacity-40"
+                type="button"
                 disabled={page <= 1}
-                onClick={() => setPage(p => p - 1)}
+                onClick={() => setPage((p) => p - 1)}
+                className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
-                <Icon name="chevron_left" />
+                <Icon name="chevron_left" size={16} />
               </button>
-              {getPageNumbers().map((p, i) => (
-                p === '...' ? (
-                  <span key={`dots-${i}`} className="px-1 text-secondary">...</span>
-                ) : (
-                  <button
-                    key={p}
-                    className={`w-8 h-8 flex items-center justify-center ${p === page ? 'bg-primary text-on-primary' : 'hover:bg-surface-container-high text-secondary'} rounded-lg font-label-md font-bold`}
-                    onClick={() => setPage(p)}
-                  >
-                    {p}
-                  </button>
-                )
-              ))}
+              <span className="px-3 py-1 font-semibold text-on-surface">
+                Page {page} of {totalPages}
+              </span>
               <button
-                className="p-1 hover:bg-surface-container-high rounded-lg text-secondary disabled:opacity-40"
+                type="button"
                 disabled={page >= totalPages}
-                onClick={() => setPage(p => p + 1)}
+                onClick={() => setPage((p) => p + 1)}
+                className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
-                <Icon name="chevron_right" />
+                <Icon name="chevron_right" size={16} />
               </button>
             </div>
           </div>
         )}
       </div>
 
-      {/* Side Drawer */}
+      {/* Driver Detail Drawer */}
       {drawerOpen && selectedDriver && (
-        <>
-          <div className="fixed inset-0 bg-on-background/20 backdrop-blur-sm z-[60]" onClick={() => setDrawerOpen(false)} />
-          <div className="fixed top-0 right-0 h-full w-full sm:w-[450px] bg-white shadow-2xl z-[70] border-l border-outline-variant">
-            <div className="flex flex-col h-full">
-              <div className="p-6 border-b border-outline-variant flex items-center justify-between">
-                <h3 className="font-headline-md text-headline-md font-bold text-on-background">Driver Profile</h3>
-                <button className="p-2 hover:bg-surface-container rounded-full transition-colors" onClick={() => setDrawerOpen(false)}>
-                  <Icon name="close" />
-                </button>
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs transition-opacity"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <div className="relative w-full max-w-md h-full bg-surface border-l border-outline-variant shadow-2xl flex flex-col z-10">
+            <div className="p-5 border-b border-outline-variant/70 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Icon name="female" size={20} className="text-primary" />
+                <h3 className="text-base font-bold text-on-surface">Driver Profile</h3>
               </div>
-              <div className="p-8 flex-1 overflow-y-auto">
-                <div className="flex flex-col items-center text-center mb-8">
-                  <div className="w-24 h-24 rounded-full bg-secondary-container flex items-center justify-center text-2xl font-bold mb-4 ring-4 ring-primary-container/20 overflow-hidden">
-                    {selectedDriver.avatarUrl ? <img src={selectedDriver.avatarUrl} alt="" className="w-full h-full object-cover" /> : getInitials(selectedDriver.name)}
-                  </div>
-                  <h4 className="text-headline-md font-bold">{selectedDriver.name}</h4>
-                  <p className="text-secondary">{selectedDriver.city || '—'}</p>
-                  <div className="mt-3">
-                    <StatusBadge status={selectedDriver.status} />
+              <button
+                onClick={() => setDrawerOpen(false)}
+                className="p-1 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container"
+              >
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto flex-1 space-y-6">
+              <div className="flex flex-col items-center text-center">
+                <div className="w-20 h-20 rounded-full bg-surface-container flex items-center justify-center text-xl font-bold mb-3 border border-outline-variant shadow-soft overflow-hidden">
+                  {selectedDriver.avatarUrl ? (
+                    <img src={selectedDriver.avatarUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    getInitials(selectedDriver.name)
+                  )}
+                </div>
+                <h4 className="text-lg font-bold text-on-surface">{selectedDriver.name}</h4>
+                <p className="text-xs text-secondary mt-0.5">{selectedDriver.city || '—'}</p>
+                <div className="mt-2.5">
+                  <StatusBadge status={selectedDriver.status} />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="app-card p-3 text-center">
+                  <span className="text-[10px] font-bold text-secondary uppercase tracking-wider">Total Trips</span>
+                  <p className="text-lg font-bold text-on-surface mt-1">{selectedDriver.totalRides || 0}</p>
+                </div>
+                <div className="app-card p-3 text-center">
+                  <span className="text-[10px] font-bold text-secondary uppercase tracking-wider">Total Earnings</span>
+                  <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+                    ₹{selectedDriver.totalEarnings?.toLocaleString('en-IN') || '0'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                <div>
+                  <h5 className="font-bold text-secondary uppercase tracking-wider mb-2.5 text-[10px]">Contact Info</h5>
+                  <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
+                    <div className="flex justify-between"><span className="text-secondary">Email:</span><span className="font-medium text-on-surface">{selectedDriver.email || '—'}</span></div>
+                    <div className="flex justify-between"><span className="text-secondary">Phone:</span><span className="font-mono font-medium text-on-surface">{selectedDriver.phone || '—'}</span></div>
+                    <div className="flex justify-between"><span className="text-secondary">Gender:</span><span className="capitalize font-medium text-on-surface">{selectedDriver.gender || '—'}</span></div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 mb-8">
-                  <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant text-center">
-                    <div className="text-label-md text-secondary uppercase font-bold tracking-wider mb-1">Total Rides</div>
-                    <div className="text-headline-md font-display">{selectedDriver.totalRides || 0}</div>
-                  </div>
-                  <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant text-center">
-                    <div className="text-label-md text-secondary uppercase font-bold tracking-wider mb-1">Total Earnings</div>
-                    <div className="text-headline-md font-display">₹{selectedDriver.totalEarnings?.toLocaleString('en-IN') || '0'}</div>
-                  </div>
-                </div>
-
-                <div className="space-y-6">
+                {selectedDriver.vehicle && (
                   <div>
-                    <h5 className="font-label-md text-label-md text-secondary uppercase tracking-widest mb-3 border-b pb-2">Contact Details</h5>
-                    <div className="space-y-2">
-                      <div className="flex justify-between"><span className="text-secondary">Email</span><span className="font-medium">{selectedDriver.email}</span></div>
-                      <div className="flex justify-between"><span className="text-secondary">Phone</span><span className="font-medium">{selectedDriver.phone}</span></div>
-                      <div className="flex justify-between"><span className="text-secondary">Gender</span><span className="font-medium capitalize">{selectedDriver.gender || '—'}</span></div>
-                      <div className="flex justify-between"><span className="text-secondary">Joined</span><span className="font-medium">{selectedDriver.createdAt ? new Date(selectedDriver.createdAt).toLocaleDateString('en-IN') : '—'}</span></div>
+                    <h5 className="font-bold text-secondary uppercase tracking-wider mb-2.5 text-[10px]">Assigned Vehicle</h5>
+                    <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
+                      <div className="flex justify-between"><span className="text-secondary">Model:</span><span className="font-medium text-on-surface">{selectedDriver.vehicle.make} {selectedDriver.vehicle.model}</span></div>
+                      <div className="flex justify-between"><span className="text-secondary">Plate:</span><span className="font-mono font-bold text-on-surface">{selectedDriver.vehicle.plateNumber || '—'}</span></div>
+                      <div className="flex justify-between"><span className="text-secondary">Type:</span><span className="capitalize font-medium text-on-surface">{selectedDriver.vehicle.vehicleType || '—'}</span></div>
                     </div>
                   </div>
-
-                  {selectedDriver.vehicle && (
-                    <div>
-                      <h5 className="font-label-md text-label-md text-secondary uppercase tracking-widest mb-3 border-b pb-2">Vehicle Details</h5>
-                      <div className="space-y-2">
-                        <div className="flex justify-between"><span className="text-secondary">Make & Model</span><span className="font-medium">{selectedDriver.vehicle.make} {selectedDriver.vehicle.model}</span></div>
-                        <div className="flex justify-between"><span className="text-secondary">Plate Number</span><span className="font-medium font-mono-data">{selectedDriver.vehicle.plateNumber}</span></div>
-                        <div className="flex justify-between"><span className="text-secondary">Color</span><span className="font-medium">{selectedDriver.vehicle.color || '—'}</span></div>
-                        <div className="flex justify-between"><span className="text-secondary">Type</span><span className="font-medium capitalize">{selectedDriver.vehicle.vehicleType || '—'}</span></div>
-                        <div className="flex justify-between"><span className="text-secondary">Year</span><span className="font-medium">{selectedDriver.vehicle.year || '—'}</span></div>
-                      </div>
-                    </div>
-                  )}
-
-                  {selectedDriver.documents && selectedDriver.documents.length > 0 && (
-                    <div>
-                      <h5 className="font-label-md text-label-md text-secondary uppercase tracking-widest mb-3 border-b pb-2">Documents</h5>
-                      <div className="space-y-2">
-                        {selectedDriver.documents.map(doc => (
-                          <div key={doc.id} className="flex justify-between items-center p-2 rounded-lg bg-surface-container-low">
-                            <div>
-                              <p className="text-body-sm font-semibold capitalize">{doc.documentType?.replace(/_/g, ' ')}</p>
-                              <p className="text-[10px] text-secondary">{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString('en-IN') : ''}</p>
-                            </div>
-                            <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${doc.status === 'approved' ? 'bg-green-100 text-green-700' : doc.status === 'rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>{doc.status}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {selectedDriver.rides && selectedDriver.rides.length > 0 && (
-                    <div>
-                      <h5 className="font-label-md text-label-md text-secondary uppercase tracking-widest mb-3 border-b pb-2">Recent Rides</h5>
-                      <div className="space-y-2">
-                        {selectedDriver.rides.map(r => (
-                          <div key={r.id} className="flex justify-between items-center p-2 rounded-lg bg-surface-container-low">
-                            <div>
-                              <p className="text-body-sm font-semibold">#{r.rideNumber}</p>
-                              <p className="text-[10px] text-secondary">{new Date(r.createdAt).toLocaleDateString('en-IN')}</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-body-sm font-bold">₹{r.fareFinal || r.fareEstimate || 0}</p>
-                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded ${r.status === 'completed' ? 'bg-green-100 text-green-700' : r.status === 'cancelled' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}`}>{r.status}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="p-6 border-t border-outline-variant bg-surface-container-lowest flex gap-3">
-                {selectedDriver.status === 'suspended' ? (
-                  <button onClick={async () => { await handleActivate(selectedDriver); setDrawerOpen(false) }}
-                    className="flex-1 py-3 bg-primary text-on-primary rounded-xl font-bold hover:shadow-lg transition-all active:scale-[0.98]">Reactivate Driver</button>
-                ) : (
-                  <button onClick={() => { setDrawerOpen(false); openSuspendDialog(selectedDriver) }}
-                    className="flex-1 py-3 bg-white border border-error text-error rounded-xl font-bold hover:bg-error/5 transition-all">Suspend Driver</button>
                 )}
               </div>
             </div>
-          </div>
-        </>
-      )}
 
-      {/* Suspend Confirmation Dialog */}
-      {suspendDialog.open && (
-        <>
-          <div className="fixed inset-0 bg-on-background/30 backdrop-blur-sm z-[80]" onClick={() => setSuspendDialog({ open: false, driver: null })} />
-          <div className="fixed inset-0 flex items-center justify-center z-[90] p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto border border-outline-variant p-6" onClick={e => e.stopPropagation()}>
-              <div className="flex items-center justify-center w-12 h-12 rounded-full bg-error/10 mx-auto mb-4">
-                <Icon name="block" className="text-error text-[24px]" />
-              </div>
-              <h3 className="font-headline-md font-bold text-on-background text-center mb-2">Suspend Driver?</h3>
-              <p className="text-body-md text-secondary text-center mb-6">This driver won't receive new ride requests.</p>
-              <div className="flex gap-3">
-                <button onClick={() => setSuspendDialog({ open: false, driver: null })}
-                  className="flex-1 py-2.5 border border-outline-variant rounded-xl text-body-sm font-bold hover:bg-surface-container-low transition-colors">Cancel</button>
-                <button onClick={handleSuspend} disabled={suspendLoading}
-                  className="flex-1 py-2.5 bg-error text-on-error rounded-xl text-body-sm font-bold hover:shadow-md transition-all disabled:opacity-50">
-                  {suspendLoading ? 'Suspending...' : 'Suspend'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
-      {/* Add Driver Modal */}
-      {addModalOpen && (
-        <>
-          <div className="fixed inset-0 bg-on-background/30 backdrop-blur-sm z-[80]" onClick={() => setAddModalOpen(false)} />
-          <div className="fixed inset-0 flex items-center justify-center z-[90] p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-outline-variant flex flex-col max-h-[90dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-              <div className="p-6 pb-4 border-b border-outline-variant">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-headline-md font-bold text-on-background">Add New Driver</h3>
-                    <p className="text-body-sm text-secondary mt-1">Step {addStep + 1} of 2</p>
-                  </div>
-                  <button onClick={() => { setAddModalOpen(false); setAddStep(0); setAddError('') }} className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center hover:bg-surface-container-high transition-colors">
-                    <Icon name="close" className="text-[18px]" />
-                  </button>
-                </div>
-                <div className="flex gap-2 mt-4">
-                  <div className={`flex-1 h-1 rounded-full ${addStep === 0 ? 'bg-primary' : 'bg-primary/30'}`} />
-                  <div className={`flex-1 h-1 rounded-full ${addStep === 1 ? 'bg-primary' : 'bg-outline-variant'}`} />
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-6 space-y-4">
-                {addError && <div className="p-3 rounded-lg bg-error/10 text-error text-body-sm">{addError}</div>}
-
-                {addStep === 0 ? (
-                  <>
-                    <div>
-                      <label className="block text-body-sm font-semibold text-secondary mb-1">Full Name *</label>
-                      <input name="name" value={addForm.name} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="e.g. Priya Sharma" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-body-sm font-semibold text-secondary mb-1">Email *</label>
-                        <input name="email" type="email" value={addForm.email} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="driver@email.com" />
-                      </div>
-                      <div>
-                        <label className="block text-body-sm font-semibold text-secondary mb-1">Phone *</label>
-                        <input name="phone" value={addForm.phone} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="+91 98765 43210" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-body-sm font-semibold text-secondary mb-1">Password *</label>
-                      <input name="password" type="password" value={addForm.password} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="Min 6 characters" />
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-body-sm font-semibold text-secondary mb-1">Region *</label>
-                      <input value="Delhi NCR" disabled
-                        className="w-full bg-surface-container-low border border-outline-variant rounded-lg px-4 py-2.5 font-body-md text-secondary cursor-not-allowed" />
-                    </div>
-                    <div className="relative">
-                      <label className="block text-body-sm font-semibold text-secondary mb-1">City *</label>
-                      <input
-                        value={cityDropdownOpen ? citySearch : addForm.city}
-                        onChange={(e) => { setCitySearch(e.target.value); setCityDropdownOpen(true) }}
-                        onFocus={() => { setCitySearch(addForm.city); setCityDropdownOpen(true) }}
-                        onBlur={() => setTimeout(() => setCityDropdownOpen(false), 200)}
-                        placeholder="Search or select city..."
-                        className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none"
-                      />
-                      {cityDropdownOpen && (
-                        <div className="absolute z-10 w-full mt-1 bg-white border border-outline-variant rounded-lg shadow-lg max-h-40 overflow-y-auto">
-                          {ALLOWED_CITIES.filter(c => c.toLowerCase().includes((citySearch || addForm.city).toLowerCase())).map(c => (
-                            <button key={c} type="button"
-                              onMouseDown={() => { setAddForm(prev => ({ ...prev, city: c })); setCitySearch(''); setCityDropdownOpen(false) }}
-                              className={`w-full text-left px-4 py-2.5 text-body-sm hover:bg-surface-container-low transition-colors ${addForm.city === c ? 'bg-primary/5 font-bold' : ''}`}>
-                              {c}
-                            </button>
-                          ))}
-                          {ALLOWED_CITIES.filter(c => c.toLowerCase().includes((citySearch || addForm.city).toLowerCase())).length === 0 && (
-                            <p className="px-4 py-3 text-body-sm text-secondary">No matching cities</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    </div>
-                    <div>
-                      <label className="block text-body-sm font-semibold text-secondary mb-1">Gender</label>
-                      <select name="gender" value={addForm.gender} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none">
-                        <option value="female">Female</option>
-                        <option value="male">Male</option>
-                        <option value="other">Other</option>
-                      </select>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <label className="block text-body-sm font-semibold text-secondary mb-1">Vehicle Type</label>
-                      <select name="vehicleType" value={addForm.vehicleType} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none">
-                        <option value="bike">Bike</option>
-                        <option value="auto">Auto</option>
-                        <option value="cab">Cab</option>
-                        <option value="cab_ev">Cab EV</option>
-                        <option value="cab_xl">Cab XL</option>
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-body-sm font-semibold text-secondary mb-1">Make</label>
-                        <input name="vehicleMake" value={addForm.vehicleMake} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="e.g. Honda" />
-                      </div>
-                      <div>
-                        <label className="block text-body-sm font-semibold text-secondary mb-1">Model</label>
-                        <input name="vehicleModel" value={addForm.vehicleModel} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="e.g. Activa 6G" />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-body-sm font-semibold text-secondary mb-1">Year</label>
-                        <input name="vehicleYear" type="number" min="2000" max="2030" value={addForm.vehicleYear} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="2024" />
-                      </div>
-                      <div>
-                        <label className="block text-body-sm font-semibold text-secondary mb-1">Color</label>
-                        <input name="vehicleColor" value={addForm.vehicleColor} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="White" />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-body-sm font-semibold text-secondary mb-1">Plate Number</label>
-                      <input name="vehiclePlate" value={addForm.vehiclePlate} onChange={handleAddChange} className="w-full bg-surface border border-outline-variant rounded-lg px-4 py-2.5 font-body-md focus:ring-2 focus:ring-primary/20 outline-none" placeholder="DL 01 AB 1234" />
-                    </div>
-                    <p className="text-body-sm text-secondary italic">Vehicle details are optional — can be added later.</p>
-                  </>
-                )}
-              </div>
-
-              <div className="p-6 border-t border-outline-variant bg-surface-container-lowest flex gap-3">
-                {addStep > 0 && (
-                  <button onClick={() => setAddStep(0)}
-                    className="flex-1 py-3 border border-outline-variant rounded-xl text-body-sm font-bold hover:bg-surface-container-low transition-colors">Back</button>
-                )}
+            <div className="p-5 border-t border-outline-variant/70 bg-surface flex gap-3">
+              {selectedDriver.status === 'suspended' ? (
                 <button
-                  onClick={addStep === 0 ? () => {
-                    const required = ['name', 'email', 'phone', 'password', 'city']
-                    const missing = required.find(k => !addForm[k].trim())
-                    if (missing) { setAddError(`${missing.charAt(0).toUpperCase() + missing.slice(1)} is required.`); return }
-                    if (!ALLOWED_CITIES.includes(addForm.city)) { setAddError('Please select a valid city from the list.'); return }
-                    setAddError(''); setAddStep(1)
-                  } : handleAddDriver}
-                  disabled={addLoading}
-                  className="flex-1 py-3 bg-primary text-on-primary rounded-xl font-bold hover:shadow-md transition-all active:scale-[0.98] disabled:opacity-50">
-                  {addLoading ? 'Creating...' : addStep === 0 ? 'Next: Vehicle Info' : 'Create Driver'}
+                  type="button"
+                  onClick={async () => {
+                    await handleActivate(selectedDriver)
+                    setDrawerOpen(false)
+                  }}
+                  className="app-button app-button-primary flex-1 py-2.5 text-xs font-bold rounded-xl"
+                >
+                  Reactivate Driver
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false)
+                    openSuspendDialog(selectedDriver)
+                  }}
+                  className="app-button app-button-danger flex-1 py-2.5 text-xs font-bold rounded-xl"
+                >
+                  Suspend Driver
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Suspend Confirmation Modal */}
+      {suspendDialog.open && (
+        <div className="app-modal-backdrop">
+          <div className="app-modal max-w-sm p-6 space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-600 flex items-center justify-center">
+              <Icon name="warning" size={24} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-on-surface">Suspend Driver Partner</h3>
+              <p className="mt-1 text-xs text-secondary leading-relaxed">
+                Are you sure you want to suspend <strong>{suspendDialog.driver?.name}</strong>? They will be unable to go online or accept ride requests.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setSuspendDialog({ open: false, driver: null })}
+                className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={suspendLoading}
+                onClick={handleConfirmSuspend}
+                className="app-button app-button-danger px-4 py-2 text-xs font-bold rounded-xl"
+              >
+                {suspendLoading ? 'Suspending...' : 'Confirm Suspension'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Driver Multi-step Modal */}
+      {addModalOpen && (
+        <div className="app-modal-backdrop">
+          <div className="app-modal max-w-md p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-on-surface">Register Driver Partner</h3>
+                <p className="text-xs text-secondary">Step {addStep + 1} of 2: {addStep === 0 ? 'Basic Credentials' : 'Vehicle Details'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                className="p-1 rounded-lg text-secondary hover:text-on-surface"
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            {addError && (
+              <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 text-xs font-medium border border-red-200 dark:border-red-900/50">
+                {addError}
+              </div>
+            )}
+
+            {addStep === 0 ? (
+              <div className="space-y-3.5 text-xs">
+                <div>
+                  <label className="block font-bold text-secondary mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    name="name"
+                    value={addForm.name}
+                    onChange={handleAddChange}
+                    placeholder="e.g. Priya Sharma"
+                    className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Email *</label>
+                    <input
+                      type="email"
+                      name="email"
+                      value={addForm.email}
+                      onChange={handleAddChange}
+                      placeholder="priya@example.com"
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Phone *</label>
+                    <input
+                      type="text"
+                      name="phone"
+                      value={addForm.phone}
+                      onChange={handleAddChange}
+                      placeholder="+91 9876543210"
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-secondary mb-1">Password *</label>
+                  <input
+                    type="password"
+                    name="password"
+                    value={addForm.password}
+                    onChange={handleAddChange}
+                    placeholder="Set temporary password"
+                    className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Operating City *</label>
+                    <select
+                      name="city"
+                      value={addForm.city}
+                      onChange={handleAddChange}
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                    >
+                      <option value="">Select City</option>
+                      {ALLOWED_CITIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Gender *</label>
+                    <select
+                      name="gender"
+                      value={addForm.gender}
+                      onChange={handleAddChange}
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                    >
+                      <option value="female">Female</option>
+                      <option value="male">Male</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Vehicle Make</label>
+                    <input
+                      type="text"
+                      name="vehicleMake"
+                      value={addForm.vehicleMake}
+                      onChange={handleAddChange}
+                      placeholder="e.g. Honda, Hero"
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Vehicle Model</label>
+                    <input
+                      type="text"
+                      name="vehicleModel"
+                      value={addForm.vehicleModel}
+                      onChange={handleAddChange}
+                      placeholder="e.g. Activa 6G"
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Plate Number</label>
+                    <input
+                      type="text"
+                      name="vehiclePlate"
+                      value={addForm.vehiclePlate}
+                      onChange={handleAddChange}
+                      placeholder="DL 01 AB 1234"
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-secondary mb-1">Vehicle Type</label>
+                    <select
+                      name="vehicleType"
+                      value={addForm.vehicleType}
+                      onChange={handleAddChange}
+                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                    >
+                      <option value="bike">Bike / Scooter</option>
+                      <option value="auto">Auto Rickshaw</option>
+                      <option value="car">Car (Sedan/Hatchback)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-between items-center pt-3 border-t border-outline-variant/60">
+              {addStep === 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setAddStep(0)}
+                  className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                >
+                  Back
+                </button>
+              ) : (
+                <div />
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                >
+                  Cancel
+                </button>
+                {addStep === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!addForm.name || !addForm.email || !addForm.phone || !addForm.city) {
+                        setAddError('Please fill in all required credentials.')
+                        return
+                      }
+                      setAddError('')
+                      setAddStep(1)
+                    }}
+                    className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl"
+                  >
+                    Next: Vehicle Info
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={addLoading}
+                    onClick={handleAddDriver}
+                    className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl shadow-soft"
+                  >
+                    {addLoading ? 'Registering...' : 'Register Driver'}
+                  </button>
+                )}
               </div>
             </div>
           </div>
-        </>
+        </div>
       )}
     </main>
   )

@@ -6,6 +6,35 @@ export default {
   ],
   darkMode: "class",
   theme: {
+    fontFamily: {
+      serif: ["'Lora'", 'Georgia', 'serif'],
+      lora: ["'Lora'", 'Georgia', 'serif'],
+      sans: ["'Lora'", 'Georgia', 'serif'],
+      display: ["'Lora'", 'Georgia', 'serif'],
+      'body-md': ["'Lora'", 'Georgia', 'serif'],
+      'body-lg': ["'Lora'", 'Georgia', 'serif'],
+      'body-sm': ["'Lora'", 'Georgia', 'serif'],
+      'headline-md': ["'Lora'", 'Georgia', 'serif'],
+      'headline-lg': ["'Lora'", 'Georgia', 'serif'],
+      mono: [
+        'ui-monospace',
+        'SFMono-Regular',
+        'Menlo',
+        'Monaco',
+        'Consolas',
+        'Liberation Mono',
+        'Courier New',
+        'monospace',
+      ],
+      'mono-data': [
+        'ui-monospace',
+        'SFMono-Regular',
+        'Menlo',
+        'Monaco',
+        'Consolas',
+        'monospace',
+      ],
+    },
     colors: {
       white: '#ffffff',
       black: '#000000',
@@ -140,16 +169,6 @@ export default {
         card: "0 4px 16px rgba(0, 0, 0, 0.05)",
         "card-hover": "0 8px 24px rgba(0, 0, 0, 0.08)",
         soft: "0 2px 8px rgba(0, 0, 0, 0.04)",
-      },
-      fontFamily: {
-        display: ["Inter"],
-        "body-md": ["Inter"],
-        "label-md": ["Geist"],
-        "body-lg": ["Inter"],
-        "body-sm": ["Inter"],
-        "headline-md": ["Inter"],
-        "mono-data": ["Geist"],
-        "headline-lg": ["Inter"]
       },
       fontSize: {
         display: ["30px", { lineHeight: "38px", letterSpacing: "-0.02em", fontWeight: "600" }],

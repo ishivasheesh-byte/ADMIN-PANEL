@@ -2,40 +2,51 @@ const router = require('express').Router();
 const { query, body } = require('express-validator');
 const trackingController = require('../controllers/trackingController');
 const { authenticate, authorizePermission } = require('../middleware/auth');
+const {
+  authenticateDriverOrAdmin,
+  enforceDriverOwnership,
+  enforceDeviceTokenOwnership,
+} = require('../middleware/trackingAuth');
 const validate = require('../middleware/validate');
 
-// ─── Driver location updates (called by driver app — no auth) ───
+// ─── Driver location updates (authenticated driver or admin) ───
 router.post('/driver-location', [
-  body('driverId').notEmpty(),
-  body('lat').isFloat({ min: -90, max: 90 }),
-  body('lng').isFloat({ min: -180, max: 180 }),
-  body('speed').optional().isFloat({ min: 0 }),
-  body('heading').optional().isFloat({ min: 0, max: 360 }),
-  body('accuracy').optional().isFloat({ min: 0 }),
+  authenticateDriverOrAdmin,
+  body('driverId').notEmpty().withMessage('driverId is required'),
+  body('lat').isFloat({ min: -90, max: 90 }).withMessage('lat must be between -90 and 90'),
+  body('lng').isFloat({ min: -180, max: 180 }).withMessage('lng must be between -180 and 180'),
+  body('speed').optional().isFloat({ min: 0 }).withMessage('speed must be >= 0'),
+  body('heading').optional().isFloat({ min: 0, max: 360 }).withMessage('heading must be between 0 and 360'),
+  body('accuracy').optional().isFloat({ min: 0 }).withMessage('accuracy must be >= 0'),
   validate,
+  enforceDriverOwnership,
 ], trackingController.updateDriverLocation);
 
-// Device token registration (called by mobile apps — no auth)
+// Device token registration (authenticated driver or admin)
 router.post('/device-token', [
-  body('token').trim().notEmpty(),
-  body('userType').isIn(['customer', 'driver']),
-  body('userId').trim().notEmpty(),
-  body('platform').optional().isIn(['android', 'ios', 'web']),
+  authenticateDriverOrAdmin,
+  body('token').trim().notEmpty().isLength({ max: 512 }).withMessage('token is required and must not exceed 512 characters'),
+  body('userType').isIn(['customer', 'driver']).withMessage('userType must be customer or driver'),
+  body('userId').trim().notEmpty().withMessage('userId is required'),
+  body('platform').optional().isIn(['android', 'ios', 'web']).withMessage('platform must be android, ios, or web'),
   validate,
+  enforceDeviceTokenOwnership,
 ], trackingController.registerDeviceToken);
 
 router.post('/telemetry', [
-  body('driverId').notEmpty(),
-  body('battery').optional().isInt({ min: 0, max: 100 }),
-  body('speed').optional().isFloat({ min: 0 }),
-  body('accuracy').optional().isFloat({ min: 0 }),
-  body('heading').optional().isFloat({ min: 0, max: 360 }),
+  authenticateDriverOrAdmin,
+  body('driverId').notEmpty().withMessage('driverId is required'),
+  body('battery').optional().isInt({ min: 0, max: 100 }).withMessage('battery must be an integer between 0 and 100'),
+  body('speed').optional().isFloat({ min: 0 }).withMessage('speed must be >= 0'),
+  body('accuracy').optional().isFloat({ min: 0 }).withMessage('accuracy must be >= 0'),
+  body('heading').optional().isFloat({ min: 0, max: 360 }).withMessage('heading must be between 0 and 360'),
   body('network').optional().isString(),
-  body('signalStrength').optional().isInt({ min: 0, max: 100 }),
-  body('lat').optional().isFloat({ min: -90, max: 90 }),
-  body('lng').optional().isFloat({ min: -180, max: 180 }),
+  body('signalStrength').optional().isInt({ min: 0, max: 100 }).withMessage('signalStrength must be between 0 and 100'),
+  body('lat').optional().isFloat({ min: -90, max: 90 }).withMessage('lat must be between -90 and 90'),
+  body('lng').optional().isFloat({ min: -180, max: 180 }).withMessage('lng must be between -180 and 180'),
   body('rideId').optional().trim(),
   validate,
+  enforceDriverOwnership,
 ], trackingController.updateTelemetry);
 
 // ─── Admin endpoints ─────────────────────────────────────────────

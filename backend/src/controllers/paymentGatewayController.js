@@ -6,6 +6,7 @@ const { AppError } = require('../middleware/errorHandler');
 const { generateTransactionId, calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { logActivity } = require('../middleware/auth');
 const { broadcastToAdmins } = require('../config/socket');
+const { getDynamicPlanCatalog } = require('./subscriptionController');
 
 const PLAN_CATALOG = [
   { vehicleType: 'bike', planType: 'daily', price: 35 },
@@ -52,7 +53,8 @@ exports.createOrder = async (req, res, next) => {
     const driver = await q1(`SELECT id, full_name AS "name", phone FROM drivers WHERE id = $1`, [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
-    const plan = PLAN_CATALOG.find((p) => p.vehicleType === vehicleType && p.planType === planType);
+    const catalog = await getDynamicPlanCatalog();
+    const plan = catalog.find((p) => p.vehicleType === vehicleType && p.planType === planType) || PLAN_CATALOG.find((p) => p.vehicleType === vehicleType && p.planType === planType);
     if (!plan) throw new AppError('Invalid vehicle type or plan type.', 400);
 
     const receiptId = `sub_${String(driverId).slice(0, 8)}_${Date.now()}`;
@@ -173,28 +175,59 @@ exports.verifyPayment = async (req, res, next) => {
 // Razorpay webhook handler (raw body required for signature verification)
 exports.handleWebhook = async (req, res, next) => {
   try {
-    const razorpay = getRazorpay();
-    if (!razorpay) {
-      return res.status(200).json({ status: 'ok' });
+    const webhookSignature = req.headers['x-razorpay-signature'];
+    if (!webhookSignature) {
+      return res.status(400).json({ error: 'Missing signature header' });
     }
 
-    const webhookSignature = req.headers['x-razorpay-signature'];
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET;
+    if (!webhookSecret) {
+      console.error('Razorpay webhook secret not configured');
+      return res.status(500).json({ error: 'Webhook secret not configured' });
+    }
 
-    // Verify webhook signature
-    const body = JSON.stringify(req.body);
+    // Determine raw body buffer (raw body required for byte-accurate HMAC verification)
+    let rawPayload;
+    if (Buffer.isBuffer(req.body)) {
+      rawPayload = req.body;
+    } else if (Buffer.isBuffer(req.rawBody)) {
+      rawPayload = req.rawBody;
+    } else if (typeof req.rawBody === 'string') {
+      rawPayload = Buffer.from(req.rawBody, 'utf8');
+    } else if (typeof req.body === 'string') {
+      rawPayload = Buffer.from(req.body, 'utf8');
+    } else {
+      rawPayload = Buffer.from(JSON.stringify(req.body || {}), 'utf8');
+    }
+
     const expectedSignature = crypto
       .createHmac('sha256', webhookSecret)
-      .update(body)
+      .update(rawPayload)
       .digest('hex');
 
-    if (webhookSignature !== expectedSignature) {
+    const signatureValid =
+      typeof webhookSignature === 'string' &&
+      expectedSignature.length === webhookSignature.length &&
+      crypto.timingSafeEqual(Buffer.from(expectedSignature, 'utf8'), Buffer.from(webhookSignature, 'utf8'));
+
+    if (!signatureValid) {
       console.error('Razorpay webhook signature mismatch');
       return res.status(400).json({ error: 'Invalid signature' });
     }
 
-    const event = req.body.event;
-    const payload = req.body.payload;
+    let parsedBody;
+    try {
+      parsedBody = Buffer.isBuffer(req.body)
+        ? JSON.parse(req.body.toString('utf8'))
+        : (typeof req.body === 'object' && req.body !== null)
+          ? req.body
+          : JSON.parse(rawPayload.toString('utf8'));
+    } catch (parseErr) {
+      return res.status(400).json({ error: 'Invalid JSON payload' });
+    }
+
+    const event = parsedBody.event;
+    const payload = parsedBody.payload;
 
     if (event === 'payment.captured') {
       const paymentEntity = payload?.payment?.entity;

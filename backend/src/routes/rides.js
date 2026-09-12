@@ -34,6 +34,9 @@ router.get('/stats', authorizePermission('rides.read'), rideController.getStats)
 router.get('/live', authorizePermission('rides.read'), [
   query('city').optional().trim(),
   query('paymentMethod').optional().trim(),
+  query('status').optional().trim(),
+  query('vehicleType').optional().trim(),
+  query('search').optional().trim(),
   validate,
 ], rideController.getLive);
 router.get('/requests/stats', authorizePermission('rides.read'), rideController.getRequestsStats);

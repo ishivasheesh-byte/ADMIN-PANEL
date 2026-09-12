@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
+import GlobalSosBanner from './GlobalSosBanner'
 import ScrollToTop from './ScrollToTop'
 import ToastContainer from './ToastContainer'
 import ToastBridge from './ToastBridge'
@@ -27,6 +28,7 @@ export default function Layout() {
     <div className="h-dvh-safe flex flex-col overflow-hidden bg-background">
       <ScrollToTop scrollRef={mainRef} />
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <GlobalSosBanner />
       <TopBar onMenuClick={() => setSidebarOpen(true)} />
       <ToastContainer />
       <ToastBridge />

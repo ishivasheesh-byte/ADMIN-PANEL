@@ -49,7 +49,7 @@ const prisma = require('./config/database');
 const redis = require('./config/redis');
 const { initSocketIO, broadcastToAdmins } = require('./config/socket');
 const { errorHandler } = require('./middleware/errorHandler');
-const { authenticate } = require('./middleware/auth');
+const { authenticate, authorize } = require('./middleware/auth');
 
 // Route imports
 const authRoutes = require('./routes/auth');
@@ -125,9 +125,21 @@ app.use(cors({
   },
   credentials: true,
 }));
+
+const { handleWebhook } = require('./controllers/paymentGatewayController');
+
 app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
-app.use(express.json({ limit: '2mb' }));
+
+// ─── Razorpay Webhook (mounted BEFORE express.json to capture raw Buffer) ─────
+app.post('/api/razorpay/webhook', express.raw({ type: '*/*' }), handleWebhook);
+
+app.use(express.json({
+  limit: '2mb',
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  },
+}));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(hpp());
@@ -135,7 +147,17 @@ app.use(hpp());
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 500,
+  max: process.env.NODE_ENV === 'development' ? 50000 : 5000,
+  skip: (req) => {
+    const ip = req.ip || req.connection?.remoteAddress || '';
+    if (process.env.NODE_ENV !== 'production' || ip.includes('127.0.0.1') || ip.includes('::1') || ip.includes('::ffff:127.0.0.1')) {
+      return true;
+    }
+    if (req.path.startsWith('/auth')) {
+      return true;
+    }
+    return false;
+  },
   message: { success: false, message: 'Too many requests. Please try again later.' },
 });
 app.use('/api', limiter);
@@ -169,8 +191,12 @@ app.get('/api/health', async (req, res) => {
   });
 });
 
-// ─── Debug: Check env var status & admin in DB ──────────────────
-app.get('/api/debug/env', async (req, res) => {
+// ─── Debug: Check env var status & admin in DB (Secured) ─────────
+app.get('/api/debug/env', authenticate, authorize('super_admin'), async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ success: false, message: 'Endpoint not available.' });
+  }
+
   const admin = await prisma.admin.findFirst({ where: { email: process.env.SUPER_ADMIN_EMAIL } });
   res.json({
     success: true,
@@ -179,13 +205,9 @@ app.get('/api/debug/env', async (req, res) => {
       SUPER_ADMIN_EMAIL_SET: !!process.env.SUPER_ADMIN_EMAIL,
       SUPER_ADMIN_PASSWORD_SET: !!process.env.SUPER_ADMIN_PASSWORD,
     },
-    adminInDb: admin ? { id: admin.id, email: admin.email, name: admin.name, isActive: admin.isActive } : null,
+    adminInDb: admin ? { exists: true, isActive: admin.isActive } : null,
   });
 });
-
-// ─── Razorpay Webhook (BEFORE express.json — needs raw body) ─────
-const { handleWebhook } = require('./controllers/paymentGatewayController');
-app.post('/api/razorpay/webhook', express.raw({ type: 'application/json' }), handleWebhook);
 
 // ─── API Routes ──────────────────────────────────────────────────
 const razorpayRoutes = require('./routes/razorpay');

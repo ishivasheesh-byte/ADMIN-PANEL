@@ -42,7 +42,7 @@ export default function Login() {
           </div>
           <p className="brand-gradient-text mb-2 text-[11px] font-bold uppercase tracking-[0.18em]">Operations workspace</p>
           <h1 className="text-3xl font-semibold tracking-tight text-on-surface">Welcome back</h1>
-          <p className="mt-2 text-sm text-secondary">Sign in</p>
+          
         </div>
 
         <div className="app-card p-6 sm:p-8">

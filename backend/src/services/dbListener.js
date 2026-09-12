@@ -1,5 +1,5 @@
 const { Client } = require('pg');
-const { pool } = require('../config/pg');
+const { pool, q1 } = require('../config/pg');
 const { broadcastToAdmins } = require('../config/socket');
 
 const CHANNEL = 'torkk_admin_events';
@@ -188,6 +188,98 @@ async function ensureTriggers() {
   await pool.query(TRIGGER_DDL);
 }
 
+async function forwardMobileSosAlert(row) {
+  let ride = null;
+  let customer = null;
+  let driver = null;
+
+  if (row.ride_id) {
+    try {
+      const rideData = await q1(`
+        SELECT
+          r.id,
+          CONCAT('RK-', LPAD(r.id::text, 4, '0')) AS "rideNumber",
+          r.pickup_address AS "pickupAddress",
+          r.pickup_lat AS "pickupLat",
+          r.pickup_lng AS "pickupLng",
+          c.id AS "customerId",
+          c.full_name AS "customerName",
+          c.phone AS "customerPhone",
+          d.id AS "driverId",
+          d.full_name AS "driverName",
+          d.phone AS "driverPhone"
+        FROM rides r
+        LEFT JOIN users c ON c.phone = r.customer_phone
+        LEFT JOIN drivers d ON d.id = r.driver_id
+        WHERE r.id = $1
+      `, [row.ride_id]);
+
+      if (rideData) {
+        ride = { id: rideData.id, rideNumber: rideData.rideNumber, pickupAddress: rideData.pickupAddress, pickupLat: rideData.pickupLat, pickupLng: rideData.pickupLng };
+        customer = { id: rideData.customerId, name: rideData.customerName, phone: rideData.customerPhone || row.customer_phone };
+        driver = rideData.driverId ? { id: rideData.driverId, name: rideData.driverName, phone: rideData.driverPhone } : null;
+      }
+    } catch (err) {
+      console.error('dbListener: error querying ride context for SOS:', err.message);
+    }
+  } else if (row.customer_phone) {
+    try {
+      const userData = await q1(`SELECT id, full_name AS "name", phone FROM users WHERE phone = $1`, [row.customer_phone]);
+      if (userData) {
+        customer = { id: userData.id, name: userData.name, phone: userData.phone };
+      }
+    } catch (err) {
+      console.error('dbListener: error querying customer context for SOS:', err.message);
+    }
+  }
+
+  const rideNumber = ride?.rideNumber || (row.ride_id ? `RK-${String(row.ride_id).padStart(4, '0')}` : `#${row.id}`);
+  const alertPayload = {
+    sosId: row.id,
+    rideId: rideNumber,
+    rideIdRaw: String(row.ride_id || ''),
+    triggeredBy: row.triggered_by || 'customer',
+    triggererName: customer?.name || driver?.name || row.customer_phone || 'User',
+    reason: row.reason || 'SOS Emergency Alert triggered from mobile app',
+    location: {
+      lat: row.lat != null ? Number(row.lat) : (ride?.pickupLat != null ? Number(ride.pickupLat) : null),
+      lng: row.lng != null ? Number(row.lng) : (ride?.pickupLng != null ? Number(ride.pickupLng) : null),
+      address: ride?.pickupAddress || null,
+    },
+    driver,
+    customer: customer || { phone: row.customer_phone },
+    priority: 'critical',
+    status: row.status || 'active',
+    timestamp: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+  };
+
+  // Emit the critical sos:alert event that triggers audio, popup, and banner in admin UI
+  broadcastToAdmins('sos:alert', alertPayload);
+
+  // Emit live notification banner
+  broadcastToAdmins('notification', {
+    type: 'sos',
+    title: 'SOS Emergency Triggered',
+    message: `Emergency on ride ${rideNumber}: ${alertPayload.reason}`,
+    priority: 'critical',
+    timestamp: alertPayload.timestamp,
+  });
+
+  // Persist into admin_notifications for all active admins
+  try {
+    const { createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
+    await createNotificationForAllAdmins({
+      type: 'system_alert',
+      title: 'SOS Emergency Triggered',
+      message: `Emergency on ride ${rideNumber}: ${alertPayload.reason}`,
+      rideId: row.ride_id ? String(row.ride_id) : undefined,
+      metadata: { sosId: row.id, rideId: row.ride_id, location: alertPayload.location },
+    });
+  } catch (err) {
+    console.error('dbListener: failed to record admin notification for SOS:', err.message);
+  }
+}
+
 function handleNotification(payload) {
   let event;
   try {
@@ -205,6 +297,12 @@ function handleNotification(payload) {
       status: row.status,
       driverId: row.driver_id,
       source: 'db',
+    });
+  }
+
+  if (event.table === 'sos_events' && event.op === 'INSERT') {
+    forwardMobileSosAlert(row).catch((err) => {
+      console.error('dbListener: failed to forward mobile SOS alert:', err.message);
     });
   }
 

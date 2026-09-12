@@ -13,7 +13,8 @@
     "db:seed": "node db/createDb.js",
     "db:reset": "echo \"Reset disabled: prisma db push/reset would drop real app tables. Use `npm run db:setup` instead.\"",
     "db:studio": "npx prisma studio",
-    "test:sos": "node test-sos-simulator.js"
+    "test": "node test_phase1.js",
+    "test:sos": "node test_phase1.js"
   },
   "keywords": [],
   "author": "",

@@ -1,3 +1,50 @@
+@import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400..700;1,400..700&display=swap');
+
+@font-face {
+  font-family: 'Comic Relief';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/ComicRelief.woff') format('woff'),
+       url('/fonts/ComicRelief.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Comic Relief';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/ComicRelief.woff') format('woff'),
+       url('/fonts/ComicRelief.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Comic Relief';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/ComicRelief.woff') format('woff'),
+       url('/fonts/ComicRelief.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Comic Relief';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/ComicRelief.woff') format('woff'),
+       url('/fonts/ComicRelief.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Comic Relief';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/fonts/ComicRelief.woff') format('woff'),
+       url('/fonts/ComicRelief.ttf') format('truetype');
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -182,12 +229,58 @@
 .bg-tertiary-fixed .text-tertiary,
 .bg-tertiary-fixed .text-on-surface { color: var(--color-on-tertiary-fixed); }
 
+html,
+body,
+button,
+input,
+optgroup,
+select,
+textarea {
+  font-family: 'Lora', Georgia, serif;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Lora', Georgia, serif;
+}
+
 body {
-  font-family: 'Inter', sans-serif;
   background: var(--color-background);
   color: var(--color-on-background);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+.tabular-nums,
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.table-id,
+.app-table-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.section-heading,
+.app-section-title {
+  font-size: 1.15rem;
+  line-height: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--color-on-surface);
+}
+
+.section-subtitle,
+.app-section-desc {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: var(--color-secondary);
+  font-weight: 400;
 }
 
 button,
@@ -264,7 +357,9 @@ textarea:focus-visible {
   }
 
   .app-input {
-    min-height: 42px;
+    min-height: 40px;
+    font-size: 13.5px;
+    line-height: 1.4;
     border: 1px solid var(--color-outline-variant);
     border-radius: var(--app-radius-sm);
     background: var(--color-surface-container-lowest);
@@ -282,54 +377,111 @@ textarea:focus-visible {
     outline: none;
   }
 
-  .app-button {
-    min-height: 40px;
+  .app-button,
+  .app-btn {
+    min-height: 38px;
     border-radius: var(--app-radius-sm);
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
-    transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+    letter-spacing: -0.01em;
+    transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
   }
 
-  .app-button:active {
+  .app-button:active,
+  .app-btn:active {
     transform: translateY(1px);
   }
 
+  .app-btn-primary,
   .app-button-primary {
     background-image: var(--torkk-gradient);
-    color: #ffffff;
-    box-shadow: 0 6px 16px rgba(91, 33, 182, 0.18);
+    color: #ffffff !important;
+    border: 1px solid transparent;
+    border-radius: 0.75rem;
+    box-shadow: 0 4px 14px rgba(91, 33, 182, 0.28);
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1.15rem;
+    transition: all 160ms ease;
   }
 
+  .app-btn-primary:hover,
   .app-button-primary:hover {
-    filter: brightness(1.06);
-    box-shadow: 0 8px 20px rgba(91, 33, 182, 0.26);
+    filter: brightness(1.08);
+    box-shadow: 0 8px 22px rgba(91, 33, 182, 0.38);
+    transform: translateY(-1px);
   }
 
+  .app-btn-primary:active,
+  .app-button-primary:active {
+    transform: translateY(1px);
+    box-shadow: 0 2px 8px rgba(91, 33, 182, 0.2);
+  }
+
+  .app-btn-secondary,
   .app-button-secondary {
     border: 1px solid var(--color-outline-variant);
     background: var(--color-surface-container-lowest);
     color: var(--color-on-surface);
+    border-radius: 0.75rem;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    transition: all 160ms ease;
   }
 
+  .app-btn-secondary:hover,
   .app-button-secondary:hover {
     background: var(--color-surface-container-low);
     border-color: var(--color-outline);
+    transform: translateY(-1px);
   }
 
+  .app-btn-ghost,
   .app-button-ghost {
     color: var(--color-on-surface-variant);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 0.85rem;
+    border-radius: 0.75rem;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: all 160ms ease;
   }
 
+  .app-btn-ghost:hover,
   .app-button-ghost:hover {
     background: var(--color-surface-container-low);
     color: var(--color-primary);
   }
 
+  .app-btn-danger,
   .app-button-danger {
     background: var(--color-error);
     color: var(--color-on-error);
+    border-radius: 0.75rem;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    transition: all 160ms ease;
   }
 
+  .app-btn-danger:hover,
   .app-button-danger:hover {
     filter: brightness(0.94);
   }
@@ -343,6 +495,7 @@ textarea:focus-visible {
 
   .app-table-wrap table {
     min-width: 720px;
+    font-variant-numeric: tabular-nums;
   }
 
   .app-table-wrap thead {
@@ -350,11 +503,20 @@ textarea:focus-visible {
   }
 
   .app-table-wrap th {
-    color: var(--color-on-surface-variant);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    color: var(--color-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
+    padding: 0.75rem 1rem;
+    line-height: 1.25rem;
+  }
+
+  .app-table-wrap td {
+    font-size: 13.5px;
+    line-height: 1.35rem;
+    color: var(--color-on-surface);
+    padding: 0.85rem 1rem;
   }
 
   .app-table-wrap tbody tr {
@@ -365,7 +527,31 @@ textarea:focus-visible {
   .app-table-wrap tbody tr:hover {
     background: var(--color-surface-container-low);
   }
+
+  .app-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background-color: rgba(15, 23, 42, 0.65);
+    backdrop-filter: blur(4px);
+  }
+
+  .app-modal {
+    width: 100%;
+    max-width: 32rem;
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: var(--app-radius);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-outline-variant);
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
+  }
 }
+
 
 @media (max-width: 1023px) {
   :root {
@@ -420,7 +606,7 @@ textarea:focus-visible {
 
 /* Google Maps overrides */
 .gm-style {
-  font-family: 'Inter', sans-serif !important;
+  font-family: 'Lora', Georgia, serif !important;
 }
 .gm-style-iw {
   border-radius: 12px !important;

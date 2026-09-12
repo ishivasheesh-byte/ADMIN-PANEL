@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/Layout'
 import ProtectedRoute from './components/ProtectedRoute'
 
@@ -48,6 +48,9 @@ export default function App() {
             <Route path="/driver-verification" element={<DriverVerification />} />
             <Route path="/ride-requests" element={<RideRequests />} />
             <Route path="/live-rides" element={<LiveRides />} />
+            <Route path="/rides/live" element={<Navigate to="/live-rides" replace />} />
+            <Route path="/rides" element={<Navigate to="/live-rides" replace />} />
+            <Route path="/live" element={<Navigate to="/live-rides" replace />} />
             <Route path="/ride-history" element={<RideHistory />} />
             <Route path="/sos-alerts" element={<SosAlerts />} />
             <Route path="/payments" element={<Payments />} />
@@ -61,6 +64,7 @@ export default function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/fare-management" element={<FareManagement />} />
             <Route path="/activity-logs" element={<ActivityLogs />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>
       </Routes>

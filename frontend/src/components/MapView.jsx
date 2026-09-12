@@ -21,7 +21,12 @@ const mapOptions = {
 function getMarkerColor(driver) {
   if (driver.hasActiveSos) return { fill: '#dc2626', glow: '#ef4444' };
   if (!driver.location) return { fill: '#6b7280', glow: '#9ca3af' };
-  if (driver.status !== 'in_progress' && driver.status !== 'driver_assigned') return { fill: '#16a34a', glow: '#22c55e' };
+  if (driver.status === 'requested' || driver.status === 'searching' || !driver.driverId) {
+    return { fill: '#4f46e5', glow: '#6366f1' }; // Indigo for pickup/searching requests
+  }
+  if (driver.status !== 'in_progress' && driver.status !== 'driver_assigned') {
+    return { fill: '#16a34a', glow: '#22c55e' }; // Green for assigned/accepted drivers en route
+  }
   const dg = (driver.gender || '').toLowerCase();
   const cg = (driver.customer?.gender || '').toLowerCase();
   if (dg === 'female' && cg === 'female') return { fill: '#7c3aed', glow: '#8b5cf6' };
@@ -31,12 +36,12 @@ function getMarkerColor(driver) {
   return { fill: '#7c3aed', glow: '#8b5cf6' };
 }
 
-function getGenderSymbol(gender) {
-  if (!gender) return '';
-  const g = gender.toLowerCase();
-  if (g === 'female') return '\u2640';
-  if (g === 'male') return '\u2642';
-  return '';
+function getMarkerSymbol(driver) {
+  if (driver.hasActiveSos) return '!';
+  if (driver.status === 'requested' || driver.status === 'searching' || !driver.driverId) return 'P';
+  if (driver.gender?.toLowerCase() === 'female') return '\u2640';
+  if (driver.gender?.toLowerCase() === 'male') return '\u2642';
+  return 'D';
 }
 
 function getHeadingLabel(heading) {
@@ -103,6 +108,7 @@ export default function MapView({
   style = {},
 }) {
   const { isLoaded, loadError } = useJsApiLoader({
+    id: 'google-map-script',
     googleMapsApiKey: MAPS_KEY,
     libraries: LIBRARIES,
   });
@@ -248,9 +254,10 @@ export default function MapView({
           />
         )}
 
-        {origin && (
+        {origin?.lat && origin?.lng && (
           <Marker
-            position={{ lat: origin.lat, lng: origin.lng }}
+            key="marker-origin"
+            position={{ lat: Number(origin.lat), lng: Number(origin.lng) }}
             icon={{
               url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="#16a34a" stroke="white" stroke-width="3"/><text x="14" y="18" text-anchor="middle" fill="white" font-size="11" font-weight="bold" font-family="sans-serif">P</text></svg>'),
               scaledSize: new window.google.maps.Size(28, 28),
@@ -259,9 +266,10 @@ export default function MapView({
           />
         )}
 
-        {destination && (
+        {destination?.lat && destination?.lng && (
           <Marker
-            position={{ lat: destination.lat, lng: destination.lng }}
+            key="marker-destination"
+            position={{ lat: Number(destination.lat), lng: Number(destination.lng) }}
             icon={{
               url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" fill="#dc2626" stroke="white" stroke-width="3"/><text x="14" y="18" text-anchor="middle" fill="white" font-size="11" font-weight="bold" font-family="sans-serif">D</text></svg>'),
               scaledSize: new window.google.maps.Size(28, 28),
@@ -270,33 +278,38 @@ export default function MapView({
           />
         )}
 
-        {drivers.map((driver) => {
+        {drivers.map((driver, idx) => {
           if (!driver.location?.lat || !driver.location?.lng) return null;
-          const isSelected = driver.id === selectedDriverId;
+          const markerKey = driver.rideId ? `ride-${driver.rideId}` : (driver.id != null ? `driver-${driver.id}` : `marker-${idx}`);
+          const isSelected = selectedDriverId != null && (
+            driver.id === selectedDriverId ||
+            driver.rideId === selectedDriverId ||
+            markerKey === selectedDriverId
+          );
           const rotation = driver.location.heading || 0;
           const colors = getMarkerColor(driver);
-          const genderSymbol = getGenderSymbol(driver.gender);
+          const markerSymbol = getMarkerSymbol(driver);
 
           const markerSize = isSelected ? 44 : 36;
           const fontSize = isSelected ? 14 : 12;
 
           return (
             <Marker
-              key={driver.id}
-              position={{ lat: driver.location.lat, lng: driver.location.lng }}
+              key={markerKey}
+              position={{ lat: Number(driver.location.lat), lng: Number(driver.location.lng) }}
               icon={{
                 url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
                   `<svg xmlns="http://www.w3.org/2000/svg" width="${markerSize}" height="${markerSize}" viewBox="0 0 ${markerSize} ${markerSize}">
                     <defs>
-                      <filter id="glow-${driver.id}" x="-50%" y="-50%" width="200%" height="200%">
+                      <filter id="glow-${markerKey}" x="-50%" y="-50%" width="200%" height="200%">
                         <feGaussianBlur stdDeviation="3" result="blur"/>
                         <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
                       </filter>
                     </defs>
-                    ${isSelected ? `<circle cx="${markerSize/2}" cy="${markerSize/2}" r="${markerSize/2-2}" fill="${colors.fill}" opacity="0.3" filter="url(#glow-${driver.id})"/>` : ''}
+                    ${isSelected ? `<circle cx="${markerSize/2}" cy="${markerSize/2}" r="${markerSize/2-2}" fill="${colors.fill}" opacity="0.3" filter="url(#glow-${markerKey})"/>` : ''}
                     <g transform="rotate(${rotation}, ${markerSize/2}, ${markerSize/2})">
                       <circle cx="${markerSize/2}" cy="${markerSize/2}" r="${markerSize/2-4}" fill="${colors.fill}" stroke="white" stroke-width="3"/>
-                      <text x="${markerSize/2}" y="${markerSize/2+5}" text-anchor="middle" fill="white" font-size="${fontSize}" font-family="sans-serif" font-weight="bold">${genderSymbol || 'D'}</text>
+                      <text x="${markerSize/2}" y="${markerSize/2+5}" text-anchor="middle" fill="white" font-size="${fontSize}" font-family="sans-serif" font-weight="bold">${markerSymbol}</text>
                     </g>
                     ${driver.hasActiveSos ? `<circle cx="${markerSize/2}" cy="${markerSize/2}" r="${markerSize/2-2}" fill="none" stroke="#ef4444" stroke-width="2" opacity="0.7"><animate attributeName="r" from="${markerSize/2-4}" to="${markerSize/2+4}" dur="1s" repeatCount="indefinite"/><animate attributeName="opacity" from="0.7" to="0" dur="1s" repeatCount="indefinite"/></circle>` : ''}
                   </svg>`
@@ -318,33 +331,48 @@ export default function MapView({
             onCloseClick={() => setSelectedInfo(null)}
             options={{ pixelOffset: { width: 0, height: -24 } }}
           >
-            <div style={{ fontFamily: 'Inter, sans-serif', padding: '6px', minWidth: '240px', maxWidth: '280px' }}>
+            <div style={{ fontFamily: "'Lora', Georgia, serif", padding: '6px', minWidth: '240px', maxWidth: '280px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: '14px', color: '#170338', margin: 0 }}>{selectedInfo.name}</div>
-                  <div style={{ fontSize: '11px', color: '#6b7280', margin: '2px 0 0' }}>ID: {selectedInfo.id?.slice(0, 8)}</div>
+                  <div style={{ fontWeight: 800, fontSize: '14px', color: '#170338', margin: 0 }}>
+                    {selectedInfo.rideNumber ? `#${selectedInfo.rideNumber}` : selectedInfo.name}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#6b7280', margin: '2px 0 0' }}>
+                    {selectedInfo.driverId ? `Driver: ${selectedInfo.name}` : 'Searching for Driver'}
+                  </div>
                 </div>
                 <div style={{
                   padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 700,
-                  background: selectedInfo.gender === 'female' ? '#faf5ff' : '#eff6ff',
-                  color: selectedInfo.gender === 'female' ? '#7c3aed' : '#2563eb',
+                  background: !selectedInfo.driverId ? '#ede9fe' : selectedInfo.gender === 'female' ? '#faf5ff' : '#eff6ff',
+                  color: !selectedInfo.driverId ? '#4f46e5' : selectedInfo.gender === 'female' ? '#7c3aed' : '#2563eb',
                 }}>
-                  {selectedInfo.gender === 'female' ? '♀ Female' : selectedInfo.gender === 'male' ? '♂ Male' : selectedInfo.gender}
+                  {!selectedInfo.driverId ? 'Pickup Request' : selectedInfo.gender === 'female' ? '♀ Female' : '♂ Male'}
                 </div>
               </div>
 
               {selectedInfo.customer && (
                 <div style={{ fontSize: '12px', color: '#374151', marginBottom: '6px', padding: '6px', background: '#f9fafb', borderRadius: '6px' }}>
                   <div><strong>Customer:</strong> {selectedInfo.customer.name}</div>
-                  {selectedInfo.rideNumber && <div><strong>Ride:</strong> #{selectedInfo.rideNumber}</div>}
+                  {selectedInfo.origin?.address && <div style={{ fontSize: '10px', color: '#6b7280', marginTop: '2px' }}><strong>Pickup:</strong> {selectedInfo.origin.address}</div>}
+                  {selectedInfo.destination?.address && <div style={{ fontSize: '10px', color: '#6b7280', marginTop: '2px' }}><strong>Drop:</strong> {selectedInfo.destination.address}</div>}
                 </div>
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', fontSize: '11px', color: '#6b7280', marginBottom: '6px' }}>
-                <div><strong>Speed:</strong> {Math.round(selectedInfo.location.speed || 0)} km/h</div>
-                <div><strong>Heading:</strong> {getHeadingLabel(selectedInfo.location.heading)}</div>
-                <div><strong>Status:</strong> {getStatusLabel(selectedInfo.status)}</div>
-                <div><strong>Rating:</strong> ★ {selectedInfo.avgRating ? Number(selectedInfo.avgRating).toFixed(1) : 'N/A'}</div>
+                {selectedInfo.driverId ? (
+                  <>
+                    <div><strong>Speed:</strong> {Math.round(selectedInfo.location.speed || 0)} km/h</div>
+                    <div><strong>Heading:</strong> {getHeadingLabel(selectedInfo.location.heading)}</div>
+                    <div><strong>Status:</strong> {getStatusLabel(selectedInfo.status)}</div>
+                    <div><strong>Rating:</strong> ★ {selectedInfo.avgRating ? Number(selectedInfo.avgRating).toFixed(1) : 'N/A'}</div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ gridColumn: 'span 2', color: '#4f46e5', fontWeight: 600 }}>Awaiting Driver Assignment</div>
+                    <div><strong>Status:</strong> {getStatusLabel(selectedInfo.status)}</div>
+                    <div><strong>Fare:</strong> ₹{selectedInfo.fareEstimate || 0}</div>
+                  </>
+                )}
               </div>
 
               {selectedInfo.vehicle && (

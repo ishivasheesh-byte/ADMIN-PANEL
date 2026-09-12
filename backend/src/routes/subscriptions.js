@@ -8,6 +8,26 @@ router.use(authenticate);
 
 router.get('/plans', subscriptionController.getAvailablePlans);
 
+router.put('/plans/:vehicleType', authorizePermission('subscriptions.update'), [
+  param('vehicleType').trim().notEmpty(),
+  body('dailyPrice').optional().isFloat({ min: 0 }),
+  body('weeklyPrice').optional().isFloat({ min: 0 }),
+  body('monthlyPrice').optional().isFloat({ min: 0 }),
+  body('status').optional().isIn(['active', 'inactive']),
+  body('label').optional().trim(),
+  validate,
+], subscriptionController.updatePlan);
+
+router.post('/plans', authorizePermission('subscriptions.create'), [
+  body('vehicleType').trim().notEmpty(),
+  body('dailyPrice').isFloat({ min: 0 }),
+  body('weeklyPrice').isFloat({ min: 0 }),
+  body('monthlyPrice').isFloat({ min: 0 }),
+  body('status').optional().isIn(['active', 'inactive']),
+  body('label').optional().trim(),
+  validate,
+], subscriptionController.createPlan);
+
 router.get('/', authorizePermission('subscriptions.read'), [
   query('page').optional().isInt({ min: 1 }),
   query('limit').optional().isInt({ min: 1, max: 100 }),

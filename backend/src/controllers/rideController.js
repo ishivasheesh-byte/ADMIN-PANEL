@@ -53,7 +53,7 @@ const RIDE_SELECT = `
   r.is_dropped AS "isDropped",
   r.male_passengers AS "malePassengers",
   r.female_passengers AS "femalePassengers",
-  r.driver_rating AS "rating",
+  COALESCE(dr.rating, 0)::float8 AS "rating",
   (SELECT e.metadata FROM ride_events e WHERE e.ride_id = r.id::text AND e.to_status = 'cancelled' ORDER BY e.created_at DESC LIMIT 1) AS "cancelEventMeta",
   r.created_at AS "requestedAt",
   r.created_at AS "createdAt",
@@ -86,6 +86,7 @@ const RIDE_FROM = `
   LEFT JOIN drivers d ON d.id = r.driver_id
   LEFT JOIN driver_wallets dw ON dw.driver_id = d.id
   LEFT JOIN vehicles v ON v.driver_id = d.id
+  LEFT JOIN driver_ratings dr ON dr.ride_id = r.id::text
 `;
 
 function buildRideRow(row) {
@@ -189,11 +190,13 @@ exports.getLive = async (req, res, next) => {
 
     const where = [`r.status IN (${ACTIVE_STATUSES.map((_, i) => `$${i + 1}`).join(', ')})`];
     const params = [...ACTIVE_STATUSES];
-    if (status) {
-      if (ACTIVE_STATUSES.includes(status)) {
+    const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
+    if (normalizedStatus && normalizedStatus !== 'all') {
+      const matchStatus = ACTIVE_STATUSES.find((s) => s.toLowerCase() === normalizedStatus);
+      if (matchStatus) {
         where.length = 1;
         params.length = 0;
-        params.push(status);
+        params.push(matchStatus);
         where[0] = `r.status = $1`;
       } else {
         return res.json({ success: true, data: [] });
@@ -201,7 +204,7 @@ exports.getLive = async (req, res, next) => {
     }
     if (city) { params.push(`%${city}%`); where.push(`(r.pickup_address ILIKE $${params.length} OR r.drop_address ILIKE $${params.length})`); }
     if (paymentMethod) { params.push(paymentMethod); where.push(`r.payment_method = $${params.length}`); }
-    if (vehicleType) { params.push(vehicleType); where.push(`COALESCE(v.vehicle_type, r.vehicle_type) = $${params.length}`); }
+    if (vehicleType) { params.push(vehicleType.trim()); where.push(`LOWER(COALESCE(v.vehicle_type, r.vehicle_type)) = LOWER($${params.length})`); }
     const searchCond = buildSearchConditions(search, null, params);
     if (searchCond) where.push(searchCond);
 
