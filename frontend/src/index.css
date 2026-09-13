@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400..700;1,400..700&display=swap');
-
 @font-face {
   font-family: 'Comic Relief';
   font-style: normal;
@@ -98,7 +96,7 @@
   --color-primary-fixed-dim: #d2bcfa;
   --color-on-primary-fixed: #231043;
   --color-on-primary-fixed-variant: #4f3d72;
-  --color-secondary: #64748b;
+  --color-secondary: #475569;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #e0e3e5;
   --color-on-secondary-container: #626567;
@@ -236,14 +234,15 @@ input,
 optgroup,
 select,
 textarea {
-  font-family: 'Lora', Georgia, serif;
+  font-family: 'Lora', serif;
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Lora', Georgia, serif;
+  font-family: 'Lora', serif;
 }
 
 body {
+  font-family: 'Lora', serif;
   background: var(--color-background);
   color: var(--color-on-background);
   -webkit-font-smoothing: antialiased;

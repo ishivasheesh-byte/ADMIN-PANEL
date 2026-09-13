@@ -7,6 +7,44 @@ const { createNotificationForAllAdmins } = require('../utils/adminNotificationHe
 const DOC_STATUS_MAP = { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected' };
 const DOC_KEY = { AADHAAR: 'aadhaar', DRIVING_LICENCE: 'license', RC_BOOK: 'rc', POLICE_CLEARANCE: 'police' };
 
+function extractDocumentUrl(extractedData) {
+  if (!extractedData) return null;
+  let data = extractedData;
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof data !== 'object' || data === null) return null;
+  return data.documentUrl || data.url || data.secure_url || data.fileUrl || null;
+}
+
+function toFrontendDocType(type) {
+  if (!type) return '';
+  const upper = String(type).toUpperCase().trim();
+  if (upper === 'DRIVING_LICENCE' || upper === 'DRIVING_LICENSE' || upper === 'LICENSE') return 'license';
+  if (upper === 'AADHAAR' || upper === 'AADHAR') return 'aadhaar';
+  if (upper === 'RC_BOOK' || upper === 'RC') return 'rc_book';
+  if (upper === 'POLICE_CLEARANCE' || upper === 'POLICE') return 'police_clearance';
+  return type.toLowerCase();
+}
+
+function toDbDocType(type) {
+  if (!type) return '';
+  const lower = String(type).toLowerCase().trim();
+  if (lower === 'license' || lower === 'driving_licence' || lower === 'driving_license') return 'DRIVING_LICENCE';
+  if (lower === 'aadhaar' || lower === 'aadhar') return 'AADHAAR';
+  if (lower === 'rc' || lower === 'rc_book') return 'RC_BOOK';
+  if (lower === 'police' || lower === 'police_clearance') return 'POLICE_CLEARANCE';
+  return type.toUpperCase();
+}
+
+exports.extractDocumentUrl = extractDocumentUrl;
+exports.toFrontendDocType = toFrontendDocType;
+exports.toDbDocType = toDbDocType;
+
 exports.getAll = async (req, res, next) => {
   try {
     const { status, city } = req.query;
@@ -35,15 +73,27 @@ exports.getAll = async (req, res, next) => {
       ORDER BY d.created_at ASC
     `, params);
 
-    const docRows = await query(`SELECT driver_id AS "driverId", doc_id AS "id", doc_type AS "documentType", verification_status AS "verificationStatus", extracted_data AS "extractedData", uploaded_at AS "createdAt" FROM driver_documents`);
+    const docRows = await query(`SELECT driver_id AS "driverId", doc_id AS "id", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData", uploaded_at AS "createdAt" FROM driver_documents`);
     const docsByDriver = {};
-    docRows.rows.forEach((doc) => (docsByDriver[doc.driverId] = docsByDriver[doc.driverId] || []).concat([{ ...doc, status: DOC_STATUS_MAP[doc.verificationStatus] || 'pending', documentUrl: null }]));
+    docRows.rows.forEach((doc) => {
+      const documentUrl = extractDocumentUrl(doc.extractedData);
+      if (!docsByDriver[doc.driverId]) {
+        docsByDriver[doc.driverId] = [];
+      }
+      docsByDriver[doc.driverId].push({
+        ...doc,
+        docType: doc.docType,
+        documentType: toFrontendDocType(doc.docType),
+        status: DOC_STATUS_MAP[doc.verificationStatus] || 'pending',
+        documentUrl,
+      });
+    });
 
     const formatted = rows.map((d) => {
       const docs = docsByDriver[d.id] || [];
       const approved = docs.filter((doc) => doc.verificationStatus === 'APPROVED').length;
       const total = docs.length || 4;
-      const has = (t) => docs.some((doc) => doc.documentType === t && doc.verificationStatus === 'APPROVED');
+      const has = (t) => docs.some((doc) => (doc.docType === t || doc.documentType === toFrontendDocType(t)) && doc.verificationStatus === 'APPROVED');
       return {
         ...d,
         vehicle: { make: null, model: d.vehicleModel, plateNumber: d.plateNumber, color: null, vehicleType: d.vehicleType },
@@ -52,8 +102,8 @@ exports.getAll = async (req, res, next) => {
         docs: {
           license: has('DRIVING_LICENCE'),
           aadhaar: has('AADHAAR'),
-          rc: false,
-          police: false,
+          rc: has('RC_BOOK'),
+          police: has('POLICE_CLEARANCE'),
         },
       };
     });
@@ -92,13 +142,19 @@ exports.getByDriver = async (req, res, next) => {
     if (!driver) throw new AppError('Driver not found.', 404);
 
     const { rows: documents } = await query(`
-      SELECT doc_id AS "id", doc_type AS "documentType", extracted_data AS "extractedData",
+      SELECT doc_id AS "id", doc_type AS "docType", extracted_data AS "extractedData",
         verification_status AS "verificationStatus", uploaded_at AS "createdAt"
       FROM driver_documents WHERE driver_id = $1 ORDER BY uploaded_at DESC
     `, [driverId]);
 
     driver.vehicle = { make: null, model: driver.vehicleModel, plateNumber: driver.plateNumber, color: null, vehicleType: driver.vehicleType };
-    driver.documents = documents.map((doc) => ({ ...doc, status: DOC_STATUS_MAP[doc.verificationStatus] || 'pending' }));
+    driver.documents = documents.map((doc) => ({
+      ...doc,
+      docType: doc.docType,
+      documentType: toFrontendDocType(doc.docType),
+      status: DOC_STATUS_MAP[doc.verificationStatus] || 'pending',
+      documentUrl: extractDocumentUrl(doc.extractedData),
+    }));
 
     res.json({ success: true, data: driver });
   } catch (error) {
@@ -109,7 +165,7 @@ exports.getByDriver = async (req, res, next) => {
 exports.uploadDocument = async (req, res, next) => {
   try {
     const { driverId } = req.params;
-    const { documentType, documentUrl: bodyUrl } = req.body;
+    const { documentType, documentUrl: bodyUrl, extractedData: bodyExtractedData } = req.body;
 
     const driver = await q1(`SELECT id FROM drivers WHERE id = $1`, [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
@@ -121,13 +177,38 @@ exports.uploadDocument = async (req, res, next) => {
     }
     if (!documentUrl) throw new AppError('Document URL or file is required.', 400);
 
+    let extractedData = {};
+    if (bodyExtractedData) {
+      if (typeof bodyExtractedData === 'string') {
+        try {
+          extractedData = JSON.parse(bodyExtractedData);
+        } catch {}
+      } else if (typeof bodyExtractedData === 'object' && bodyExtractedData !== null) {
+        extractedData = { ...bodyExtractedData };
+      }
+    }
+    extractedData.documentUrl = documentUrl;
+    extractedData.url = documentUrl;
+
+    const dbDocType = toDbDocType(documentType);
+
     const doc = await q1(`
       INSERT INTO driver_documents (driver_id, doc_type, extracted_data, verification_status, uploaded_at)
-      VALUES ($1, $2, NULL, 'PENDING', NOW())
-      RETURNING doc_id AS "id", doc_type AS "documentType", verification_status AS "verificationStatus", uploaded_at AS "createdAt"
-    `, [driverId, (documentType || '').toUpperCase()]);
+      VALUES ($1, $2, $3::jsonb, 'PENDING', NOW())
+      RETURNING doc_id AS "id", driver_id AS "driverId", doc_type AS "docType", extracted_data AS "extractedData", verification_status AS "verificationStatus", uploaded_at AS "createdAt"
+    `, [driverId, dbDocType, JSON.stringify(extractedData)]);
 
-    res.status(201).json({ success: true, message: 'Document uploaded', data: { ...doc, documentUrl, status: 'pending' } });
+    res.status(201).json({
+      success: true,
+      message: 'Document uploaded',
+      data: {
+        ...doc,
+        docType: doc.docType,
+        documentType: toFrontendDocType(doc.docType),
+        documentUrl,
+        status: 'pending',
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -137,9 +218,12 @@ exports.approveDocument = async (req, res, next) => {
   try {
     const doc = await q1(`
       UPDATE driver_documents SET verification_status = 'APPROVED', uploaded_at = NOW()
-      WHERE doc_id = $1 RETURNING doc_id AS "id", driver_id AS "driverId", doc_type AS "documentType", verification_status AS "verificationStatus"
+      WHERE doc_id = $1 RETURNING doc_id AS "id", driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData"
     `, [req.params.documentId]);
     if (!doc) throw new AppError('Document not found.', 404);
+
+    doc.documentType = toFrontendDocType(doc.docType);
+    doc.documentUrl = extractDocumentUrl(doc.extractedData);
 
     await prismaNotificationLog({
       type: 'verification_approved',
@@ -161,9 +245,12 @@ exports.rejectDocument = async (req, res, next) => {
   try {
     const doc = await q1(`
       UPDATE driver_documents SET verification_status = 'REJECTED', uploaded_at = NOW()
-      WHERE doc_id = $1 RETURNING doc_id AS "id", driver_id AS "driverId", doc_type AS "documentType", verification_status AS "verificationStatus"
+      WHERE doc_id = $1 RETURNING doc_id AS "id", driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData"
     `, [req.params.documentId]);
     if (!doc) throw new AppError('Document not found.', 404);
+
+    doc.documentType = toFrontendDocType(doc.docType);
+    doc.documentUrl = extractDocumentUrl(doc.extractedData);
 
     const reason = req.body.reason || 'Does not meet requirements';
 
@@ -187,9 +274,13 @@ exports.requestReupload = async (req, res, next) => {
   try {
     const doc = await q1(`
       UPDATE driver_documents SET verification_status = 'PENDING', uploaded_at = NOW()
-      WHERE doc_id = $1 RETURNING doc_id AS "id", driver_id AS "driverId", doc_type AS "documentType", verification_status AS "verificationStatus"
+      WHERE doc_id = $1 RETURNING doc_id AS "id", driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData"
     `, [req.params.documentId]);
     if (!doc) throw new AppError('Document not found.', 404);
+
+    doc.documentType = toFrontendDocType(doc.docType);
+    doc.documentUrl = extractDocumentUrl(doc.extractedData);
+
     res.json({ success: true, message: 'Re-upload requested', data: doc });
   } catch (error) {
     next(error);
@@ -246,7 +337,7 @@ exports.rejectDriver = async (req, res, next) => {
 exports.getDocument = async (req, res, next) => {
   try {
     const doc = await q1(`
-      SELECT dd.doc_id AS "id", dd.doc_type AS "documentType", dd.extracted_data AS "extractedData",
+      SELECT dd.doc_id AS "id", dd.doc_type AS "docType", dd.extracted_data AS "extractedData",
         dd.verification_status AS "verificationStatus", dd.uploaded_at AS "createdAt",
         d.id AS "driverId", d.full_name AS "driverName", CONCAT('DRV-', LPAD(d.id::text, 4, '0')) AS "driverCode"
       FROM driver_documents dd LEFT JOIN drivers d ON d.id = dd.driver_id
@@ -254,6 +345,9 @@ exports.getDocument = async (req, res, next) => {
     `, [req.params.documentId]);
     if (!doc) throw new AppError('Document not found.', 404);
     doc.driver = { id: doc.driverId, name: doc.driverName, driverCode: doc.driverCode };
+    doc.documentType = toFrontendDocType(doc.docType);
+    doc.status = DOC_STATUS_MAP[doc.verificationStatus] || 'pending';
+    doc.documentUrl = extractDocumentUrl(doc.extractedData);
     res.json({ success: true, data: doc });
   } catch (error) {
     next(error);

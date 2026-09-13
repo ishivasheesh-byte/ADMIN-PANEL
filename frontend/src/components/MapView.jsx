@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState, useEffect } from 'react';
 import { GoogleMap, useJsApiLoader, Marker, InfoWindow, Polyline } from '@react-google-maps/api';
+import { DEFAULT_OPERATIONAL_REGION } from '../constants/region';
 
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY || '';
-const DEFAULT_CENTER = { lat: 28.6139, lng: 77.2090 };
 const MAP_STYLES = { width: '100%', height: '100%' };
 const LIBRARIES = ['places'];
 
@@ -18,11 +18,27 @@ const mapOptions = {
   ],
 };
 
+export function isValidCoordinate(lat, lng) {
+  if (lat == null || lng == null || lat === '' || lng === '') return false;
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return false;
+  if (numLat < -90 || numLat > 90) return false;
+  if (numLng < -180 || numLng > 180) return false;
+  return true;
+}
+
 function getMarkerColor(driver) {
   if (driver.hasActiveSos) return { fill: '#dc2626', glow: '#ef4444' };
   if (!driver.location) return { fill: '#6b7280', glow: '#9ca3af' };
   if (driver.status === 'requested' || driver.status === 'searching' || !driver.driverId) {
     return { fill: '#4f46e5', glow: '#6366f1' }; // Indigo for pickup/searching requests
+  }
+  if (driver.status === 'available') {
+    const gender = (driver.gender || '').toLowerCase();
+    if (gender === 'female') return { fill: '#db2777', glow: '#f472b6' };
+    if (gender === 'male') return { fill: '#2563eb', glow: '#60a5fa' };
+    return { fill: '#16a34a', glow: '#22c55e' };
   }
   if (driver.status !== 'in_progress' && driver.status !== 'driver_assigned') {
     return { fill: '#16a34a', glow: '#22c55e' }; // Green for assigned/accepted drivers en route
@@ -93,7 +109,7 @@ function decodePolyline(encoded) {
 }
 
 export default function MapView({
-  center = DEFAULT_CENTER,
+  center = null,
   zoom = 12,
   drivers = [],
   selectedDriverId = null,
@@ -101,6 +117,9 @@ export default function MapView({
   completedRoutePath = null,
   origin = null,
   destination = null,
+  operationalLocation = null,
+  showOperationalMarker = true,
+  fitToMarkers = true,
   onDriverClick = null,
   mapType = 'roadmap',
   showTraffic = false,
@@ -117,31 +136,66 @@ export default function MapView({
   const trafficRef = useRef(null);
   const [selectedInfo, setSelectedInfo] = useState(null);
 
+  // Operational Location Hierarchy:
+  // 1. Actual configured operational location
+  // 2. Delhi NCR default operational location
+  // 3. Safe Delhi NCR fallback coordinates
+  const SAFE_DELHI_COORDS = {
+    city: 'Delhi NCR',
+    address: 'Connaught Place, New Delhi, Delhi NCR, India',
+    latitude: 28.6139,
+    longitude: 77.2090,
+  };
+
+  const resolvedCity = operationalLocation?.city || DEFAULT_OPERATIONAL_REGION?.city || SAFE_DELHI_COORDS.city;
+  const resolvedAddress = operationalLocation?.address || DEFAULT_OPERATIONAL_REGION?.address || SAFE_DELHI_COORDS.address;
+
+  const rawOpLat = operationalLocation?.latitude ?? operationalLocation?.lat ?? DEFAULT_OPERATIONAL_REGION?.latitude ?? SAFE_DELHI_COORDS.latitude;
+  const rawOpLng = operationalLocation?.longitude ?? operationalLocation?.lng ?? DEFAULT_OPERATIONAL_REGION?.longitude ?? SAFE_DELHI_COORDS.longitude;
+  const parsedOpLat = Number(rawOpLat);
+  const parsedOpLng = Number(rawOpLng);
+  const hasOpLocation = Number.isFinite(parsedOpLat) && Number.isFinite(parsedOpLng);
+  const opLat = hasOpLocation ? parsedOpLat : SAFE_DELHI_COORDS.latitude;
+  const opLng = hasOpLocation ? parsedOpLng : SAFE_DELHI_COORDS.longitude;
+  const operationalCenter = { lat: opLat, lng: opLng };
+
+  const effectiveCenter = (center?.lat != null && center?.lng != null && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng)))
+    ? { lat: Number(center.lat), lng: Number(center.lng) }
+    : operationalCenter;
+
   const onLoad = useCallback((map) => {
     mapRef.current = map;
   }, []);
 
   useEffect(() => {
     if (!isLoaded || !mapRef.current) return;
-    if (drivers.length === 0 && !origin && !destination) return;
+    // An explicit center (such as the operational hub configured in Settings)
+    // is authoritative. Do not immediately replace it with marker bounds.
+    if (!fitToMarkers || (drivers.length === 0 && !origin && !destination)) {
+      if (effectiveCenter?.lat != null && effectiveCenter?.lng != null) {
+        mapRef.current.panTo({ lat: Number(effectiveCenter.lat), lng: Number(effectiveCenter.lng) });
+        mapRef.current.setZoom(zoom || 13);
+      }
+      return;
+    }
     const bounds = new window.google.maps.LatLngBounds();
     drivers.forEach((d) => {
       if (d.location?.lat && d.location?.lng) {
-        bounds.extend({ lat: d.location.lat, lng: d.location.lng });
+        bounds.extend({ lat: Number(d.location.lat), lng: Number(d.location.lng) });
       }
     });
-    if (origin) bounds.extend({ lat: origin.lat, lng: origin.lng });
-    if (destination) bounds.extend({ lat: destination.lat, lng: destination.lng });
+    if (origin?.lat && origin?.lng) bounds.extend({ lat: Number(origin.lat), lng: Number(origin.lng) });
+    if (destination?.lat && destination?.lng) bounds.extend({ lat: Number(destination.lat), lng: Number(destination.lng) });
     if (bounds.isEmpty?.()) return;
     mapRef.current.fitBounds(bounds, 60);
-  }, [isLoaded, drivers, origin, destination]);
+  }, [isLoaded, drivers, origin, destination, effectiveCenter, zoom, fitToMarkers]);
 
   useEffect(() => {
     if (!isLoaded || !mapRef.current) return;
     if (selectedDriverId) {
       const driver = drivers.find((d) => d.id === selectedDriverId);
-      if (driver?.location?.lat) {
-        mapRef.current.panTo({ lat: driver.location.lat, lng: driver.location.lng });
+      if (driver?.location?.lat && driver?.location?.lng) {
+        mapRef.current.panTo({ lat: Number(driver.location.lat), lng: Number(driver.location.lng) });
         mapRef.current.setZoom(15);
       }
     }
@@ -194,7 +248,7 @@ export default function MapView({
     <div className={className} style={style}>
       <GoogleMap
         mapContainerStyle={MAP_STYLES}
-        center={center}
+        center={effectiveCenter}
         zoom={zoom}
         onLoad={onLoad}
         options={{
@@ -254,7 +308,34 @@ export default function MapView({
           />
         )}
 
-        {origin?.lat && origin?.lng && (
+        {/* Operational HQ / Region Center Marker */}
+        {showOperationalMarker && (
+          <Marker
+            key="marker-operational-hq"
+            position={{ lat: opLat, lng: opLng }}
+            title={`Operational Base: ${resolvedCity}`}
+            icon={{
+              url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34">
+                  <circle cx="17" cy="17" r="15" fill="#0f3fbf" stroke="#ffffff" stroke-width="2.5" opacity="0.95"/>
+                  <path d="M11 23V11h8l1 2h4v8h-6l-1-2H13v4z" fill="#ffffff"/>
+                </svg>`
+              ),
+              scaledSize: new window.google.maps.Size(34, 34),
+              anchor: new window.google.maps.Point(17, 17),
+            }}
+            onClick={() => {
+              setSelectedInfo({
+                isOperationalHq: true,
+                name: `Operational Base: ${resolvedCity}`,
+                address: resolvedAddress,
+                location: { lat: opLat, lng: opLng },
+              });
+            }}
+          />
+        )}
+
+        {isValidCoordinate(origin?.lat, origin?.lng) && (
           <Marker
             key="marker-origin"
             position={{ lat: Number(origin.lat), lng: Number(origin.lng) }}
@@ -266,7 +347,7 @@ export default function MapView({
           />
         )}
 
-        {destination?.lat && destination?.lng && (
+        {isValidCoordinate(destination?.lat, destination?.lng) && (
           <Marker
             key="marker-destination"
             position={{ lat: Number(destination.lat), lng: Number(destination.lng) }}
@@ -279,7 +360,27 @@ export default function MapView({
         )}
 
         {drivers.map((driver, idx) => {
-          if (!driver.location?.lat || !driver.location?.lng) return null;
+          // 1. Must have valid coordinates
+          if (!isValidCoordinate(driver.location?.lat, driver.location?.lng)) return null;
+
+          // 2. Reject stale, very stale, suspicious, or unavailable driver GPS locations
+          if (
+            driver.isStale ||
+            driver.location?.isStale ||
+            driver.locationStatus === 'stale' ||
+            driver.locationStatus === 'very_stale' ||
+            driver.locationStatus === 'suspicious' ||
+            driver.locationStatus === 'unavailable'
+          ) {
+            return null;
+          }
+
+          // 3. Reject if timestamp is older than 120 seconds (2 minutes freshness threshold)
+          if (driver.location?.timestamp) {
+            const ageSec = (Date.now() - new Date(driver.location.timestamp).getTime()) / 1000;
+            if (Number.isFinite(ageSec) && ageSec > 120) return null;
+          }
+
           const markerKey = driver.rideId ? `ride-${driver.rideId}` : (driver.id != null ? `driver-${driver.id}` : `marker-${idx}`);
           const isSelected = selectedDriverId != null && (
             driver.id === selectedDriverId ||
@@ -325,34 +426,56 @@ export default function MapView({
           );
         })}
 
-        {selectedInfo?.location?.lat && (
+        {isValidCoordinate(selectedInfo?.location?.lat, selectedInfo?.location?.lng) && (
           <InfoWindow
-            position={{ lat: selectedInfo.location.lat, lng: selectedInfo.location.lng }}
+            position={{ lat: Number(selectedInfo.location.lat), lng: Number(selectedInfo.location.lng) }}
             onCloseClick={() => setSelectedInfo(null)}
             options={{ pixelOffset: { width: 0, height: -24 } }}
           >
             <div style={{ fontFamily: "'Lora', Georgia, serif", padding: '6px', minWidth: '240px', maxWidth: '280px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              {selectedInfo.isOperationalHq ? (
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: '14px', color: '#170338', margin: 0 }}>
-                    {selectedInfo.rideNumber ? `#${selectedInfo.rideNumber}` : selectedInfo.name}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                    <span style={{ fontSize: '13px' }}>🏢</span>
+                    <div style={{ fontWeight: 700, fontSize: '13px', color: '#0f3fbf' }}>
+                      Operational Base Center
+                    </div>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#6b7280', margin: '2px 0 0' }}>
-                    {selectedInfo.driverId ? `Driver: ${selectedInfo.name}` : 'Searching for Driver'}
+                  <div style={{ fontSize: '12px', fontWeight: 600, color: '#1e293b' }}>
+                    {selectedInfo.name}
+                  </div>
+                  {selectedInfo.address && (
+                    <div style={{ fontSize: '11px', color: '#475569', marginTop: '4px', lineHeight: 1.4 }}>
+                      {selectedInfo.address}
+                    </div>
+                  )}
+                  <div style={{ marginTop: '6px', fontSize: '10px', color: '#047857', fontWeight: 600 }}>
+                    Configured in Settings (Default Viewport)
                   </div>
                 </div>
-                <div style={{
-                  padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 700,
-                  background: !selectedInfo.driverId ? '#ede9fe' : selectedInfo.gender === 'female' ? '#faf5ff' : '#eff6ff',
-                  color: !selectedInfo.driverId ? '#4f46e5' : selectedInfo.gender === 'female' ? '#7c3aed' : '#2563eb',
-                }}>
-                  {!selectedInfo.driverId ? 'Pickup Request' : selectedInfo.gender === 'female' ? '♀ Female' : '♂ Male'}
-                </div>
-              </div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: '14px', color: '#170338', margin: 0 }}>
+                        {selectedInfo.rideNumber ? `#${selectedInfo.rideNumber}` : selectedInfo.name}
+                      </div>
+                      <div style={{ fontSize: '11px', color: '#6b7280', margin: '2px 0 0' }}>
+                        {selectedInfo.driverId ? `Driver: ${selectedInfo.name}` : 'Searching for Driver'}
+                      </div>
+                    </div>
+                    <div style={{
+                      padding: '2px 8px', borderRadius: '12px', fontSize: '10px', fontWeight: 700,
+                      background: !selectedInfo.driverId ? '#ede9fe' : selectedInfo.gender === 'female' ? '#faf5ff' : '#eff6ff',
+                      color: !selectedInfo.driverId ? '#4f46e5' : selectedInfo.gender === 'female' ? '#7c3aed' : '#2563eb',
+                    }}>
+                      {!selectedInfo.driverId ? 'Pickup Request' : selectedInfo.gender === 'female' ? '♀ Female' : '♂ Male'}
+                    </div>
+                  </div>
 
               {selectedInfo.customer && (
                 <div style={{ fontSize: '12px', color: '#374151', marginBottom: '6px', padding: '6px', background: '#f9fafb', borderRadius: '6px' }}>
-                  <div><strong>Customer:</strong> {selectedInfo.customer.name}</div>
+                  <div><strong>Customer:</strong> {selectedInfo.customer?.name || 'Customer'}</div>
                   {selectedInfo.origin?.address && <div style={{ fontSize: '10px', color: '#6b7280', marginTop: '2px' }}><strong>Pickup:</strong> {selectedInfo.origin.address}</div>}
                   {selectedInfo.destination?.address && <div style={{ fontSize: '10px', color: '#6b7280', marginTop: '2px' }}><strong>Drop:</strong> {selectedInfo.destination.address}</div>}
                 </div>
@@ -361,8 +484,8 @@ export default function MapView({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', fontSize: '11px', color: '#6b7280', marginBottom: '6px' }}>
                 {selectedInfo.driverId ? (
                   <>
-                    <div><strong>Speed:</strong> {Math.round(selectedInfo.location.speed || 0)} km/h</div>
-                    <div><strong>Heading:</strong> {getHeadingLabel(selectedInfo.location.heading)}</div>
+                    <div><strong>Speed:</strong> {Math.round(selectedInfo.location?.speed || 0)} km/h</div>
+                    <div><strong>Heading:</strong> {getHeadingLabel(selectedInfo.location?.heading)}</div>
                     <div><strong>Status:</strong> {getStatusLabel(selectedInfo.status)}</div>
                     <div><strong>Rating:</strong> ★ {selectedInfo.avgRating ? Number(selectedInfo.avgRating).toFixed(1) : 'N/A'}</div>
                   </>
@@ -377,7 +500,7 @@ export default function MapView({
 
               {selectedInfo.vehicle && (
                 <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '6px', padding: '4px 6px', background: '#f9fafb', borderRadius: '4px' }}>
-                  {selectedInfo.vehicle.vehicleType ? selectedInfo.vehicle.vehicleType.toUpperCase() : ''} {selectedInfo.vehicle.make} {selectedInfo.vehicle.model} • {selectedInfo.vehicle.plateNumber}
+                  {selectedInfo.vehicle.vehicleType ? selectedInfo.vehicle.vehicleType.toUpperCase() : ''} {selectedInfo.vehicle.make || ''} {selectedInfo.vehicle.model || ''} • {selectedInfo.vehicle.plateNumber || ''}
                 </div>
               )}
 
@@ -424,9 +547,11 @@ export default function MapView({
                   🚨 SOS
                 </button>
               </div>
-            </div>
-          </InfoWindow>
-        )}
+            </>
+          )}
+        </div>
+      </InfoWindow>
+    )}
       </GoogleMap>
     </div>
   );

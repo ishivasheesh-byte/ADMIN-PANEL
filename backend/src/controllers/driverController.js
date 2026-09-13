@@ -237,7 +237,24 @@ exports.getById = async (req, res, next) => {
     ]);
 
     driver.vehicle = buildVehicle(driver);
-    driver.documents = documents.rows.map((doc) => ({ ...doc, status: doc.verificationStatus }));
+    driver.documents = documents.rows.map((doc) => {
+      let extracted = doc.extractedData;
+      if (typeof extracted === 'string') {
+        try {
+          extracted = JSON.parse(extracted);
+        } catch {
+          extracted = null;
+        }
+      }
+      const documentUrl = (extracted && typeof extracted === 'object')
+        ? (extracted.documentUrl || extracted.url || extracted.secure_url || extracted.fileUrl || null)
+        : null;
+      return {
+        ...doc,
+        status: doc.verificationStatus,
+        documentUrl,
+      };
+    });
     driver.rides = rides.rows;
 
     res.json({ success: true, data: driver });

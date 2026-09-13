@@ -4,6 +4,7 @@ const redis = require('../config/redis');
 const { broadcastDriverLocation, broadcastRideUpdate, broadcastToAdmins } = require('../config/socket');
 const { haversineDistance } = require('../config/redis');
 const { enqueueGpsBulkWrite } = require('../services/queueService');
+const { DEFAULT_OPERATIONAL_REGION } = require('../config/constants');
 
 const gpsBuffer = new Map();
 const FLUSH_INTERVAL_MS = 30000;
@@ -129,12 +130,21 @@ exports.getDriverLocation = async (req, res, next) => {
 // ─── Get all online driver locations ────────────────────────────
 exports.getAllOnlineLocations = async (req, res, next) => {
   try {
-    const locations = await redis.getAllOnlineDriverLocations();
+    let locations = await redis.getAllOnlineDriverLocations();
+    if (req.query.all !== 'true') {
+      const centerLat = req.query.lat != null ? parseFloat(req.query.lat) : DEFAULT_OPERATIONAL_REGION.latitude;
+      const centerLng = req.query.lng != null ? parseFloat(req.query.lng) : DEFAULT_OPERATIONAL_REGION.longitude;
+      const maxRadius = req.query.radiusKm != null ? parseFloat(req.query.radiusKm) : DEFAULT_OPERATIONAL_REGION.radiusKm;
+      locations = locations.filter((loc) => {
+        if (loc.lat == null || loc.lng == null) return false;
+        return haversineDistance(centerLat, centerLng, parseFloat(loc.lat), parseFloat(loc.lng)) <= maxRadius;
+      });
+    }
     const driverIds = locations.map((l) => l.driverId);
     if (!driverIds.length) return res.json({ success: true, data: [], meta: { total: 0, active: 0, stale: 0 } });
 
     const drivers = await query(`
-      SELECT d.id, d.full_name AS "name", d.phone, COALESCE(d.rating, 0)::float8 AS "avgRating",
+      SELECT d.id, d.full_name AS "name", d.phone, COALESCE(d.rating, 0)::float8 AS "avgRating", d.gender,
         v.plate_number AS "vehiclePlateNumber", v.model AS "vehicleModel", v.vehicle_type AS "vehicleType"
       FROM drivers d LEFT JOIN vehicles v ON v.driver_id = d.id
       WHERE d.id = ANY($1::int[])
@@ -172,10 +182,11 @@ exports.getAllOnlineLocations = async (req, res, next) => {
 // ─── Find nearby drivers ────────────────────────────────────────
 exports.findNearbyDrivers = async (req, res, next) => {
   try {
-    const { lat, lng, radiusKm = 10, customerId } = req.query;
+    const { lat, lng, radiusKm, customerId } = req.query;
     if (lat == null || lng == null) return res.status(400).json({ success: false, message: 'lat and lng are required' });
 
-    const nearby = await redis.findDriversNearby(parseFloat(lng), parseFloat(lat), parseFloat(radiusKm));
+    const effectiveRadius = parseFloat(radiusKm) || DEFAULT_OPERATIONAL_REGION.radiusKm;
+    const nearby = await redis.findDriversNearby(parseFloat(lng), parseFloat(lat), effectiveRadius);
     const driverIds = nearby.map((d) => d.driverId);
     let drivers = await query(`
       SELECT d.id, d.full_name AS "name", d.phone, COALESCE(d.rating, 0)::float8 AS "avgRating", d.gender,
@@ -473,6 +484,75 @@ exports.registerDeviceToken = async (req, res, next) => {
     }
 
     res.status(201).json({ success: true, message: 'Device token registered' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ─── Operational Location (From Platform Settings) ─────────────
+exports.getOperationalLocation = async (req, res, next) => {
+  try {
+    const settings = await prisma.platformSetting.findMany({
+      where: {
+        key: { in: ['platform_city', 'platform_address', 'platform_latitude', 'platform_longitude'] },
+      },
+    });
+
+    const map = {};
+    for (const s of settings) {
+      if (s && s.key) map[s.key] = s.value;
+    }
+
+    const CITY_COORDS = {
+      'delhi ncr': { lat: 28.6139, lng: 77.2090, label: 'Delhi NCR' },
+      'delhi': { lat: 28.6139, lng: 77.2090, label: 'Delhi' },
+      'new delhi': { lat: 28.6139, lng: 77.2090, label: 'New Delhi' },
+      'bengaluru': { lat: 12.9716, lng: 77.5946, label: 'Bengaluru' },
+      'bangalore': { lat: 12.9716, lng: 77.5946, label: 'Bengaluru' },
+      'mumbai': { lat: 19.0760, lng: 72.8777, label: 'Mumbai' },
+      'hyderabad': { lat: 17.3850, lng: 78.4867, label: 'Hyderabad' },
+      'pune': { lat: 18.5204, lng: 73.8567, label: 'Pune' },
+      'chennai': { lat: 13.0827, lng: 80.2707, label: 'Chennai' },
+      'kolkata': { lat: 22.5726, lng: 88.3639, label: 'Kolkata' },
+      'jaipur': { lat: 26.9124, lng: 75.7873, label: 'Jaipur' },
+      'lucknow': { lat: 26.8467, lng: 80.9462, label: 'Lucknow' },
+      'kochi': { lat: 9.9312, lng: 76.2673, label: 'Kochi' },
+      'davangere': { lat: 14.4644, lng: 75.9218, label: 'Davangere' },
+      'ahmedabad': { lat: 23.0225, lng: 72.5714, label: 'Ahmedabad' },
+      'chandigarh': { lat: 30.7333, lng: 76.7794, label: 'Chandigarh' },
+    };
+
+    const city = (map.platform_city || '').trim();
+    const address = (map.platform_address || '').trim();
+    let lat = parseFloat(map.platform_latitude);
+    let lng = parseFloat(map.platform_longitude);
+
+    if (isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0) {
+      const cityKey = city.toLowerCase();
+      const matched = CITY_COORDS[cityKey];
+      if (matched) {
+        lat = matched.lat;
+        lng = matched.lng;
+      }
+    }
+
+    const isConfigured = Boolean(city || (!isNaN(lat) && !isNaN(lng)));
+
+    res.json({
+      success: true,
+      data: {
+        city: city || DEFAULT_OPERATIONAL_REGION.city,
+        address: address || (city ? `${city}, India` : DEFAULT_OPERATIONAL_REGION.address),
+        lat: !isNaN(lat) ? lat : DEFAULT_OPERATIONAL_REGION.latitude,
+        lng: !isNaN(lng) ? lng : DEFAULT_OPERATIONAL_REGION.longitude,
+        // Keep this endpoint compatible with every map consumer. Some use the
+        // short map names while Settings and status views use the full names.
+        latitude: !isNaN(lat) ? lat : DEFAULT_OPERATIONAL_REGION.latitude,
+        longitude: !isNaN(lng) ? lng : DEFAULT_OPERATIONAL_REGION.longitude,
+        radiusKm: DEFAULT_OPERATIONAL_REGION.radiusKm,
+        isConfigured,
+      },
+    });
   } catch (error) {
     next(error);
   }

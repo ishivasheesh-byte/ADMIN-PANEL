@@ -11,6 +11,8 @@ const { sendToCustomer, sendToDriver } = require('../services/pushService');
 const { sendEmail } = require('../services/emailService');
 const { createAdminNotification, createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
 const { buildEmailTemplate } = require('../templates/emailBuilder');
+const { DEFAULT_OPERATIONAL_REGION } = require('../config/constants');
+const { evaluateDriverLocation, isValidCoordinate } = require('../utils/locationFreshness');
 const crypto = require('crypto');
 
 const ACTIVE_STATUSES = ['requested', 'searching', 'driver_assigned', 'driver_arriving', 'arrived_pickup', 'waiting_for_otp', 'accepted', 'in_progress'];
@@ -230,27 +232,81 @@ exports.getLive = async (req, res, next) => {
 
     const enriched = rows.map((r) => {
       const ride = buildRideRow(r);
-      const lastLoc = locByDriver[r.driverId] || null;
-      const distCovered = lastLoc && r.originLat && r.originLng ? haversineDistance(r.originLat, r.originLng, Number(lastLoc.lat), Number(lastLoc.lng)) : null;
-      const distRemaining = lastLoc && r.dropLat && r.dropLng ? haversineDistance(Number(lastLoc.lat), Number(lastLoc.lng), r.dropLat, r.dropLng) : null;
+      const rawLoc = locByDriver[r.driverId] || null;
+      const locEval = evaluateDriverLocation(rawLoc, r.originLat, r.originLng, r.destLat, r.destLng);
+
+      const distCovered = locEval.isValid && rawLoc && r.originLat && r.originLng
+        ? haversineDistance(r.originLat, r.originLng, Number(rawLoc.lat), Number(rawLoc.lng))
+        : null;
+      const distRemaining = locEval.isValid && rawLoc && r.destLat && r.destLng
+        ? haversineDistance(Number(rawLoc.lat), Number(rawLoc.lng), r.destLat, r.destLng)
+        : null;
       const sosList = sosByRide[r.id] || [];
+
+      // Enrich driver object with explicit location status
+      const enrichedDriver = ride.driver ? {
+        ...ride.driver,
+        vehicleNumber: r.vehiclePlate || null,
+        location: locEval.liveLocation,
+        locationStatus: locEval.locationStatus,
+        isStale: locEval.isStale,
+        isSuspicious: locEval.isSuspicious,
+        suspiciousReason: locEval.suspiciousReason,
+        lastLocation: locEval.lastLocation,
+      } : null;
+
       return {
         ...ride,
-        locations: lastLoc ? [{ ...lastLoc }] : [],
+        driver: enrichedDriver,
+        // Only return locations if valid, fresh, and not suspicious
+        locations: locEval.liveLocation ? [{ ...locEval.liveLocation }] : [],
+        lastLocation: locEval.lastLocation,
+        isLocationStale: locEval.isStale,
+        locationStatus: locEval.locationStatus,
         sosEvents: sosList,
         hasActiveSos: sosList.length > 0,
         distanceCovered: distCovered,
         distanceRemaining: distRemaining,
-        latestSpeed: 0,
-        latestHeading: null,
-        lastLocationAt: lastLoc?.recordedAt || null,
+        latestSpeed: locEval.liveLocation?.speed || 0,
+        latestHeading: locEval.liveLocation?.heading || null,
+        lastLocationAt: locEval.lastLocation?.timestamp || null,
         etaMinutes: null,
         latestPayment: null,
         payments: [],
+        route: {
+          distanceKm: r.distance != null ? Number(r.distance) : null,
+          durationMinutes: null,
+        },
       };
     });
 
-    res.json({ success: true, data: enriched });
+    let finalData = enriched;
+    if (req.query.all !== 'true' && !city) {
+      const centerLat = req.query.lat != null && !isNaN(parseFloat(req.query.lat)) ? parseFloat(req.query.lat) : DEFAULT_OPERATIONAL_REGION.latitude;
+      const centerLng = req.query.lng != null && !isNaN(parseFloat(req.query.lng)) ? parseFloat(req.query.lng) : DEFAULT_OPERATIONAL_REGION.longitude;
+      const maxRadius = req.query.radiusKm != null && !isNaN(parseFloat(req.query.radiusKm)) ? parseFloat(req.query.radiusKm) : DEFAULT_OPERATIONAL_REGION.radiusKm;
+
+      finalData = enriched.filter((ride) => {
+        // 1. Check driver's latest live GPS coordinate ONLY if fresh and valid live position
+        if (ride.driver?.location?.lat != null && ride.driver?.location?.lng != null) {
+          const dist = haversineDistance(centerLat, centerLng, Number(ride.driver.location.lat), Number(ride.driver.location.lng));
+          if (dist <= maxRadius) return true;
+        }
+        // 2. Check ride pickup origin coordinates
+        if (ride.originLat != null && ride.originLng != null) {
+          const dist = haversineDistance(centerLat, centerLng, Number(ride.originLat), Number(ride.originLng));
+          if (dist <= maxRadius) return true;
+        }
+        // 3. Check ride drop destination coordinates
+        if (ride.destLat != null && ride.destLng != null) {
+          const dist = haversineDistance(centerLat, centerLng, Number(ride.destLat), Number(ride.destLng));
+          if (dist <= maxRadius) return true;
+        }
+        return false;
+      });
+    }
+
+    res.json({ success: true, data: finalData });
   } catch (error) {
     next(error);
   }
@@ -342,12 +398,30 @@ exports.getById = async (req, res, next) => {
       q1(`SELECT id, rating, feedback, created_at AS "createdAt" FROM driver_ratings WHERE ride_id = $1 LIMIT 1`, [String(id)]),
     ]);
 
-    const driverLocation = row.driverId ? await getDriverLocation(row.driverId) : null;
+    const rawLoc = row.driverId ? await q1(`SELECT latitude AS "lat", longitude AS "lng", updated_at AS "recordedAt" FROM driver_locations WHERE driver_id = $1`, [row.driverId]) : null;
+    const locEval = evaluateDriverLocation(rawLoc, row.originLat, row.originLng, row.dropLat, row.dropLng);
+
+    const driverLocation = locEval.liveLocation;
     ride.payments = payments.rows;
     ride.rideEvents = rideEvents.rows;
     ride.sosEvents = sosEvents.rows;
     ride.driverRating = driverRating || null;
-    ride.locations = [];
+    ride.locations = locEval.liveLocation ? [{ ...locEval.liveLocation }] : [];
+    ride.lastLocation = locEval.lastLocation;
+    ride.locationStatus = locEval.locationStatus;
+    ride.isLocationStale = locEval.isStale;
+    if (ride.driver) {
+      ride.driver = {
+        ...ride.driver,
+        vehicleNumber: row.vehiclePlate || null,
+        location: locEval.liveLocation,
+        locationStatus: locEval.locationStatus,
+        isStale: locEval.isStale,
+        isSuspicious: locEval.isSuspicious,
+        suspiciousReason: locEval.suspiciousReason,
+        lastLocation: locEval.lastLocation,
+      };
+    }
 
     await logActivity(req.admin.id, 'view', 'rides', String(id), req);
     res.json({ success: true, data: { ...ride, driverLocation } });
@@ -363,28 +437,108 @@ exports.getLiveById = async (req, res, next) => {
     const row = await q1(`SELECT ${RIDE_SELECT} ${RIDE_FROM} WHERE r.id = $1`, [id]);
     if (!row) throw new AppError('Ride not found.', 404);
 
-    const driverLocation = row.driverId ? await getDriverLocation(row.driverId) : null;
     const tracking = await getRideTracking(String(id));
-    const lastLoc = row.driverId ? await q1(`SELECT latitude AS "lat", longitude AS "lng", updated_at AS "recordedAt" FROM driver_locations WHERE driver_id = $1`, [row.driverId]) : null;
+    const rawLoc = row.driverId ? await q1(`SELECT latitude AS "lat", longitude AS "lng", updated_at AS "recordedAt" FROM driver_locations WHERE driver_id = $1`, [row.driverId]) : null;
+    const pickupLat = row.originLat ?? row.pickupLat;
+    const pickupLng = row.originLng ?? row.pickupLng;
+    const pickupAddress = row.originAddress ?? row.pickupAddress;
+    const destLat = row.destLat ?? row.dropLat;
+    const destLng = row.destLng ?? row.dropLng;
+    const destAddress = row.destAddress ?? row.dropAddress;
+
+    const locEval = evaluateDriverLocation(rawLoc, pickupLat, pickupLng, destLat, destLng);
+
+    // Compute route between pickup and destination using mapsService
+    let routeInfo = null;
+    if (pickupLat && pickupLng && destLat && destLng) {
+      try {
+        const mapsService = require('../services/mapsService');
+        const routeRes = await mapsService.getRoute(
+          { lat: Number(pickupLat), lng: Number(pickupLng) },
+          { lat: Number(destLat), lng: Number(destLng) }
+        );
+        if (routeRes?.status === 'OK') {
+          routeInfo = {
+            distanceKm: routeRes.distanceKm,
+            durationMinutes: routeRes.durationMinutes,
+            durationText: routeRes.durationText,
+            polyline: routeRes.polyline,
+            source: routeRes.source,
+          };
+        }
+      } catch (rErr) {
+        console.warn('Could not compute route in getLiveById:', rErr.message);
+      }
+    }
+
+    if (!routeInfo && row.distance != null) {
+      routeInfo = {
+        distanceKm: Number(row.distance),
+        durationMinutes: null,
+        durationText: 'Duration unavailable',
+        source: 'database',
+      };
+    }
 
     res.json({
       success: true,
       data: {
+        ride: {
+          id: row.id,
+          rideNumber: row.rideNumber,
+          status: row.status,
+          fare: row.fareFinal || row.fareEstimate,
+          paymentMethod: row.paymentMethod,
+        },
         rideId: row.rideNumber,
         status: row.status,
         customer: { id: row.customerId, name: row.customerName, phone: row.customerPhone },
-        driver: row.driverId ? { id: row.driverId, name: row.driverName, phone: row.driverPhone, avgRating: row.driverAvgRating, vehicle: { make: null, model: row.vehicleModel, plateNumber: row.vehiclePlate } } : null,
-        pickup: { lat: row.originLat, lng: row.originLng, address: row.originAddress },
-        drop: { lat: row.dropLat, lng: row.dropLng, address: row.dropAddress },
+        driver: row.driverId ? {
+          id: row.driverId,
+          name: row.driverName,
+          phone: row.driverPhone,
+          avgRating: row.driverAvgRating,
+          vehicleNumber: row.vehiclePlate,
+          vehicle: { make: null, model: row.vehicleModel, plateNumber: row.vehiclePlate },
+          location: locEval.liveLocation,
+          locationStatus: locEval.locationStatus,
+          isStale: locEval.isStale,
+          isSuspicious: locEval.isSuspicious,
+          suspiciousReason: locEval.suspiciousReason,
+          lastLocation: locEval.lastLocation,
+        } : null,
+        pickup: {
+          lat: pickupLat,
+          lng: pickupLng,
+          latitude: pickupLat,
+          longitude: pickupLng,
+          address: pickupAddress,
+        },
+        destination: {
+          lat: destLat,
+          lng: destLng,
+          latitude: destLat,
+          longitude: destLng,
+          address: destAddress,
+        },
+        drop: {
+          lat: destLat,
+          lng: destLng,
+          latitude: destLat,
+          longitude: destLng,
+          address: destAddress,
+        },
         fare: row.fareFinal || row.fareEstimate,
         paymentMethod: row.paymentMethod,
-        distance: row.distance,
-        duration: null,
+        distance: routeInfo?.distanceKm ?? row.distance,
+        duration: routeInfo?.durationMinutes ? routeInfo.durationMinutes * 60 : null,
+        route: routeInfo,
         startedAt: row.requestedAt,
         completedAt: row.completedAt,
-        driverLocation,
+        driverLocation: locEval.liveLocation,
         tracking,
-        lastLocationUpdate: lastLoc,
+        lastLocationUpdate: locEval.lastLocation,
+        driverEta: locEval.isValid ? null : { status: 'unavailable', reason: 'Driver location is stale or unavailable' },
       },
     });
   } catch (error) {

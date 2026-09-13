@@ -59,7 +59,7 @@ const dotColors = {
 
 export default function StatusBadge({ status, label, className = '', pulse = false }) {
   const key = String(status || '').toLowerCase().trim()
-  const tone = tones[key] || 'bg-surface-container text-secondary border-outline-variant/60'
+  const tone = tones[key] || 'bg-surface-container text-slate-600 dark:text-slate-300 border-outline-variant/60'
   const dot = dotColors[key] || 'bg-current opacity-70'
   const text = label || String(status || 'Unknown').replace(/_/g, ' ')
 

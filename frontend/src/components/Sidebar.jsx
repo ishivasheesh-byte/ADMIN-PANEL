@@ -82,7 +82,7 @@ export default function Sidebar({ open, onClose }) {
         <button
           onClick={onClose}
           aria-label="Close menu"
-          className="absolute right-3 top-3.5 z-10 lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-secondary hover:bg-surface-container-high transition-colors"
+          className="absolute right-3 top-3.5 z-10 lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-300 hover:bg-surface-container-high transition-colors"
         >
           <Icon name="close" size={20} />
         </button>
@@ -100,7 +100,7 @@ export default function Sidebar({ open, onClose }) {
             <h1 className="truncate text-base font-bold tracking-tight text-on-surface">
               Torkk Admin
             </h1>
-            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-secondary">
+            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-400">
               Operations Control
             </p>
           </div>
@@ -113,7 +113,7 @@ export default function Sidebar({ open, onClose }) {
             if (!items.length) return null
             return (
               <div key={group.label}>
-                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-secondary/70">
+                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600 dark:text-slate-400">
                   {group.label}
                 </p>
                 <div className="space-y-0.5">
@@ -133,7 +133,7 @@ export default function Sidebar({ open, onClose }) {
                               ? 'brand-gradient text-white shadow-soft brand-glow font-semibold'
                               : hasActiveSos
                               ? 'bg-red-950/25 border border-red-500/40 text-red-400 hover:bg-red-900/30 hover:text-red-300 font-semibold'
-                              : 'text-secondary hover:bg-surface-container hover:text-on-surface'
+                              : 'text-slate-700 dark:text-slate-300 hover:bg-surface-container hover:text-on-surface'
                           }`
                         }
                       >
@@ -149,7 +149,7 @@ export default function Sidebar({ open, onClose }) {
                                 name={item.icon}
                                 size={18}
                                 className={`shrink-0 transition-colors ${
-                                  isActive ? 'text-white' : 'text-secondary group-hover:text-primary'
+                                  isActive ? 'text-white' : 'text-slate-700 dark:text-slate-300 group-hover:text-primary'
                                 }`}
                               />
                             )}
@@ -190,7 +190,7 @@ export default function Sidebar({ open, onClose }) {
               <p className="text-xs font-bold text-on-surface truncate">
                 {admin?.name || 'Admin User'}
               </p>
-              <p className="text-[10px] text-secondary truncate capitalize">
+              <p className="text-[10px] text-slate-600 dark:text-slate-400 truncate capitalize">
                 {roleDisplay}
               </p>
             </div>
@@ -198,7 +198,7 @@ export default function Sidebar({ open, onClose }) {
               type="button"
               onClick={logout}
               title="Sign out"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-secondary hover:text-error hover:bg-surface-container transition-colors shrink-0"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-error hover:bg-surface-container transition-colors shrink-0"
             >
               <Icon name="logout" size={18} />
             </button>

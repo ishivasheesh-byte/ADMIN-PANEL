@@ -6,11 +6,11 @@
 
 -- ─── Users (Customers) ─────────────────────
 INSERT INTO users (phone, full_name, gender, email, dob, aadhaar_number, current_latitude, current_longitude, current_location_address, has_biometric, biometric_type, created_at) VALUES
-('8310501036', 'Arihant Kochar', 'Male', 'arihant@example.com', '1995-04-12', '123412341234', 14.4633, 75.9237, 'MCC B Block, Davangere', TRUE, 'fingerprint', NOW() - INTERVAL '90 days'),
-('9876543210', 'Priya Sharma', 'Female', 'priya@example.com', '1998-08-21', '223344556677', 14.4673, 75.9287, 'PJ Extension, Davangere', TRUE, 'face', NOW() - INTERVAL '60 days'),
-('9743446504', 'Rahul Kumar', 'Male', 'rahul@example.com', '1993-01-30', '334455667788', 14.4653, 75.9257, 'Kondajji Road, Davangere', FALSE, NULL, NOW() - INTERVAL '45 days'),
-('8765432109', 'Sneha Patel', 'Female', 'sneha@example.com', '2000-11-05', '445566778899', 14.4693, 75.9307, 'SS Layout, Davangere', TRUE, 'fingerprint', NOW() - INTERVAL '30 days'),
-('9876545896', 'Vikram Singh', 'Male', 'vikram@example.com', '1990-06-17', '556677889900', 14.4713, 75.9327, 'Shamanur Road, Davangere', FALSE, NULL, NOW() - INTERVAL '20 days')
+('8310501036', 'Arihant Kochar', 'Male', 'arihant@example.com', '1995-04-12', '123412341234', 28.6315, 77.2167, 'Connaught Place, New Delhi', TRUE, 'fingerprint', NOW() - INTERVAL '90 days'),
+('9876543210', 'Priya Sharma', 'Female', 'priya@example.com', '1998-08-21', '223344556677', 28.5708, 77.3260, 'Sector 18 Market, Noida', TRUE, 'face', NOW() - INTERVAL '60 days'),
+('9743446504', 'Rahul Kumar', 'Male', 'rahul@example.com', '1993-01-30', '334455667788', 28.5524, 77.0583, 'Dwarka Sector 21, New Delhi', FALSE, NULL, NOW() - INTERVAL '45 days'),
+('8765432109', 'Sneha Patel', 'Female', 'sneha@example.com', '2000-11-05', '445566778899', 28.7166, 77.1130, 'Rohini Sector 10, Delhi', TRUE, 'fingerprint', NOW() - INTERVAL '30 days'),
+('9876545896', 'Vikram Singh', 'Male', 'vikram@example.com', '1990-06-17', '556677889900', 28.5284, 77.2195, 'Saket District Centre, New Delhi', FALSE, NULL, NOW() - INTERVAL '20 days')
 ON CONFLICT (phone) DO NOTHING;
 
 -- ─── Customer Wallets ──────────────────────
@@ -87,26 +87,26 @@ INSERT INTO driver_documents (driver_id, doc_type, extracted_data, verification_
 
 -- ─── Rides (Completed) ─────────────────────
 INSERT INTO rides (customer_phone, driver_id, pickup_lat, pickup_lng, pickup_address, drop_lat, drop_lng, drop_address, vehicle_type, distance_km, estimated_fare, driver_earnings, status, transaction_id, upi_id, payment_method, is_picked_up, is_dropped, male_passengers, female_passengers, created_at) VALUES
-('8310501036', 1, 14.4633, 75.9237, 'MCC B Block, Davangere', 14.4693, 75.9307, 'Saraswathipuram, Davangere', 'cab', 5.2, 120.00, 96.00, 'completed', 'TXN10001', 'upi://pay', 'upi', 1, 1, 1, 0, NOW() - INTERVAL '2 hours'),
-('9876543210', 2, 14.4673, 75.9287, 'PJ Extension, Davangere', 14.4733, 75.9347, 'Vidyanagar, Davangere', 'cab', 3.5, 45.00, 36.00, 'completed', 'TXN10002', 'upi://pay', 'upi', 1, 1, 0, 1, NOW() - INTERVAL '3 hours'),
-('9743446504', 3, 14.4653, 75.9257, 'Kondajji Road, Davangere', 14.4713, 75.9327, 'Bathi Bus Stand, Davangere', 'auto', 4.1, 55.00, 44.00, 'completed', 'TXN10003', 'cash', 'cash', 1, 1, 1, 0, NOW() - INTERVAL '1 hour'),
-('8765432109', 4, 14.4693, 75.9307, 'SS Layout, Davangere', 14.4753, 75.9367, 'University of Davangere, Davangere', 'auto', 6.0, 150.00, 120.00, 'completed', 'TXN10004', 'upi://pay', 'upi', 1, 1, 2, 1, NOW() - INTERVAL '4 hours'),
-('9876545896', 5, 14.4713, 75.9327, 'Shamanur Road, Davangere', 14.4643, 75.9247, 'City Hospital, Davangere', 'bike', 2.5, 80.00, 64.00, 'completed', 'TXN10005', 'cash', 'cash', 1, 1, 1, 0, NOW() - INTERVAL '30 minutes'),
-('8310501036', 1, 14.4633, 75.9237, 'City Market, Davangere', 14.4723, 75.9357, 'Kuvempu Nagar, Davangere', 'cab', 4.0, 95.00, 76.00, 'completed', 'TXN10006', 'upi://pay', 'upi', 1, 1, 0, 2, NOW() - INTERVAL '1 day'),
-('9876543210', 2, 14.4673, 75.9287, 'Savalanga Road, Davangere', 14.4663, 75.9267, 'Avenue Road, Davangere', 'cab', 2.1, 40.00, 32.00, 'completed', 'TXN10007', 'cash', 'cash', 1, 1, 1, 1, NOW() - INTERVAL '2 days');
+('8310501036', 1, 28.6315, 77.2167, 'Connaught Place, New Delhi', 28.4947, 77.0895, 'DLF Cyber City, Gurugram', 'cab', 28.5, 120.00, 96.00, 'completed', 'TXN10001', 'upi://pay', 'upi', 1, 1, 1, 0, NOW() - INTERVAL '2 hours'),
+('9876543210', 2, 28.5708, 77.3260, 'Sector 18 Market, Noida', 28.6315, 77.2167, 'Connaught Place, New Delhi', 'cab', 16.2, 45.00, 36.00, 'completed', 'TXN10002', 'upi://pay', 'upi', 1, 1, 0, 1, NOW() - INTERVAL '3 hours'),
+('9743446504', 3, 28.5524, 77.0583, 'Dwarka Sector 21, New Delhi', 28.5562, 77.1000, 'IGI Airport Terminal 3, New Delhi', 'auto', 8.4, 55.00, 44.00, 'completed', 'TXN10003', 'cash', 'cash', 1, 1, 1, 0, NOW() - INTERVAL '1 hour'),
+('8765432109', 4, 28.7166, 77.1130, 'Rohini Sector 10, Delhi', 28.6315, 77.2167, 'Connaught Place, New Delhi', 'auto', 18.0, 150.00, 120.00, 'completed', 'TXN10004', 'upi://pay', 'upi', 1, 1, 2, 1, NOW() - INTERVAL '4 hours'),
+('9876545896', 5, 28.4947, 77.0895, 'Cyber City DLF Phase 2, Gurugram', 28.6129, 77.2295, 'India Gate, New Delhi', 'bike', 26.1, 80.00, 64.00, 'completed', 'TXN10005', 'cash', 'cash', 1, 1, 1, 0, NOW() - INTERVAL '30 minutes'),
+('8310501036', 1, 28.5284, 77.2195, 'Saket District Centre, New Delhi', 28.5708, 77.3260, 'Sector 18, Noida', 'cab', 14.3, 95.00, 76.00, 'completed', 'TXN10006', 'upi://pay', 'upi', 1, 1, 0, 2, NOW() - INTERVAL '1 day'),
+('9876543210', 2, 28.3888, 77.3060, 'New Industrial Township, Faridabad', 28.5482, 77.2425, 'Greater Kailash, South Delhi', 'cab', 22.4, 40.00, 32.00, 'completed', 'TXN10007', 'cash', 'cash', 1, 1, 1, 1, NOW() - INTERVAL '2 days');
 
 -- ─── Rides (In Progress / Requested) ───────
 INSERT INTO rides (customer_phone, driver_id, pickup_lat, pickup_lng, pickup_address, drop_lat, drop_lng, drop_address, vehicle_type, distance_km, estimated_fare, status, pickup_otp, payment_method, is_picked_up, is_dropped, male_passengers, female_passengers, created_at) VALUES
-('8310501036', 1, 14.4633, 75.9237, 'Railway Station, Davangere', 14.4693, 75.9307, 'Bus Stand, Davangere', 'auto', 3.8, 50.00, 'in_progress', '4821', 'cash', 1, 0, 1, 0, NOW() - INTERVAL '15 minutes'),
-('9876543210', 2, 14.4673, 75.9287, 'JP Nagar, Davangere', 14.4733, 75.9347, 'Mall Road, Davangere', 'cab', 5.5, 130.00, 'accepted', '7392', 'upi', 0, 0, 2, 1, NOW() - INTERVAL '8 minutes'),
-('9743446504', NULL, 14.4653, 75.9257, 'K H Road, Davangere', 14.4743, 75.9367, 'APMC Yard, Davangere', 'auto', 3.2, 48.00, 'requested', NULL, 'cash', 0, 0, 1, 0, NOW() - INTERVAL '2 minutes'),
-('8765432109', NULL, 14.4693, 75.9307, 'Mandipet, Davangere', 14.4773, 75.9407, 'Hampankatta, Davangere', 'cab', 7.0, 175.00, 'requested', NULL, 'upi', 0, 0, 1, 1, NOW() - INTERVAL '5 minutes'),
-('9876545896', 3, 14.4713, 75.9327, 'Nrupatunga Road, Davangere', 14.4683, 75.9287, 'Vasantha Nagar, Davangere', 'bike', 2.8, 40.00, 'cancelled', NULL, 'cash', 0, 0, 1, 0, NOW() - INTERVAL '1 day');
+('8310501036', 1, 28.6429, 77.2195, 'New Delhi Railway Station, Paharganj', 28.6665, 77.2333, 'Kashmiri Gate ISBT, Delhi', 'auto', 5.2, 50.00, 'in_progress', '4821', 'cash', 1, 0, 1, 0, NOW() - INTERVAL '15 minutes'),
+('9876543210', 2, 28.5535, 77.1944, 'Hauz Khas Village, New Delhi', 28.4682, 77.0632, 'Sector 29 Market, Gurugram', 'cab', 24.2, 130.00, 'accepted', '7392', 'upi', 0, 0, 2, 1, NOW() - INTERVAL '8 minutes'),
+('9743446504', NULL, 28.6517, 77.1906, 'Karol Bagh Market, New Delhi', 28.6358, 77.3719, 'Shipra Mall, Indirapuram, Ghaziabad', 'auto', 21.0, 48.00, 'requested', NULL, 'cash', 0, 0, 1, 0, NOW() - INTERVAL '2 minutes'),
+('8765432109', NULL, 28.4670, 77.5138, 'Pari Chowk, Greater Noida', 28.5645, 77.3343, 'Botanical Garden, Noida', 'cab', 25.0, 175.00, 'requested', NULL, 'upi', 0, 0, 1, 1, NOW() - INTERVAL '5 minutes'),
+('9876545896', 3, 28.6492, 77.1228, 'Rajouri Garden, West Delhi', 28.4986, 77.0888, 'DLF Cyber Hub, Gurugram', 'bike', 22.0, 40.00, 'cancelled', NULL, 'cash', 0, 0, 1, 0, NOW() - INTERVAL '1 day');
 
 -- ─── SOS Events ────────────────────────────
 INSERT INTO sos_events (ride_id, customer_phone, lat, lng, status, created_at) VALUES
-(NULL, '9876543210', 14.4673, 75.9287, 'resolved', NOW() - INTERVAL '3 days'),
-(8, '8310501036', 14.4633, 75.9237, 'active', NOW() - INTERVAL '1 minute');
+(NULL, '9876543210', 28.5708, 77.3260, 'resolved', NOW() - INTERVAL '3 days'),
+(8, '8310501036', 28.6429, 77.2195, 'active', NOW() - INTERVAL '1 minute');
 
 -- ─── Emergency Contacts ────────────────────
 INSERT INTO emergency_contacts (customer_phone, contact_phone, contact_name, created_at) VALUES

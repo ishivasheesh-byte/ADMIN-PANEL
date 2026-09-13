@@ -2,12 +2,67 @@ const bcrypt = require('bcryptjs');
 const prisma = require('../config/database');
 const { logActivity } = require('../middleware/auth');
 const { AppError } = require('../middleware/errorHandler');
+const { DEFAULT_OPERATIONAL_REGION } = require('../config/constants');
+
+const CITY_COORDINATES = {
+  'delhi ncr': { lat: 28.6139, lng: 77.2090, label: 'Delhi NCR' },
+  'delhi': { lat: 28.6139, lng: 77.2090, label: 'Delhi' },
+  'new delhi': { lat: 28.6139, lng: 77.2090, label: 'New Delhi' },
+  'bengaluru': { lat: 12.9716, lng: 77.5946, label: 'Bengaluru' },
+  'bangalore': { lat: 12.9716, lng: 77.5946, label: 'Bengaluru' },
+  'mumbai': { lat: 19.0760, lng: 72.8777, label: 'Mumbai' },
+  'hyderabad': { lat: 17.3850, lng: 78.4867, label: 'Hyderabad' },
+  'pune': { lat: 18.5204, lng: 73.8567, label: 'Pune' },
+  'chennai': { lat: 13.0827, lng: 80.2707, label: 'Chennai' },
+  'kolkata': { lat: 22.5726, lng: 88.3639, label: 'Kolkata' },
+  'jaipur': { lat: 26.9124, lng: 75.7873, label: 'Jaipur' },
+  'lucknow': { lat: 26.8467, lng: 80.9462, label: 'Lucknow' },
+  'kochi': { lat: 9.9312, lng: 76.2673, label: 'Kochi' },
+  'davangere': { lat: 14.4644, lng: 75.9218, label: 'Davangere' },
+  'ahmedabad': { lat: 23.0225, lng: 72.5714, label: 'Ahmedabad' },
+  'chandigarh': { lat: 30.7333, lng: 76.7794, label: 'Chandigarh' },
+};
+
+function resolveOperationalLocation(settingsList = []) {
+  const map = {};
+  for (const s of settingsList) {
+    if (s && s.key) map[s.key] = s.value;
+  }
+
+  const city = (map.platform_city || '').trim();
+  const address = (map.platform_address || '').trim();
+  let lat = parseFloat(map.platform_latitude);
+  let lng = parseFloat(map.platform_longitude);
+
+  if (isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0) {
+    const cityKey = city.toLowerCase();
+    const cityCoord = CITY_COORDINATES[cityKey];
+    if (cityCoord) {
+      lat = cityCoord.lat;
+      lng = cityCoord.lng;
+    }
+  }
+
+  const isConfigured = Boolean(city || (!isNaN(lat) && !isNaN(lng)));
+
+  return {
+    city: city || DEFAULT_OPERATIONAL_REGION.city,
+    address: address || (city ? `${city}, India` : DEFAULT_OPERATIONAL_REGION.address),
+    latitude: !isNaN(lat) ? lat : DEFAULT_OPERATIONAL_REGION.latitude,
+    longitude: !isNaN(lng) ? lng : DEFAULT_OPERATIONAL_REGION.longitude,
+    radiusKm: DEFAULT_OPERATIONAL_REGION.radiusKm,
+    isConfigured,
+  };
+}
 
 const DEFAULT_SETTINGS = [
   { key: 'platform_name', value: 'Torkk', category: 'general', label: 'Platform Name', description: 'Display name of the platform', dataType: 'string' },
   { key: 'platform_email', value: 'support@torkk.com', category: 'general', label: 'Support Email', description: 'Public support contact email', dataType: 'string' },
   { key: 'platform_phone', value: '+91 80 4567 8900', category: 'general', label: 'Support Phone', description: 'Public support contact phone', dataType: 'string' },
-  { key: 'platform_city', value: 'Bengaluru', category: 'general', label: 'Primary City', description: 'Default city for operations', dataType: 'string' },
+  { key: 'platform_city', value: DEFAULT_OPERATIONAL_REGION.city, category: 'general', label: 'Primary City', description: 'Default city/region for operations', dataType: 'string' },
+  { key: 'platform_address', value: DEFAULT_OPERATIONAL_REGION.address, category: 'general', label: 'Base Operational Address', description: 'Headquarters or central dispatch operations address', dataType: 'string' },
+  { key: 'platform_latitude', value: String(DEFAULT_OPERATIONAL_REGION.latitude), category: 'general', label: 'Operational Center Latitude', description: 'Default map center latitude for operations and Live Rides fallback', dataType: 'number' },
+  { key: 'platform_longitude', value: String(DEFAULT_OPERATIONAL_REGION.longitude), category: 'general', label: 'Operational Center Longitude', description: 'Default map center longitude for operations and Live Rides fallback', dataType: 'number' },
   { key: 'time_format', value: '12h', category: 'general', label: 'Time Format', description: 'Default time display format for the admin panel', dataType: 'string' },
   { key: 'date_format', value: 'dd/mm/yyyy', category: 'general', label: 'Date Format', description: 'Default date display format for the admin panel', dataType: 'string' },
 
@@ -49,7 +104,9 @@ exports.getSettings = async (req, res, next) => {
       grouped[s.category].push(s);
     }
 
-    res.json({ success: true, data: grouped });
+    const operationalLocation = resolveOperationalLocation(settings);
+
+    res.json({ success: true, data: grouped, operationalLocation });
   } catch (error) {
     next(error);
   }
@@ -64,9 +121,17 @@ exports.updateSettings = async (req, res, next) => {
 
     const updated = [];
     for (const { key, value } of settings) {
-      const existing = await prisma.platformSetting.findUnique({ where: { key } });
-      if (!existing) throw new AppError(`Setting "${key}" not found.`, 404);
-      const u = await prisma.platformSetting.update({ where: { key }, data: { value } });
+      const u = await prisma.platformSetting.upsert({
+        where: { key },
+        update: { value: String(value ?? '') },
+        create: {
+          key,
+          value: String(value ?? ''),
+          category: key.startsWith('platform_') ? 'general' : 'rides',
+          label: key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          dataType: key.includes('latitude') || key.includes('longitude') ? 'number' : 'string',
+        },
+      });
       updated.push(u);
     }
 

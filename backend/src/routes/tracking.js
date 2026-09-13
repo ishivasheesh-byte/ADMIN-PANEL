@@ -53,6 +53,7 @@ router.post('/telemetry', [
 router.use(authenticate);
 
 // Live locations
+router.get('/operational-location', authorizePermission('tracking.read'), trackingController.getOperationalLocation);
 router.get('/driver/:driverId', authorizePermission('tracking.read'), trackingController.getDriverLocation);
 router.get('/driver/:driverId/telemetry', authorizePermission('tracking.read'), trackingController.getLatestTelemetry);
 router.get('/drivers/online', authorizePermission('tracking.read'), trackingController.getAllOnlineLocations);

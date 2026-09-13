@@ -16,6 +16,7 @@ export default function SosAlerts() {
   const [events, setEvents] = useState([])
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
   const [page, setPage] = useState(1)
   const [pagination, setPagination] = useState(null)
@@ -46,9 +47,15 @@ export default function SosAlerts() {
         if (data.success) {
           setEvents(data.data)
           setPagination(data.pagination)
+          setLoadError('')
+        } else if (!silent) {
+          setLoadError('Unable to load SOS alerts')
         }
       } catch {
-        if (!silent) showToast('Failed to load SOS events', 'error')
+        if (!silent) {
+          setLoadError('Unable to load SOS alerts')
+          showToast('Failed to load SOS events', 'error')
+        }
       } finally {
         if (!silent) setLoading(false)
       }
@@ -57,12 +64,15 @@ export default function SosAlerts() {
   )
 
   useEffect(() => {
-    const refresh = () => {
+    const refreshLiveData = () => {
       fetchStats()
       fetchEvents(true)
     }
-    refresh()
-    const iv = setInterval(refresh, 8000)
+    // The first request must not be silent: it owns the initial loading state.
+    // A silent request previously left the skeleton visible until Refresh ran.
+    fetchStats()
+    fetchEvents()
+    const iv = setInterval(refreshLiveData, 8000)
     return () => clearInterval(iv)
   }, [fetchStats, fetchEvents])
 
@@ -242,10 +252,21 @@ export default function SosAlerts() {
         <div className="app-table-wrap border-0 rounded-none">
           {loading ? (
             <TableSkeleton rows={8} cols={6} />
+          ) : loadError ? (
+            <EmptyState
+              icon="error"
+              title="Unable to load SOS alerts"
+              description="The emergency alert list could not be loaded. Please try again."
+              actionText="Retry"
+              onAction={() => {
+                fetchEvents()
+                fetchStats()
+              }}
+            />
           ) : events.length === 0 ? (
             <EmptyState
               icon="verified_user"
-              title="No active emergencies"
+              title="No SOS alerts found"
               description="All clear. No SOS incidents match the current criteria."
               actionText={filterStatus ? 'Show All' : null}
               onAction={() => {

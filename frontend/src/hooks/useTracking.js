@@ -176,6 +176,16 @@ export function useTracking() {
     };
   }, [fetchOnlineDrivers, fetchLiveRides]);
 
+  const fetchOperationalLocation = useCallback(async () => {
+    try {
+      const { data } = await api.get('/tracking/operational-location');
+      return data.data;
+    } catch (err) {
+      console.error('Failed to fetch operational location:', err);
+      return null;
+    }
+  }, []);
+
   return {
     onlineDrivers,
     liveRides,
@@ -189,6 +199,7 @@ export function useTracking() {
     fetchNearbyDrivers,
     fetchLiveData,
     fetchSafetyStatus,
+    fetchOperationalLocation,
     searchRides,
     geocode,
     reverseGeocode,

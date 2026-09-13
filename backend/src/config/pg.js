@@ -12,13 +12,25 @@ function parseDatabaseUrl(url) {
   };
 }
 
-const cfg = process.env.DATABASE_URL ? parseDatabaseUrl(process.env.DATABASE_URL) : {
-  host: process.env.PGHOST || 'localhost',
-  port: parseInt(process.env.PGPORT, 10) || 5432,
-  user: process.env.PGUSER || 'postgres',
-  password: process.env.PGPASSWORD || 'Sonal@123',
-  database: process.env.PGDATABASE || 'torkk_db',
-};
+function getPostgresConfig() {
+  if (process.env.DATABASE_URL) {
+    return parseDatabaseUrl(process.env.DATABASE_URL);
+  }
+
+  if (process.env.PGPASSWORD === undefined || process.env.PGPASSWORD === null) {
+    throw new Error('PostgreSQL configuration error: Missing database credentials. Set DATABASE_URL or PGPASSWORD in environment variables.');
+  }
+
+  return {
+    host: process.env.PGHOST || 'localhost',
+    port: parseInt(process.env.PGPORT, 10) || 5432,
+    user: process.env.PGUSER || 'postgres',
+    password: process.env.PGPASSWORD,
+    database: process.env.PGDATABASE || 'torkk_db',
+  };
+}
+
+const cfg = getPostgresConfig();
 
 const pool = new Pool({
   ...cfg,

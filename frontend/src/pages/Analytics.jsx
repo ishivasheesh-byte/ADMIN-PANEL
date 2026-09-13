@@ -273,7 +273,6 @@ export default function Analytics() {
           </div>
           <div className="h-96 w-full relative">
             <MapView
-              center={{ lat: 28.6139, lng: 77.2090 }}
               zoom={11}
               drivers={liveDrivers.map((d) => ({ id: d.id, location: { lat: d.lat, lng: d.lng } }))}
               style={{ width: '100%', height: '100%' }}

@@ -20,13 +20,13 @@ export default function PageHeader({ title, description, icon, actions, eyebrow,
               {title}
             </h1>
             {badge && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-container text-secondary border border-outline-variant/60">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-container text-slate-700 dark:text-slate-300 border border-outline-variant/60">
                 {badge}
               </span>
             )}
           </div>
           {description && (
-            <p className="mt-1 max-w-3xl text-sm sm:text-[15px] text-secondary font-normal sm:font-medium leading-relaxed">
+            <p className="mt-1 max-w-3xl text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 font-normal sm:font-medium leading-relaxed">
               {description}
             </p>
           )}

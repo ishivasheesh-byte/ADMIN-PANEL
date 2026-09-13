@@ -113,68 +113,173 @@ async function getPlaceDetails(placeId) {
 }
 
 // ─── Routes (Directions) ────────────────────────────────────────
+function parseLatLng(loc) {
+  if (!loc) return null;
+  if (typeof loc === 'string') {
+    const parts = loc.split(',').map((p) => parseFloat(p.trim()));
+    if (parts.length >= 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1])) {
+      return { lat: parts[0], lng: parts[1] };
+    }
+  } else if (typeof loc === 'object' && loc.lat != null && loc.lng != null) {
+    const lat = parseFloat(loc.lat);
+    const lng = parseFloat(loc.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      return { lat, lng };
+    }
+  }
+  return null;
+}
+
+function formatDurationText(minutes) {
+  if (!minutes || minutes <= 0) return '1 min';
+  if (minutes >= 60) {
+    const hrs = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    return mins > 0 ? `${hrs} hr ${mins} min` : `${hrs} hr`;
+  }
+  return `${minutes} min`;
+}
+
 async function getRoute(origin, destination, options = {}) {
-  ensureApiKey();
-  const originStr = typeof origin === 'string' ? origin : `${origin.lat},${origin.lng}`;
-  const destStr = typeof destination === 'string' ? destination : `${destination.lat},${destination.lng}`;
+  const originCoord = parseLatLng(origin);
+  const destCoord = parseLatLng(destination);
 
-  const params = {
-    origin: originStr,
-    destination: destStr,
-    key: MAPS_API_KEY,
-    mode: options.mode || 'driving',
-    departure_time: options.departureTime || 'now',
-    traffic_model: options.trafficModel || 'best_guess',
-    alternatives: options.alternatives ? 'true' : 'false',
-  };
-
-  if (options.waypoints) {
-    params.waypoints = options.waypoints.map((w) =>
-      typeof w === 'string' ? w : `${w.lat},${w.lng}`
-    ).join('|');
+  if (!originCoord || !destCoord) {
+    return { status: 'INVALID_REQUEST', routes: [], message: 'Invalid origin or destination coordinates' };
   }
 
-  const { data } = await axios.get(`${MAPS_BASE}/directions/json`, { params });
+  // 1. Try Google Routes API v2 (modern computeRoutes endpoint)
+  if (MAPS_API_KEY && MAPS_API_KEY !== 'YOUR_GOOGLE_MAPS_API_KEY_HERE') {
+    try {
+      const response = await axios.post(
+        'https://routes.googleapis.com/directions/v2:computeRoutes',
+        {
+          origin: { location: { latLng: { latitude: originCoord.lat, longitude: originCoord.lng } } },
+          destination: { location: { latLng: { latitude: destCoord.lat, longitude: destCoord.lng } } },
+          travelMode: 'DRIVE',
+          routingPreference: options.departureTime === 'now' || !options.departureTime ? 'TRAFFIC_AWARE' : 'TRAFFIC_UNAWARE',
+        },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': MAPS_API_KEY,
+            'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.description',
+          },
+          timeout: 8000,
+        }
+      );
 
-  if (data.status !== 'OK' || !data.routes.length) {
-    return { status: data.status, routes: [] };
+      const routesList = response.data?.routes || [];
+      const route = routesList[0];
+      if (route) {
+        const distanceMeters = route.distanceMeters || 0;
+        const durationSec = parseInt(route.duration || '0', 10);
+        const distanceKm = +(distanceMeters / 1000).toFixed(1);
+        const durationMinutes = Math.max(1, Math.round(durationSec / 60));
+        const durationText = formatDurationText(durationMinutes);
+        const polyline = route.polyline?.encodedPolyline || null;
+
+        if (process.env.NODE_ENV !== 'production' || process.env.DEBUG_ROUTING) {
+          console.log(`[mapsService] Route Request:
+  origin: ${originCoord.lat}, ${originCoord.lng}
+  destination: ${destCoord.lat}, ${destCoord.lng}
+  provider: Google Routes
+  returned distance: ${distanceMeters} meters
+  returned duration: ${durationSec} seconds
+  converted distance: ${distanceKm} km
+  converted duration: ${durationMinutes} minutes`);
+        }
+
+        return {
+          status: 'OK',
+          source: 'google-routes',
+          distanceKm,
+          durationMinutes,
+          durationText,
+          polyline,
+          routes: routesList.map((r, i) => {
+            const rDistM = r.distanceMeters || 0;
+            const rDurS = parseInt(r.duration || '0', 10);
+            const rDistKm = +(rDistM / 1000).toFixed(1);
+            const rDurMin = Math.max(1, Math.round(rDurS / 60));
+            return {
+              summary: r.description || (i === 0 ? 'Fastest route' : `Alternative route ${i}`),
+              distance: { text: `${rDistKm} km`, value: rDistM },
+              duration: { text: formatDurationText(rDurMin), value: rDurS },
+              durationInTraffic: { text: formatDurationText(rDurMin), value: rDurS },
+              distanceKm: rDistKm,
+              durationMinutes: rDurMin,
+              startLocation: originCoord,
+              endLocation: destCoord,
+              polyline: r.polyline?.encodedPolyline || null,
+              steps: [],
+            };
+          }),
+        };
+      }
+    } catch (googleErr) {
+      console.warn('Google Routes API call failed, falling back to OSRM:', googleErr.response?.data || googleErr.message);
+    }
   }
 
-  return {
-    status: 'OK',
-    routes: data.routes.map((route) => {
-      const leg = route.legs[0];
+  // 2. Fallback to OpenStreetMap OSRM routing
+  try {
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originCoord.lng},${originCoord.lat};${destCoord.lng},${destCoord.lat}?overview=full&geometries=polyline`;
+    const osrmRes = await axios.get(osrmUrl, { timeout: 8000 });
+    const osrmRoutes = osrmRes.data?.routes || [];
+    const route = osrmRoutes[0];
+    if (route) {
+      const distanceMeters = Math.round(route.distance || 0);
+      const durationSec = Math.round(route.duration || 0);
+      const distanceKm = +(distanceMeters / 1000).toFixed(1);
+      const durationMinutes = Math.max(1, Math.round(durationSec / 60));
+      const durationText = formatDurationText(durationMinutes);
+      const polyline = route.geometry || null;
+
+      if (process.env.NODE_ENV !== 'production' || process.env.DEBUG_ROUTING) {
+        console.log(`[mapsService] Route Request:
+  origin: ${originCoord.lat}, ${originCoord.lng}
+  destination: ${destCoord.lat}, ${destCoord.lng}
+  provider: OSRM
+  returned distance: ${distanceMeters} meters
+  returned duration: ${durationSec} seconds
+  converted distance: ${distanceKm} km
+  converted duration: ${durationMinutes} minutes`);
+      }
+
       return {
-        summary: route.summary,
-        distance: {
-          text: leg.distance.text,
-          value: leg.distance.value, // meters
-        },
-        duration: {
-          text: leg.duration.text,
-          value: leg.duration.value, // seconds
-        },
-        durationInTraffic: leg.duration_in_traffic
-          ? { text: leg.duration_in_traffic.text, value: leg.duration_in_traffic.value }
-          : null,
-        startLocation: { lat: leg.start_location.lat, lng: leg.start_location.lng },
-        endLocation: { lat: leg.end_location.lat, lng: leg.end_location.lng },
-        startAddress: leg.start_address,
-        endAddress: leg.end_address,
-        polyline: route.overview_polyline.points,
-        steps: leg.steps.map((step) => ({
-          instruction: step.html_instructions?.replace(/<[^>]*>/g, ''),
-          distance: step.distance,
-          duration: step.duration,
-          startLocation: step.start_location,
-          endLocation: step.end_location,
-          polyline: step.polyline?.points,
-        })),
-        warnings: route.warnings,
-        bounds: route.bounds,
+        status: 'OK',
+        source: 'osrm',
+        distanceKm,
+        durationMinutes,
+        durationText,
+        polyline,
+        routes: osrmRoutes.map((r, i) => {
+          const rDistM = Math.round(r.distance || 0);
+          const rDurS = Math.round(r.duration || 0);
+          const rDistKm = +(rDistM / 1000).toFixed(1);
+          const rDurMin = Math.max(1, Math.round(rDurS / 60));
+          return {
+            summary: i === 0 ? 'Driving route via OSRM' : `OSRM Alternative ${i}`,
+            distance: { text: `${rDistKm} km`, value: rDistM },
+            duration: { text: formatDurationText(rDurMin), value: rDurS },
+            durationInTraffic: null,
+            distanceKm: rDistKm,
+            durationMinutes: rDurMin,
+            startLocation: originCoord,
+            endLocation: destCoord,
+            polyline: r.geometry || null,
+            steps: [],
+          };
+        }),
       };
-    }),
-  };
+    }
+  } catch (osrmErr) {
+    console.error('OSRM routing fallback failed:', osrmErr.message);
+  }
+
+
+  return { status: 'ZERO_RESULTS', routes: [], message: 'Routing unavailable' };
 }
 
 // ─── Distance Matrix ────────────────────────────────────────────

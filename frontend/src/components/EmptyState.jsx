@@ -15,14 +15,14 @@ export default function EmptyState({
         compact ? 'py-8' : 'py-14 sm:py-16'
       } ${className}`}
     >
-      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-surface-container flex items-center justify-center text-secondary mb-3.5 border border-outline-variant/50">
+      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-surface-container flex items-center justify-center text-slate-700 dark:text-slate-300 mb-3.5 border border-outline-variant/50">
         <Icon name={icon} size={compact ? 24 : 28} />
       </div>
       <h3 className="text-sm sm:text-base font-bold text-on-surface">
         {title}
       </h3>
       {description && (
-        <p className="mt-1 max-w-sm text-xs sm:text-sm text-secondary leading-relaxed">
+        <p className="mt-1 max-w-sm text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
           {description}
         </p>
       )}

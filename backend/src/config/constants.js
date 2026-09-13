@@ -219,4 +219,12 @@ module.exports = {
   PAGINATION: { DEFAULT_PAGE: 1, DEFAULT_LIMIT: 20, MAX_LIMIT: 100 },
 
   PLATFORM_FEE_PERCENT: 20,
+
+  DEFAULT_OPERATIONAL_REGION: {
+    city: 'Delhi NCR',
+    address: 'Connaught Place, New Delhi, Delhi NCR, India',
+    latitude: 28.6139,
+    longitude: 77.2090,
+    radiusKm: 65,
+  },
 };

@@ -199,7 +199,7 @@ export default function TopBar({ onMenuClick }) {
   return (
     <header className="sticky top-0 z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-outline-variant bg-surface/90 px-3 backdrop-blur-md sm:gap-4 sm:px-6 lg:ml-[260px] lg:px-8">
       {/* ── Left: brand (mobile only, sidebar is hidden below lg) ── */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0 lg:flex-1">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 lg:flex-initial shrink-0">
         <button
           onClick={onMenuClick}
           aria-label="Open menu"
@@ -213,14 +213,14 @@ export default function TopBar({ onMenuClick }) {
           </span>
           <span className="hidden sm:inline font-headline-md text-headline-md font-bold brand-gradient-text leading-none truncate">Torkk Admin</span>
         </div>
-        <div className="hidden min-w-0 items-center gap-2 lg:flex">
-          <span className="text-xs font-medium text-secondary">Workspace</span>
-          <Icon name="chevron_right" size={16} className="text-secondary/60" />
-          <span className="truncate text-sm font-semibold text-on-surface">{currentPage}</span>
+        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Workspace</span>
+          <Icon name="chevron_right" size={16} className="text-slate-600 dark:text-slate-400 shrink-0" />
+          <span className="text-sm font-semibold text-on-surface whitespace-nowrap">{currentPage}</span>
         </div>
       </div>
 
-      <div className="relative hidden min-w-0 flex-1 justify-center px-4 md:flex lg:max-w-[430px]">
+      <div className="relative hidden min-w-0 flex-1 justify-center px-3 md:flex md:max-w-[380px] lg:max-w-[480px] xl:max-w-[540px]">
         <div className="relative w-full">
           <Icon name="search" size={19} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-secondary" />
           <input
@@ -230,10 +230,10 @@ export default function TopBar({ onMenuClick }) {
             onFocus={() => setShowSearchResults(true)}
             onKeyDown={handleSearchKeyDown}
             aria-label="Search admin pages"
-            placeholder="Search"
-            className="app-input h-10 w-full rounded-full bg-surface-container-low pl-10 pr-20 text-xs shadow-none placeholder:text-secondary/75"
+            placeholder="Search operations, rides, drivers..."
+            className="app-input h-10 w-full rounded-full bg-surface-container-low pl-10 pr-12 text-xs shadow-none placeholder:text-secondary/75"
           />
-          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-outline-variant bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-secondary lg:block"></kbd>
+          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-outline-variant bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-secondary lg:block">/</kbd>
         </div>
       </div>
 
@@ -301,8 +301,8 @@ export default function TopBar({ onMenuClick }) {
           <span className="font-mono-data text-[12px] font-bold text-on-surface leading-none">{timeStr}</span>
           <span className="w-px h-3.5 bg-outline-variant"></span>
           <div className="text-right leading-tight">
-            <p className="text-[10px] text-secondary leading-none whitespace-nowrap">{dateStr}</p>
-            <p className="text-[9px] text-secondary/70 leading-none mt-0.5 capitalize whitespace-nowrap">{dayStr}</p>
+            <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-none whitespace-nowrap">{dateStr}</p>
+            <p className="text-[9px] text-slate-600 dark:text-slate-400 leading-none mt-0.5 capitalize whitespace-nowrap">{dayStr}</p>
           </div>
         </div>
 
@@ -408,27 +408,6 @@ export default function TopBar({ onMenuClick }) {
               </div>
             </div>
           )}
-        </div>
-
-        {/* Divider */}
-        <div className="h-8 w-px bg-outline-variant hidden sm:block"></div>
-
-        {/* Profile + Logout */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
-          {admin?.avatarUrl ? (
-            <img src={admin.avatarUrl} alt="Admin profile" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border border-outline-variant shrink-0" />
-          ) : (
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-xs shrink-0">
-              {admin?.name ? admin.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : 'A'}
-            </div>
-          )}
-          <button
-            onClick={logout}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-secondary hover:text-error hover:bg-surface-container-low transition-colors shrink-0"
-            title="Sign out"
-          >
-            <Icon name="logout" size={24} />
-          </button>
         </div>
       </div>
     </header>
