@@ -61,6 +61,7 @@ router.get('/drivers/nearby', authorizePermission('tracking.read'), [
   query('lat').isFloat(),
   query('lng').isFloat(),
   query('radiusKm').optional().isFloat({ min: 0.1, max: 100 }),
+  query('radius').optional().isFloat({ min: 0.1, max: 100 }),
   query('customerId').optional().trim(),
   validate,
 ], trackingController.findNearbyDrivers);

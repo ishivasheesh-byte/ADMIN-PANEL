@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import api from '../lib/api'
 import Icon from '../components/Icon'
 import { useSocket } from '../contexts/SocketContext'
+import { useToast } from '../contexts/ToastContext'
 import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
@@ -19,6 +20,7 @@ function getInitials(name) {
 
 export default function RideHistory() {
   const { socket } = useSocket()
+  const { addToast } = useToast()
   const [stats, setStats] = useState(null)
   const [rides, setRides] = useState([])
   const [loading, setLoading] = useState(true)
@@ -153,8 +155,9 @@ export default function RideHistory() {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
+      addToast('Ride history exported successfully', 'success')
     } catch {
-      alert('Failed to export history')
+      addToast('Failed to export history', 'error')
     }
   }
 
@@ -178,10 +181,11 @@ export default function RideHistory() {
         status: 'completed',
         notes: '',
       })
+      addToast('Manual trip entry logged successfully', 'success')
       fetchRides(page, searchQuery, sortBy, sortOrder, filters, limit)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to create manual entry')
+      addToast(err.response?.data?.message || 'Failed to create manual entry', 'error')
     } finally {
       setManualLoading(false)
     }

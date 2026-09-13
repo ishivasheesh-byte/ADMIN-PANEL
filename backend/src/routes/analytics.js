@@ -19,6 +19,7 @@ router.get('/booking-pattern', analyticsController.getBookingPattern);
 router.get('/top-routes', analyticsController.getTopRoutes);
 router.get('/city-breakdown', analyticsController.getCityBreakdown);
 router.get('/today-status', analyticsController.getTodayStatus);
+router.get('/carbon-emissions', analyticsController.getCarbonEmissions);
 router.get('/export', analyticsController.exportReport);
 
 // Existing endpoints preserved for Dashboard.jsx compatibility

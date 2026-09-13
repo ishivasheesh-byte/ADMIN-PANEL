@@ -232,9 +232,11 @@ app.use('/api/sos', sosRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/ratings', driverRatingRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/subscriptions/drivers', subscriptionRoutes);
 app.use('/api/auto-recharge', autoRechargeRoutes);
 app.use('/api/admin/fare', fareRoutes);
 app.use('/api/admin/notifications', adminNotificationRoutes);
+app.use('/api/admin-notifications', adminNotificationRoutes);
 
 // ─── API Documentation ──────────────────────────────────────────
 app.get('/api', (req, res) => {

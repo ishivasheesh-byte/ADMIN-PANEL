@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import api from '../lib/api'
 import Icon from '../components/Icon'
 import { useSocket } from '../contexts/SocketContext'
+import { useToast } from '../contexts/ToastContext'
 import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
@@ -38,6 +39,7 @@ function getInitials(name) {
 
 export default function RideRequests() {
   const { socket } = useSocket()
+  const { addToast } = useToast()
   const [activeTab, setActiveTab] = useState('active')
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
@@ -59,6 +61,7 @@ export default function RideRequests() {
   const [nearbyLoading, setNearbyLoading] = useState(false)
   const [selectedDriverId, setSelectedDriverId] = useState(null)
   const [assignLoading, setAssignLoading] = useState(false)
+  const [fleetSource, setFleetSource] = useState('nearby')
 
   const fetchRequests = useCallback(
     async (pageNum, search, tab, sort, order, silent = false) => {
@@ -155,24 +158,30 @@ export default function RideRequests() {
     setDrawerOpen(true)
   }
 
-  const openDispatch = async (ride) => {
-    setDispatchRide(ride)
-    setSelectedDriverId(null)
+  const loadDriversForDispatch = async (ride, source = 'nearby') => {
     setNearbyLoading(true)
-    setDispatchOpen(true)
+    setSelectedDriverId(null)
+    setFleetSource(source)
     try {
-      if (ride.originLat && ride.originLng) {
+      if (source === 'nearby' && (ride.originLat || ride.pickupLat) && (ride.originLng || ride.pickupLng)) {
+        const lat = ride.originLat || ride.pickupLat
+        const lng = ride.originLng || ride.pickupLng
         const { data } = await api.get(
-          `/tracking/drivers/nearby?lat=${ride.originLat}&lng=${ride.originLng}&radius=10&customerId=${ride.customerId}`
+          `/tracking/drivers/nearby?lat=${lat}&lng=${lng}&radiusKm=15&customerId=${ride.customerId || ''}`
         )
-        setNearbyDrivers(data.data?.drivers || data.data || [])
-      } else {
-        const { data } = await api.get('/drivers?status=online&available=true&limit=20')
-        setNearbyDrivers(data.data || [])
+        const driversList = data.data?.drivers || data.data || []
+        if (driversList.length > 0) {
+          setNearbyDrivers(driversList)
+          return
+        }
+        // If nearby returned 0, fallback to online fleet
+        setFleetSource('online')
       }
+      const { data } = await api.get('/drivers?status=online&available=true&limit=30')
+      setNearbyDrivers(data.data || [])
     } catch {
       try {
-        const { data } = await api.get('/drivers?status=online&available=true&limit=20')
+        const { data } = await api.get('/drivers?status=online&available=true&limit=30')
         setNearbyDrivers(data.data || [])
       } catch {
         setNearbyDrivers([])
@@ -182,16 +191,45 @@ export default function RideRequests() {
     }
   }
 
+  const openDispatch = async (ride) => {
+    setDispatchRide(ride)
+    setDispatchOpen(true)
+    await loadDriversForDispatch(ride, 'nearby')
+  }
+
   const handleAssignDriver = async () => {
-    if (!selectedDriverId || !dispatchRide) return
+    if (!selectedDriverId || !dispatchRide || assignLoading) return
+
+    // Gender check to provide immediate helpful feedback
+    const chosenDriver = nearbyDrivers.find((d) => d.id === selectedDriverId)
+    const driverGender = (chosenDriver?.gender || '').toLowerCase()
+    const customerGender = (dispatchRide.customerGender || dispatchRide.customer?.gender || '').toLowerCase()
+    if (driverGender === 'female' && customerGender && customerGender !== 'female') {
+      addToast({
+        type: 'system_alert',
+        title: 'Safety Policy Restriction',
+        message: `Female driver "${chosenDriver.name}" can only be assigned to female passengers.`,
+      })
+      return
+    }
+
     setAssignLoading(true)
     try {
       await api.post(`/rides/${dispatchRide.id}/assign-driver`, { driverId: selectedDriverId })
+      addToast({
+        type: 'ride_accepted',
+        title: 'Driver Dispatched',
+        message: `Assigned ${chosenDriver?.name || 'driver'} to Ride #${dispatchRide.rideNumber || dispatchRide.id}.`,
+      })
       setDispatchOpen(false)
       fetchRequests(page, searchQuery, activeTab, sortBy, sortOrder)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to assign driver')
+      addToast({
+        type: 'server_error',
+        title: 'Dispatch Failed',
+        message: err.response?.data?.message || 'Failed to assign driver',
+      })
     } finally {
       setAssignLoading(false)
     }
@@ -456,12 +494,17 @@ export default function RideRequests() {
       {/* Manual Dispatch Modal */}
       {dispatchOpen && dispatchRide && (
         <div className="app-modal-backdrop">
-          <div className="app-modal max-w-lg p-6 space-y-4">
+          <div className="app-modal max-w-xl p-6 space-y-4 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
               <div>
                 <h3 className="text-base font-bold text-on-surface">Manual Driver Dispatch</h3>
                 <p className="text-xs text-secondary">
-                  Assign available online driver to Trip #{dispatchRide.rideNumber || dispatchRide.id}
+                  Trip #{dispatchRide.rideNumber || dispatchRide.id} • Customer: {dispatchRide.customerName || dispatchRide.customer?.name || dispatchRide.customerPhone || 'Guest'}
+                  {(dispatchRide.customerGender || dispatchRide.customer?.gender) && (
+                    <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] bg-surface-container font-semibold uppercase text-secondary">
+                      {dispatchRide.customerGender || dispatchRide.customer?.gender}
+                    </span>
+                  )}
                 </p>
               </div>
               <button
@@ -473,45 +516,111 @@ export default function RideRequests() {
               </button>
             </div>
 
+            {/* Fleet Source Toggle */}
+            <div className="flex items-center gap-1.5 p-1 bg-surface-container-low rounded-xl text-xs border border-outline-variant/60">
+              <button
+                type="button"
+                onClick={() => loadDriversForDispatch(dispatchRide, 'nearby')}
+                className={`flex-1 py-1.5 px-3 rounded-lg font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                  fleetSource === 'nearby'
+                    ? 'bg-surface text-on-surface shadow-soft'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                <Icon name="near_me" size={15} />
+                <span>Nearby (GPS 15km)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => loadDriversForDispatch(dispatchRide, 'online')}
+                className={`flex-1 py-1.5 px-3 rounded-lg font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                  fleetSource === 'online'
+                    ? 'bg-surface text-on-surface shadow-soft'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                <Icon name="groups" size={15} />
+                <span>All Online Fleet</span>
+              </button>
+            </div>
+
             {nearbyLoading ? (
-              <div className="py-12 flex items-center justify-center">
+              <div className="py-12 flex items-center justify-center flex-1">
                 <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
               </div>
             ) : nearbyDrivers.length === 0 ? (
-              <div className="py-8 text-center text-xs text-secondary">
-                No active online drivers available in the vicinity.
+              <div className="py-8 text-center text-xs text-secondary space-y-2 flex-1 flex flex-col items-center justify-center">
+                <Icon name="person_search" size={28} className="text-secondary/50" />
+                <p>No available drivers found {fleetSource === 'nearby' ? 'within 15km radius' : 'online right now'}.</p>
+                {fleetSource === 'nearby' && (
+                  <button
+                    type="button"
+                    onClick={() => loadDriversForDispatch(dispatchRide, 'online')}
+                    className="text-xs text-primary font-semibold hover:underline"
+                  >
+                    Search all online drivers instead
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="space-y-2 max-h-64 overflow-y-auto custom-scrollbar">
-                {nearbyDrivers.map((driver) => (
-                  <div
-                    key={driver.id}
-                    onClick={() => setSelectedDriverId(driver.id)}
-                    className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                      selectedDriverId === driver.id
-                        ? 'border-primary bg-primary-container/20 ring-2 ring-primary/20'
-                        : 'border-outline-variant/60 bg-surface-container-low hover:border-outline-variant'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center font-bold text-xs text-secondary">
-                        {getInitials(driver.name)}
+              <div className="space-y-2.5 max-h-72 overflow-y-auto custom-scrollbar pr-1 flex-1">
+                {nearbyDrivers.map((driver) => {
+                  const driverGender = (driver.gender || '').toLowerCase()
+                  const custGender = (dispatchRide.customerGender || dispatchRide.customer?.gender || '').toLowerCase()
+                  const isRestricted = driverGender === 'female' && custGender && custGender !== 'female'
+
+                  return (
+                    <div
+                      key={driver.id}
+                      onClick={() => !isRestricted && setSelectedDriverId(driver.id)}
+                      className={`p-3.5 rounded-xl border flex items-center justify-between transition-all ${
+                        isRestricted
+                          ? 'opacity-60 border-outline-variant/40 bg-surface-container/20 cursor-not-allowed'
+                          : selectedDriverId === driver.id
+                          ? 'border-primary bg-primary-container/20 ring-2 ring-primary/20 cursor-pointer'
+                          : 'border-outline-variant/60 bg-surface-container-low hover:border-outline-variant cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0 pr-2">
+                        <div className="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center font-bold text-xs text-secondary shrink-0">
+                          {getInitials(driver.name)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <p className="text-xs font-bold text-on-surface truncate">{driver.name}</p>
+                            {driver.gender && (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-container text-secondary capitalize">
+                                {driver.gender}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-secondary truncate mt-0.5">
+                            {driver.distance != null ? `${Number(driver.distance).toFixed(1)} km away` : 'Online'} • {driver.phone}
+                          </p>
+                          {(driver.vehicle?.model || driver.vehicleModel) && (
+                            <p className="text-[10px] text-secondary font-mono mt-0.5">
+                              {driver.vehicle?.model || driver.vehicleModel} • {driver.vehicle?.plateNumber || driver.vehiclePlateNumber || 'No Plate'}
+                              {(driver.vehicle?.vehicleType || driver.vehicleType) && ` • ${driver.vehicle?.vehicleType || driver.vehicleType}`}
+                            </p>
+                          )}
+                          {isRestricted && (
+                            <p className="text-[10px] text-red-500 font-semibold mt-0.5">
+                              Safety Policy: Female drivers exclusively serve female passengers.
+                            </p>
+                          )}
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-xs font-bold text-on-surface">{driver.name}</p>
-                        <p className="text-[10px] text-secondary">
-                          {driver.distance != null ? `${Number(driver.distance).toFixed(1)} km away` : 'Online'} •{' '}
-                          {driver.phone}
-                        </p>
+                      <div className="text-right shrink-0">
+                        <span className="text-xs font-bold text-amber-500 flex items-center gap-0.5 justify-end">
+                          {Number(driver.avgRating || 5).toFixed(1)} ★
+                        </span>
+                        <span className="text-[10px] text-secondary block mt-1">
+                          {driver.distance != null ? `${Number(driver.distance).toFixed(1)} km` : 'Fleet'}
+                        </span>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <span className="text-xs font-bold text-amber-500">
-                        {Number(driver.avgRating || 5).toFixed(1)} ★
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
 
@@ -527,9 +636,10 @@ export default function RideRequests() {
                 type="button"
                 disabled={!selectedDriverId || assignLoading}
                 onClick={handleAssignDriver}
-                className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl shadow-soft disabled:opacity-40"
+                className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl shadow-soft disabled:opacity-40 flex items-center gap-1.5"
               >
-                {assignLoading ? 'Assigning...' : 'Dispatch Selected Driver'}
+                {assignLoading && <div className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />}
+                <span>{assignLoading ? 'Assigning...' : 'Dispatch Selected Driver'}</span>
               </button>
             </div>
           </div>
@@ -559,7 +669,7 @@ export default function RideRequests() {
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1 space-y-6 text-xs">
+            <div className="p-6 overflow-y-auto flex-1 space-y-5 text-xs">
               <div className="flex items-center justify-between bg-surface-container-low p-4 rounded-xl border border-outline-variant/60">
                 <div>
                   <span className="text-[10px] text-secondary uppercase font-bold">Fare Estimate</span>
@@ -570,6 +680,49 @@ export default function RideRequests() {
                 <StatusBadge status={selectedRide.status} />
               </div>
 
+              {/* Customer Info Card */}
+              <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/60 space-y-2">
+                <span className="text-[10px] text-secondary font-bold uppercase block">Customer Details</span>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-semibold text-on-surface">
+                      {selectedRide.customerName || selectedRide.customer?.name || selectedRide.customerPhone || 'Guest'}
+                    </p>
+                    <p className="text-[11px] text-secondary mt-0.5">
+                      {selectedRide.customerPhone || selectedRide.customer?.phone || 'No phone'}
+                    </p>
+                  </div>
+                  {selectedRide.customerRating && (
+                    <span className="text-xs font-bold text-amber-500">
+                      {Number(selectedRide.customerRating).toFixed(1)} ★
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Driver Info Card if assigned */}
+              {(selectedRide.driverId || selectedRide.driver) && (
+                <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/60 space-y-2">
+                  <span className="text-[10px] text-secondary font-bold uppercase block">Assigned Driver</span>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold text-on-surface">
+                        {selectedRide.driverName || selectedRide.driver?.name || `Driver #${selectedRide.driverId}`}
+                      </p>
+                      <p className="text-[11px] text-secondary mt-0.5">
+                        {selectedRide.driverPhone || selectedRide.driver?.phone || '—'}
+                      </p>
+                      {(selectedRide.vehicleModel || selectedRide.driver?.vehicle?.model) && (
+                        <p className="text-[10px] font-mono text-secondary mt-0.5">
+                          {selectedRide.vehicleModel || selectedRide.driver?.vehicle?.model} • {selectedRide.vehiclePlateNumber || selectedRide.plateNumber || selectedRide.driver?.vehicle?.plateNumber || 'No Plate'}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Trip Route */}
               <div className="space-y-3">
                 <h5 className="font-bold text-secondary uppercase tracking-wider text-[10px]">Trip Route</h5>
                 <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/60 space-y-3">
@@ -611,6 +764,23 @@ export default function RideRequests() {
                 </div>
               )}
             </div>
+
+            {/* Drawer Action Bar */}
+            {['pending', 'searching', 'driver_assigned', 'accepted'].includes(selectedRide.status) && (
+              <div className="p-4 border-t border-outline-variant/60 bg-surface-container-low/50">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false)
+                    openDispatch(selectedRide)
+                  }}
+                  className="w-full app-button app-button-primary py-2.5 text-xs font-bold rounded-xl flex items-center justify-center gap-2 shadow-soft"
+                >
+                  <Icon name="local_taxi" size={16} />
+                  <span>{selectedRide.driverId ? 'Reassign Driver' : 'Manual Dispatch Driver'}</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

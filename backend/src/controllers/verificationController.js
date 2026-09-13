@@ -18,7 +18,7 @@ function extractDocumentUrl(extractedData) {
     }
   }
   if (typeof data !== 'object' || data === null) return null;
-  return data.documentUrl || data.url || data.secure_url || data.fileUrl || null;
+  return data.documentUrl || data.url || data.secure_url || data.fileUrl || data.document_url || data.file_url || null;
 }
 
 function toFrontendDocType(type) {
@@ -28,6 +28,7 @@ function toFrontendDocType(type) {
   if (upper === 'AADHAAR' || upper === 'AADHAR') return 'aadhaar';
   if (upper === 'RC_BOOK' || upper === 'RC') return 'rc_book';
   if (upper === 'POLICE_CLEARANCE' || upper === 'POLICE') return 'police_clearance';
+  if (upper === 'INSURANCE' || upper === 'VEHICLE_INSURANCE') return 'insurance';
   return type.toLowerCase();
 }
 
@@ -38,6 +39,7 @@ function toDbDocType(type) {
   if (lower === 'aadhaar' || lower === 'aadhar') return 'AADHAAR';
   if (lower === 'rc' || lower === 'rc_book') return 'RC_BOOK';
   if (lower === 'police' || lower === 'police_clearance') return 'POLICE_CLEARANCE';
+  if (lower === 'insurance' || lower === 'vehicle_insurance') return 'INSURANCE';
   return type.toUpperCase();
 }
 
@@ -118,9 +120,12 @@ exports.getStats = async (req, res, next) => {
   try {
     const stats = await q1(`
       SELECT
+        (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'PENDING') AS "waitingReview",
         (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'PENDING') AS "pendingReview",
-        (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'APPROVED') AS "approvedToday",
-        (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'REJECTED') AS "rejectedFlags"
+        (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'APPROVED' AND uploaded_at >= CURRENT_DATE) AS "approvedToday",
+        (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'REJECTED') AS "rejected",
+        (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'REJECTED') AS "rejectedFlags",
+        (SELECT count(DISTINCT d.id)::int FROM drivers d LEFT JOIN driver_documents dd ON dd.driver_id = d.id WHERE dd.doc_id IS NULL) AS "documentsMissing"
     `);
     res.json({ success: true, data: stats });
   } catch (error) {
@@ -131,6 +136,7 @@ exports.getStats = async (req, res, next) => {
 exports.getByDriver = async (req, res, next) => {
   try {
     const driverId = parseInt(req.params.driverId, 10);
+    if (isNaN(driverId)) throw new AppError('Invalid driver ID.', 400);
     const driver = await q1(`
       SELECT d.id, d.full_name AS "name", d.email, d.phone, d.gender,
         d.profile_photo_url AS "profilePhotoUrl", COALESCE(d.is_verified, FALSE) AS "isVerified",

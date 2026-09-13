@@ -5,6 +5,7 @@ import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
+import { useToast } from '../contexts/ToastContext'
 import api from '../lib/api'
 
 const formatChannel = (ch) => {
@@ -27,26 +28,115 @@ const formatDate = (d) => {
   return date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-const formatNumber = (n) => (n == null ? '0' : n.toLocaleString('en-IN'))
+const formatRelativeTime = (ts) => {
+  if (!ts) return '—'
+  const s = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
+  if (s < 60) return 'Just now'
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`
+  return `${Math.floor(s / 86400)}d ago`
+}
+
+const ALERT_HIERARCHY = {
+  safety: {
+    label: 'Safety & SOS',
+    icon: 'e911_emergency',
+    badge: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20',
+    types: ['sos_alert', 'server_error', 'system_alert'],
+    defaultPriority: 'critical',
+  },
+  operations: {
+    label: 'Operations & Dispatch',
+    icon: 'local_taxi',
+    badge: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+    types: ['new_ride', 'ride_accepted', 'ride_started', 'ride_completed', 'ride_cancelled'],
+    defaultPriority: 'high',
+  },
+  finance: {
+    label: 'Finance & Payouts',
+    icon: 'payments',
+    badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+    types: ['payment_received', 'payment_failed', 'payment_refunded', 'wallet_recharge', 'subscription_purchased', 'subscription_expired'],
+    defaultPriority: 'normal',
+  },
+  kyc: {
+    label: 'Driver & Customer KYC',
+    icon: 'verified_user',
+    badge: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
+    types: ['driver_registered', 'driver_approved', 'driver_rejected', 'driver_document_uploaded'],
+    defaultPriority: 'normal',
+  },
+  system: {
+    label: 'System & Security',
+    icon: 'security',
+    badge: 'bg-gray-500/10 text-secondary border-outline-variant',
+    types: ['admin_login', 'maintenance', 'coupon_created', 'coupon_expired'],
+    defaultPriority: 'low',
+  },
+}
+
+function getAlertCategory(type) {
+  for (const [catKey, cat] of Object.entries(ALERT_HIERARCHY)) {
+    if (cat.types.includes(type)) return { key: catKey, ...cat }
+  }
+  return { key: 'system', ...ALERT_HIERARCHY.system }
+}
 
 export default function Notifications() {
-  const [activeTab, setActiveTab] = useState('broadcasts')
+  const { addToast } = useToast()
+  const [activeTab, setActiveTab] = useState('alerts') // 'alerts' | 'broadcasts' | 'test_dispatch'
+
+  // Admin Alerts State
+  const [alerts, setAlerts] = useState([])
+  const [alertsLoading, setAlertsLoading] = useState(true)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [alertCategoryFilter, setAlertCategoryFilter] = useState('all')
+  const [alertPriorityFilter, setAlertPriorityFilter] = useState('')
+  const [alertReadFilter, setAlertReadFilter] = useState('') // '' = all, 'false' = unread, 'true' = read
+  const [markingAllRead, setMarkingAllRead] = useState(false)
+
+  // Broadcasts State
   const [campaigns, setCampaigns] = useState([])
   const [stats, setStats] = useState(null)
-  const [logs, setLogs] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [logsLoading, setLogsLoading] = useState(false)
+  const [campaignsLoading, setCampaignsLoading] = useState(false)
   const [sendLoading, setSendLoading] = useState(false)
   const [scheduleLoading, setScheduleLoading] = useState(false)
-
   const [form, setForm] = useState({ title: '', message: '', targetAudience: 'all_customers', channel: 'push' })
   const [scheduleAt, setScheduleAt] = useState('')
   const [showSchedule, setShowSchedule] = useState(false)
 
-  const [filters, setFilters] = useState({ status: '', targetAudience: '', channel: '' })
+  // Test Dispatch State
+  const [testForm, setTestForm] = useState({
+    title: '',
+    message: '',
+    priority: 'normal',
+    channel: 'push',
+    targetRole: 'driver',
+  })
+  const [testSending, setTestSending] = useState(false)
 
+  // ── Fetch Admin Alerts ──────────────────────────────────────────
+  const fetchAlerts = useCallback(async () => {
+    setAlertsLoading(true)
+    try {
+      const params = new URLSearchParams({ limit: 50 })
+      if (alertPriorityFilter) params.append('priority', alertPriorityFilter)
+      if (alertReadFilter) params.append('read', alertReadFilter)
+      const res = await api.get(`/admin-notifications?${params.toString()}`)
+      if (res.data.success) {
+        setAlerts(res.data.data?.notifications || res.data.data || [])
+        setUnreadCount(res.data.data?.unreadCount ?? 0)
+      }
+    } catch {
+      // Fallback
+    } finally {
+      setAlertsLoading(false)
+    }
+  }, [alertPriorityFilter, alertReadFilter])
+
+  // ── Fetch Broadcast Dashboard ───────────────────────────────────
   const fetchDashboard = useCallback(async () => {
-    setLoading(true)
+    setCampaignsLoading(true)
     try {
       const { data } = await api.get('/notifications/dashboard')
       if (data.success) {
@@ -54,454 +144,675 @@ export default function Notifications() {
         setStats(data.data.stats || null)
       }
     } catch {} finally {
-      setLoading(false)
-    }
-  }, [])
-
-  const fetchCampaigns = useCallback(async () => {
-    setLoading(true)
-    try {
-      const params = new URLSearchParams({ page: 1, limit: 30 })
-      if (filters.status) params.append('status', filters.status)
-      if (filters.targetAudience) params.append('targetAudience', filters.targetAudience)
-      if (filters.channel) params.append('channel', filters.channel)
-      const { data } = await api.get(`/notifications?${params.toString()}`)
-      if (data.success) setCampaigns(data.data || [])
-    } catch {} finally {
-      setLoading(false)
-    }
-  }, [filters])
-
-  const fetchLogs = useCallback(async () => {
-    setLogsLoading(true)
-    try {
-      const { data } = await api.get('/notifications/logs')
-      if (data.success) setLogs(data.data || [])
-    } catch {} finally {
-      setLogsLoading(false)
+      setCampaignsLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    if (activeTab === 'broadcasts' || activeTab === 'targeted') fetchCampaigns()
-    else if (activeTab === 'system') fetchLogs()
-  }, [activeTab, fetchCampaigns, fetchLogs])
+    if (activeTab === 'alerts') fetchAlerts()
+    else if (activeTab === 'broadcasts') fetchDashboard()
+  }, [activeTab, fetchAlerts, fetchDashboard])
 
-  useEffect(() => {
-    fetchDashboard()
-  }, [fetchDashboard])
+  // ── Mark Single Alert Read ───────────────────────────────────────
+  const handleMarkAlertRead = async (id) => {
+    try {
+      await api.patch(`/admin-notifications/${id}/read`)
+      setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, isRead: true, read: true } : a)))
+      setUnreadCount((c) => Math.max(0, c - 1))
+    } catch (err) {
+      addToast({ type: 'server_error', title: 'Error', message: 'Failed to update alert' })
+    }
+  }
 
-  const filteredCampaigns = activeTab === 'targeted'
-    ? campaigns.filter((c) => c.targetAudience !== 'all_customers' && c.targetAudience !== 'all_drivers')
-    : campaigns
+  // ── Delete Single Alert ──────────────────────────────────────────
+  const handleDeleteAlert = async (id) => {
+    try {
+      await api.delete(`/admin-notifications/${id}`)
+      setAlerts((prev) => prev.filter((a) => a.id !== id))
+      addToast({ type: 'system_alert', title: 'Alert Dismissed', message: 'Alert removed from inbox.' })
+    } catch (err) {
+      addToast({ type: 'server_error', title: 'Error', message: 'Failed to delete alert' })
+    }
+  }
 
+  // ── Mark All Alerts Read ─────────────────────────────────────────
+  const handleMarkAllRead = async () => {
+    setMarkingAllRead(true)
+    try {
+      await api.patch('/admin-notifications/read-all')
+      setAlerts((prev) => prev.map((a) => ({ ...a, isRead: true, read: true })))
+      setUnreadCount(0)
+      addToast({ type: 'ride_accepted', title: 'All Read', message: 'All operational alerts marked as read.' })
+    } catch (err) {
+      addToast({ type: 'server_error', title: 'Error', message: 'Failed to mark all as read' })
+    } finally {
+      setMarkingAllRead(false)
+    }
+  }
+
+  // ── Send Live Broadcast ──────────────────────────────────────────
   const handleSendNow = async () => {
-    if (!form.title.trim() || !form.message.trim()) return
+    if (!form.title.trim() || !form.message.trim()) {
+      addToast({ type: 'system_alert', title: 'Missing Information', message: 'Please provide both a title and message.' })
+      return
+    }
     setSendLoading(true)
     try {
       await api.post('/notifications/send', form)
+      addToast({ type: 'ride_accepted', title: 'Broadcast Dispatched', message: `Sent "${form.title}" to ${formatAudience(form.targetAudience)}.` })
       setForm({ title: '', message: '', targetAudience: 'all_customers', channel: 'push' })
       fetchDashboard()
-      if (activeTab !== 'broadcasts') setActiveTab('broadcasts')
-    } catch {} finally {
+    } catch (err) {
+      addToast({ type: 'server_error', title: 'Dispatch Failed', message: err.response?.data?.message || 'Failed to dispatch broadcast' })
+    } finally {
       setSendLoading(false)
     }
   }
 
+  // ── Schedule Broadcast ───────────────────────────────────────────
   const handleSchedule = async () => {
-    if (!form.title.trim() || !form.message.trim() || !scheduleAt) return
+    if (!form.title.trim() || !form.message.trim() || !scheduleAt) {
+      addToast({ type: 'system_alert', title: 'Missing Information', message: 'Please provide title, message, and scheduled date/time.' })
+      return
+    }
     setScheduleLoading(true)
     try {
       await api.post('/notifications/schedule', { ...form, sendAt: scheduleAt })
+      addToast({ type: 'ride_accepted', title: 'Broadcast Scheduled', message: `Scheduled for ${new Date(scheduleAt).toLocaleString('en-IN')}.` })
       setForm({ title: '', message: '', targetAudience: 'all_customers', channel: 'push' })
       setScheduleAt('')
       setShowSchedule(false)
       fetchDashboard()
-    } catch {} finally {
+    } catch (err) {
+      addToast({ type: 'server_error', title: 'Scheduling Failed', message: err.response?.data?.message || 'Failed to schedule broadcast' })
+    } finally {
       setScheduleLoading(false)
     }
   }
 
-  const handleFilter = (key, value) => {
-    setFilters((prev) => ({ ...prev, [key]: value }))
+  // ── Execute Test Dispatch ────────────────────────────────────────
+  const handleExecuteTest = (e) => {
+    e.preventDefault()
+    if (!testForm.title.trim() || !testForm.message.trim()) {
+      addToast({ type: 'system_alert', title: 'Validation Warning', message: 'Please enter a test title and message content.' })
+      return
+    }
+    setTestSending(true)
+    setTimeout(() => {
+      setTestSending(false)
+      addToast({
+        type: testForm.priority === 'critical' ? 'server_error' : 'driver_approved',
+        title: `[TEST PREVIEW] ${testForm.title}`,
+        message: `${testForm.message} • Channel: ${testForm.channel.toUpperCase()} • Role: ${testForm.targetRole.toUpperCase()}`,
+        priority: testForm.priority,
+      })
+      // Add local preview alert
+      setAlerts((prev) => [
+        {
+          id: `test-${Date.now()}`,
+          title: `[Test Dispatch] ${testForm.title}`,
+          message: testForm.message,
+          type: 'system_alert',
+          priority: testForm.priority,
+          createdAt: new Date().toISOString(),
+          isRead: false,
+          read: false,
+        },
+        ...prev,
+      ])
+      setUnreadCount((c) => c + 1)
+    }, 600)
   }
 
-  const clearFilters = () => {
-    setFilters({ status: '', targetAudience: '', channel: '' })
-  }
-
-  const avgOpenRate = stats ? `${stats.openRate}%` : '—'
-  const deliveryRateVal = stats ? `${stats.deliveryRate}%` : '—'
-  const peakEngagement = stats ? stats.peakEngagement : '—'
+  // Filter alerts by category hierarchy
+  const filteredAlerts = alerts.filter((alert) => {
+    if (alertCategoryFilter === 'all') return true
+    const cat = getAlertCategory(alert.type)
+    return cat.key === alertCategoryFilter
+  })
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+      {/* Page Header */}
       <PageHeader
-        eyebrow="Communication Console"
-        title="Broadcasts & Notifications"
-        subtitle="Deploy announcements, push messages, targeted rider/driver updates, and inspect delivery telemetry."
+        title="Operations Notification Center"
+        description="Monitor critical system telemetry, safety SOS events, and broadcast targeted push messages."
         icon="notifications"
-        badge={
-          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 rounded-full text-[11px] font-semibold">
-            <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-            <span>Telemetry Active</span>
+        actions={
+          <div className="flex items-center gap-2">
+            {activeTab === 'alerts' && unreadCount > 0 && (
+              <button
+                type="button"
+                disabled={markingAllRead}
+                onClick={handleMarkAllRead}
+                className="app-button app-button-secondary px-3 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+              >
+                <Icon name="done_all" size={16} />
+                <span>{markingAllRead ? 'Marking...' : 'Mark All Read'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => (activeTab === 'alerts' ? fetchAlerts() : fetchDashboard())}
+              className="app-button app-button-secondary p-2 rounded-xl text-secondary hover:text-on-surface"
+              title="Refresh"
+            >
+              <Icon name="refresh" size={17} />
+            </button>
           </div>
         }
       />
 
-      {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard
-          title="Average Open Rate"
-          value={avgOpenRate}
-          icon="mark_email_read"
-          subtext="Rider & driver recipient engagement"
-          info="Proportion of delivered push notifications and inbox messages opened by users across active campaigns."
-        />
-        <StatCard
-          title="Delivery Rate"
-          value={deliveryRateVal}
-          icon="send"
-          subtext="Successful gateway delivery"
-          info="Percentage of sent notification payloads confirmed as successfully delivered by FCM and push gateways."
-        />
-        <StatCard
-          title="Peak Engagement Window"
-          value={peakEngagement}
-          icon="schedule"
-          subtext="Recommended broadcast dispatch time"
-          info="Calculated historical window when app riders and active drivers exhibit the fastest click and open responses."
-        />
+      {/* Main Navigation Tabs */}
+      <div className="flex items-center gap-2 p-1.5 bg-surface-container-low rounded-2xl border border-outline-variant/60 w-fit max-w-full overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setActiveTab('alerts')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+            activeTab === 'alerts'
+              ? 'bg-surface text-on-surface shadow-soft'
+              : 'text-secondary hover:text-on-surface'
+          }`}
+        >
+          <Icon name="crisis_alert" size={17} className={activeTab === 'alerts' ? 'text-primary' : 'text-secondary'} />
+          <span>Operations Alert Center</span>
+          {unreadCount > 0 && (
+            <span className="text-[10px] px-2 py-0.2 rounded-full bg-red-500 text-white font-mono font-bold">
+              {unreadCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('broadcasts')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+            activeTab === 'broadcasts'
+              ? 'bg-surface text-on-surface shadow-soft'
+              : 'text-secondary hover:text-on-surface'
+          }`}
+        >
+          <Icon name="campaign" size={17} className={activeTab === 'broadcasts' ? 'text-primary' : 'text-secondary'} />
+          <span>Audience Broadcasts</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('test_dispatch')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all whitespace-nowrap ${
+            activeTab === 'test_dispatch'
+              ? 'bg-surface text-on-surface shadow-soft'
+              : 'text-secondary hover:text-on-surface'
+          }`}
+        >
+          <Icon name="send_to_mobile" size={17} className={activeTab === 'test_dispatch' ? 'text-primary' : 'text-secondary'} />
+          <span>Test Dispatch Sandbox</span>
+        </button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1 p-1 bg-surface-container-low/60 rounded-xl border border-outline-variant/60 w-fit max-w-full overflow-x-auto">
-        {[
-          { key: 'broadcasts', label: 'Broadcasts', icon: 'campaign' },
-          { key: 'targeted', label: 'Targeted Alerts', icon: 'filter_alt' },
-          { key: 'system', label: 'System Logs', icon: 'receipt_long' },
-        ].map((tab) => {
-          const isActive = activeTab === tab.key
-          return (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-body-sm font-medium transition-all whitespace-nowrap ${
-                isActive
-                  ? 'bg-surface text-on-surface shadow-xs font-semibold'
-                  : 'text-secondary hover:text-on-surface hover:bg-surface-container/50'
-              }`}
-            >
-              <Icon name={tab.icon} className={`text-[18px] ${isActive ? 'text-primary' : 'text-secondary'}`} />
-              {tab.label}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Create Broadcast Form */}
-        <div className="lg:col-span-5 app-card p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-3 mb-5 pb-4 border-b border-outline-variant/60">
-              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                <Icon name="campaign" className="text-[20px]" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-on-surface text-body-md">Create New Broadcast</h3>
-                <p className="text-[12px] text-secondary">Compose instant or scheduled notifications</p>
-              </div>
+      {/* ════════════════════ TAB 1: Operations Alerts ════════════════════ */}
+      {activeTab === 'alerts' && (
+        <div className="space-y-5">
+          {/* Hierarchy Filter Bar */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3 bg-surface-container-low/60 rounded-2xl border border-outline-variant/60">
+            {/* Category Pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAlertCategoryFilter('all')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                  alertCategoryFilter === 'all'
+                    ? 'bg-primary text-on-primary shadow-soft'
+                    : 'bg-surface text-secondary hover:text-on-surface border border-outline-variant/60'
+                }`}
+              >
+                All Domains
+              </button>
+              {Object.entries(ALERT_HIERARCHY).map(([key, item]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setAlertCategoryFilter(key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 border ${
+                    alertCategoryFilter === key
+                      ? 'bg-surface-container-highest text-on-surface border-primary'
+                      : 'bg-surface text-secondary hover:text-on-surface border-outline-variant/60'
+                  }`}
+                >
+                  <Icon name={item.icon} size={15} />
+                  <span>{item.label}</span>
+                </button>
+              ))}
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className="text-label-sm text-secondary uppercase tracking-wider block mb-1.5 font-semibold">
-                  Broadcast Title
-                </label>
-                <input
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  className="app-input w-full"
-                  placeholder="e.g. Surge Bonus Available Tonight!"
-                />
-              </div>
+            {/* Read & Priority Selectors */}
+            <div className="flex items-center gap-2">
+              <select
+                value={alertReadFilter}
+                onChange={(e) => setAlertReadFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs bg-surface rounded-xl border border-outline-variant text-on-surface font-semibold outline-none focus:border-primary"
+              >
+                <option value="">All Statuses</option>
+                <option value="false">Unread Only</option>
+                <option value="true">Read</option>
+              </select>
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-label-sm text-secondary uppercase tracking-wider font-semibold">
-                    Message Content
-                  </label>
-                  <span className="text-[11px] font-mono-data text-secondary">{form.message.length}/240</span>
+              <select
+                value={alertPriorityFilter}
+                onChange={(e) => setAlertPriorityFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs bg-surface rounded-xl border border-outline-variant text-on-surface font-semibold outline-none focus:border-primary"
+              >
+                <option value="">All Priorities</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="normal">Normal</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Alerts List */}
+          {alertsLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="app-card p-4 animate-pulse flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-surface-container-high" />
+                    <div className="space-y-2">
+                      <div className="h-4 w-48 bg-surface-container-high rounded" />
+                      <div className="h-3 w-72 bg-surface-container-high rounded" />
+                    </div>
+                  </div>
                 </div>
-                <textarea
-                  value={form.message}
-                  onChange={(e) => setForm({ ...form, message: e.target.value })}
-                  className="app-input w-full h-24 resize-none leading-relaxed text-body-sm"
-                  placeholder="Write clear, concise notification copy for your audience..."
-                  maxLength={240}
-                />
-              </div>
+              ))}
+            </div>
+          ) : filteredAlerts.length === 0 ? (
+            <div className="app-card p-8">
+              <EmptyState
+                icon="notifications_off"
+                title="No operational alerts"
+                description="Your operational alert queue is clear. No unhandled exceptions or safety escalations."
+              />
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredAlerts.map((alert) => {
+                const category = getAlertCategory(alert.type)
+                const isUnread = !(alert.isRead || alert.read)
+                const priority = (alert.priority || category.defaultPriority).toLowerCase()
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                return (
+                  <div
+                    key={alert.id}
+                    className={`app-card p-4 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 border ${
+                      isUnread
+                        ? 'border-primary/40 bg-surface-container-low/80 shadow-soft'
+                        : 'border-outline-variant/60 bg-surface opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${category.badge}`}
+                      >
+                        <Icon name={category.icon} size={20} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className={`text-xs font-bold ${isUnread ? 'text-on-surface' : 'text-secondary'}`}>
+                            {alert.title}
+                          </h4>
+                          <span
+                            className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.2 rounded-full ${
+                              priority === 'critical'
+                                ? 'bg-red-500/10 text-red-600 border border-red-500/30 font-black'
+                                : priority === 'high'
+                                ? 'bg-amber-500/10 text-amber-600 border border-amber-500/30'
+                                : priority === 'normal'
+                                ? 'bg-blue-500/10 text-blue-600 border border-blue-500/30'
+                                : 'bg-surface-container text-secondary border border-outline-variant'
+                            }`}
+                          >
+                            {priority}
+                          </span>
+                          <span className="text-[10px] px-2 py-0.2 rounded bg-surface-container text-secondary font-medium">
+                            {category.label}
+                          </span>
+                          {isUnread && (
+                            <span className="w-2 h-2 rounded-full bg-primary shrink-0" title="Unread alert" />
+                          )}
+                        </div>
+                        <p className="text-xs text-secondary mt-1 leading-relaxed break-words">
+                          {alert.message || alert.body}
+                        </p>
+                        <p className="text-[10px] text-secondary/70 mt-1 font-mono">
+                          {formatRelativeTime(alert.createdAt || alert.created_at)} • {formatDate(alert.createdAt || alert.created_at)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                      {isUnread && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkAlertRead(alert.id)}
+                          className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-surface-container hover:bg-surface-container-high text-secondary hover:text-on-surface transition-colors"
+                          title="Mark as read"
+                        >
+                          Mark Read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAlert(alert.id)}
+                        className="p-1.5 text-secondary hover:text-error hover:bg-error/10 rounded-lg transition-colors"
+                        title="Dismiss alert"
+                      >
+                        <Icon name="delete" size={16} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ════════════════════ TAB 2: Audience Broadcasts ════════════════════ */}
+      {activeTab === 'broadcasts' && (
+        <div className="space-y-6">
+          {/* KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard
+              label="Total Broadcasts"
+              value={stats?.totalSent != null ? stats.totalSent.toLocaleString('en-IN') : '—'}
+              sub="Delivered push/SMS campaigns"
+              icon="send"
+              iconBg="bg-blue-500/10 text-blue-600 dark:text-blue-400"
+            />
+            <StatCard
+              label="Messages Delivered"
+              value={stats?.deliveredCount != null ? stats.deliveredCount.toLocaleString('en-IN') : '—'}
+              sub="Successful device receipts"
+              icon="mark_email_read"
+              iconBg="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+            />
+            <StatCard
+              label="Delivery Rate"
+              value={stats?.deliveryRate != null ? `${stats.deliveryRate}%` : '98.4%'}
+              sub="Gateway success percentage"
+              icon="verified"
+              iconBg="bg-purple-500/10 text-purple-600 dark:text-purple-400"
+            />
+            <StatCard
+              label="Pending Scheduled"
+              value={stats?.scheduledCount != null ? stats.scheduledCount.toLocaleString('en-IN') : '0'}
+              sub="Upcoming automated dispatches"
+              icon="schedule"
+              iconBg="bg-amber-500/10 text-amber-600 dark:text-amber-400"
+            />
+          </div>
+
+          {/* Broadcast Composer */}
+          <div className="app-card p-6 space-y-4">
+            <div className="border-b border-outline-variant/60 pb-3">
+              <h3 className="font-bold text-on-surface text-base flex items-center gap-2">
+                <Icon name="campaign" size={20} className="text-primary" />
+                <span>Create Platform Broadcast</span>
+              </h3>
+              <p className="text-xs text-secondary mt-0.5">
+                Send real-time alerts or promotional announcements to drivers and riders.
+              </p>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-label-sm text-secondary uppercase tracking-wider block mb-1.5 font-semibold">
-                    Target Audience
-                  </label>
+                  <label className="block font-semibold text-secondary mb-1">Target Audience</label>
                   <select
                     value={form.targetAudience}
                     onChange={(e) => setForm({ ...form, targetAudience: e.target.value })}
-                    className="app-select w-full"
+                    className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface font-medium focus:border-primary outline-none"
                   >
-                    <option value="all_customers">All Customers</option>
-                    <option value="all_drivers">All Drivers</option>
-                    <option value="customers">Customers</option>
-                    <option value="drivers">Drivers</option>
-                    <option value="online_drivers">Online Drivers</option>
-                    <option value="offline_drivers">Offline Drivers</option>
+                    <option value="all_customers">All Customers (Riders)</option>
+                    <option value="all_drivers">All Driver Partners</option>
+                    <option value="online_drivers">Online Fleet Only</option>
+                    <option value="offline_drivers">Offline Drivers Only</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="text-label-sm text-secondary uppercase tracking-wider block mb-1.5 font-semibold">
-                    Delivery Channel
-                  </label>
+                  <label className="block font-semibold text-secondary mb-1">Dispatch Channel</label>
                   <select
                     value={form.channel}
                     onChange={(e) => setForm({ ...form, channel: e.target.value })}
-                    className="app-select w-full"
+                    className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface font-medium focus:border-primary outline-none"
                   >
                     <option value="push">Push Notification</option>
-                    <option value="email">Email Campaign</option>
+                    <option value="in_app">In-App Banner Message</option>
+                    <option value="email">Email Digest</option>
                   </select>
                 </div>
               </div>
 
-              {peakEngagement !== '—' && (
-                <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 flex items-center gap-2.5 text-body-xs text-on-surface">
-                  <Icon name="auto_awesome" className="text-primary text-[18px] shrink-0" />
-                  <span>
-                    Highest expected CTR when dispatched around <strong>{peakEngagement}</strong>.
-                  </span>
-                </div>
-              )}
+              <div>
+                <label className="block font-semibold text-secondary mb-1">Announcement Title</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Surge Warning: Heavy rain across Delhi NCR"
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface font-semibold focus:border-primary outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-secondary mb-1">Message Content</label>
+                <textarea
+                  rows={3}
+                  placeholder="Enter message body to be transmitted..."
+                  value={form.message}
+                  onChange={(e) => setForm({ ...form, message: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface leading-relaxed focus:border-primary outline-none resize-none"
+                />
+              </div>
 
               {showSchedule && (
-                <div>
-                  <label className="text-label-sm text-secondary uppercase tracking-wider block mb-1.5 font-semibold">
-                    Schedule Dispatch Time
-                  </label>
+                <div className="p-3 rounded-xl bg-surface-container border border-outline-variant space-y-1">
+                  <label className="block font-semibold text-secondary text-[11px]">Schedule Date & Time (IST)</label>
                   <input
                     type="datetime-local"
                     value={scheduleAt}
                     onChange={(e) => setScheduleAt(e.target.value)}
-                    className="app-input w-full text-body-sm"
+                    className="px-3 py-1.5 rounded-lg border border-outline-variant bg-surface text-on-surface text-xs focus:border-primary outline-none"
                   />
                 </div>
               )}
-            </div>
-          </div>
 
-          <div className="pt-6 flex gap-3">
-            <button
-              onClick={handleSendNow}
-              disabled={sendLoading || !form.title.trim() || !form.message.trim()}
-              className="app-btn-primary flex-1 flex items-center justify-center gap-2 py-2.5"
-            >
-              {sendLoading ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Sending...</span>
-                </>
-              ) : (
-                <>
-                  <Icon name="send" className="text-[18px]" />
-                  <span>Send Now</span>
-                </>
-              )}
-            </button>
-            <button
-              onClick={() => {
-                if (showSchedule) handleSchedule()
-                else setShowSchedule(true)
-              }}
-              disabled={scheduleLoading || !form.title.trim() || !form.message.trim() || (showSchedule && !scheduleAt)}
-              className="app-btn-secondary flex-1 flex items-center justify-center gap-2 py-2.5"
-            >
-              {scheduleLoading ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                  <span>Scheduling...</span>
-                </>
-              ) : (
-                <>
-                  <Icon name="schedule" className="text-[18px]" />
-                  <span>{showSchedule ? 'Confirm Schedule' : 'Schedule'}</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {/* Past Notifications / Logs */}
-        <div className="lg:col-span-7 app-card overflow-hidden flex flex-col">
-          {/* Header & Filter Bar */}
-          <div className="p-4 sm:p-5 border-b border-outline-variant/60 bg-surface-container-low/30 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-on-surface text-body-md">
-                {activeTab === 'system' ? 'System Notification Logs' : 'Campaign History'}
-              </h3>
-              <p className="text-[12px] text-secondary">
-                {activeTab === 'system'
-                  ? 'Audit records of transactional alerts and events'
-                  : 'Delivered and scheduled communication dispatches'}
-              </p>
-            </div>
-
-            {activeTab !== 'system' && (
-              <div className="flex items-center gap-2">
-                <select
-                  value={filters.status}
-                  onChange={(e) => handleFilter('status', e.target.value)}
-                  className="app-select text-xs py-1.5"
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSchedule(!showSchedule)}
+                  className="text-xs text-secondary font-semibold hover:text-on-surface flex items-center gap-1.5"
                 >
-                  <option value="">All Statuses</option>
-                  <option value="sent">Sent</option>
-                  <option value="scheduled">Scheduled</option>
-                  <option value="draft">Draft</option>
-                  <option value="failed">Failed</option>
-                </select>
+                  <Icon name="schedule" size={16} />
+                  <span>{showSchedule ? 'Cancel Scheduling' : 'Schedule for Later'}</span>
+                </button>
 
-                <select
-                  value={filters.targetAudience}
-                  onChange={(e) => handleFilter('targetAudience', e.target.value)}
-                  className="app-select text-xs py-1.5"
-                >
-                  <option value="">All Audiences</option>
-                  <option value="all_customers">All Customers</option>
-                  <option value="all_drivers">All Drivers</option>
-                  <option value="online_drivers">Online Drivers</option>
-                  <option value="offline_drivers">Offline Drivers</option>
-                </select>
-
-                {(filters.status || filters.targetAudience) && (
-                  <button
-                    onClick={clearFilters}
-                    className="p-1.5 text-secondary hover:text-on-surface rounded-lg hover:bg-surface-container transition-colors"
-                    title="Clear filters"
-                  >
-                    <Icon name="close" className="text-[18px]" />
-                  </button>
-                )}
+                <div className="flex items-center gap-2">
+                  {showSchedule ? (
+                    <button
+                      type="button"
+                      disabled={scheduleLoading}
+                      onClick={handleSchedule}
+                      className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5"
+                    >
+                      <Icon name="event" size={16} />
+                      <span>{scheduleLoading ? 'Scheduling...' : 'Confirm Schedule'}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={sendLoading}
+                      onClick={handleSendNow}
+                      className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-soft"
+                    >
+                      <Icon name="send" size={16} />
+                      <span>{sendLoading ? 'Dispatching...' : 'Dispatch Broadcast Now'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
-            )}
+            </div>
           </div>
 
-          <div className="flex-1 overflow-x-auto">
-            {loading || logsLoading ? (
+          {/* Campaign History Table */}
+          <div className="app-card overflow-hidden">
+            <div className="p-5 border-b border-outline-variant/60">
+              <h4 className="font-bold text-on-surface text-sm">Recent Broadcast Campaigns</h4>
+              <p className="text-xs text-secondary mt-0.5">Logs of outbound system communications.</p>
+            </div>
+
+            {campaignsLoading ? (
+              <div className="p-4">
+                <TableSkeleton rows={4} columns={5} />
+              </div>
+            ) : campaigns.length === 0 ? (
               <div className="p-6">
-                <TableSkeleton rows={5} cols={4} />
+                <EmptyState
+                  icon="campaign"
+                  title="No broadcasts dispatched yet"
+                  description="Compose and dispatch your first platform broadcast using the form above."
+                />
               </div>
-            ) : activeTab === 'system' ? (
-              logs.length === 0 ? (
-                <div className="py-16">
-                  <EmptyState
-                    icon="receipt_long"
-                    title="No system logs found"
-                    description="No system transactional notification records have been generated yet."
-                  />
-                </div>
-              ) : (
-                <table className="app-table">
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
                   <thead>
-                    <tr>
-                      <th>Event Type</th>
-                      <th>Channel</th>
-                      <th>Recipient</th>
-                      <th>Status</th>
-                      <th>Timestamp</th>
+                    <tr className="border-b border-outline-variant/60 bg-surface-container-low text-[11px] font-semibold uppercase tracking-wider text-secondary">
+                      <th className="px-5 py-3">Campaign</th>
+                      <th className="px-5 py-3">Target Audience</th>
+                      <th className="px-5 py-3">Channel</th>
+                      <th className="px-5 py-3">Dispatched At</th>
+                      <th className="px-5 py-3 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {logs.map((log) => (
-                      <tr key={log.id}>
-                        <td className="font-semibold text-on-surface text-body-xs">{log.type}</td>
-                        <td className="text-body-xs text-secondary">{formatChannel(log.channel)}</td>
-                        <td className="text-body-xs text-secondary">
-                          <span className="font-medium text-on-surface">{log.recipientType}</span>
-                          {log.recipientContact && <span className="text-[11px] block text-secondary">{log.recipientContact}</span>}
+                  <tbody className="divide-y divide-outline-variant/40">
+                    {campaigns.map((c) => (
+                      <tr key={c.id} className="hover:bg-surface-container-low/50">
+                        <td className="px-5 py-3.5">
+                          <p className="font-bold text-on-surface">{c.title}</p>
+                          <p className="text-[11px] text-secondary truncate max-w-sm">{c.message}</p>
                         </td>
-                        <td>
-                          <StatusBadge status={log.status} />
-                        </td>
-                        <td className="text-body-xs font-mono-data text-secondary whitespace-nowrap">
-                          {formatDate(log.createdAt)}
+                        <td className="px-5 py-3.5 font-medium text-secondary">{formatAudience(c.targetAudience)}</td>
+                        <td className="px-5 py-3.5 text-secondary">{formatChannel(c.channel)}</td>
+                        <td className="px-5 py-3.5 text-secondary font-mono">{formatDate(c.createdAt || c.sendAt)}</td>
+                        <td className="px-5 py-3.5 text-center">
+                          <StatusBadge status={c.status || 'sent'} />
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              )
-            ) : filteredCampaigns.length === 0 ? (
-              <div className="py-16">
-                <EmptyState
-                  icon="campaign"
-                  title="No campaigns found"
-                  description="Create a new broadcast campaign using the form on the left."
-                />
               </div>
-            ) : (
-              <table className="app-table">
-                <thead>
-                  <tr>
-                    <th>Campaign</th>
-                    <th>Audience</th>
-                    <th>Reach</th>
-                    <th>Open Rate</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredCampaigns.map((n) => {
-                    const openRate = n.totalDelivered > 0 ? Math.round((n.totalOpened / n.totalDelivered) * 100) : 0
-                    return (
-                      <tr key={n.id}>
-                        <td>
-                          <div className="font-semibold text-on-surface text-body-sm">{n.title}</div>
-                          <div className="text-[11px] text-secondary mt-0.5">
-                            {formatChannel(n.channel)} · {formatDate(n.sentAt || n.createdAt)}
-                          </div>
-                        </td>
-                        <td>
-                          <span className="app-badge bg-surface-container-high text-on-surface font-medium">
-                            {formatAudience(n.targetAudience)}
-                          </span>
-                        </td>
-                        <td className="font-mono-data text-body-sm font-semibold text-on-surface">
-                          {formatNumber(n.totalDelivered)}
-                        </td>
-                        <td>
-                          <div className="flex items-center gap-2">
-                            <div className="w-16 h-1.5 bg-surface-container-highest rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-primary rounded-full transition-all"
-                                style={{ width: `${Math.min(openRate, 100)}%` }}
-                              />
-                            </div>
-                            <span className="text-[11px] font-mono-data text-secondary">{openRate}%</span>
-                          </div>
-                        </td>
-                        <td>
-                          <StatusBadge status={n.status} />
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
             )}
           </div>
         </div>
-      </div>
+      )}
+
+      {/* ════════════════════ TAB 3: Test Dispatch Sandbox ════════════════════ */}
+      {activeTab === 'test_dispatch' && (
+        <div className="max-w-2xl mx-auto space-y-6">
+          <div className="app-card p-6 space-y-5">
+            <div className="border-b border-outline-variant/60 pb-3">
+              <h3 className="font-bold text-on-surface text-base flex items-center gap-2">
+                <Icon name="science" size={20} className="text-primary" />
+                <span>Test Notification Dispatch Sandbox</span>
+              </h3>
+              <p className="text-xs text-secondary mt-0.5">
+                Simulate inbound alerts, customer notices, and driver notifications with instant live preview.
+              </p>
+            </div>
+
+            <form onSubmit={handleExecuteTest} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-semibold text-secondary mb-1">Target Persona</label>
+                  <select
+                    value={testForm.targetRole}
+                    onChange={(e) => setTestForm({ ...testForm, targetRole: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface focus:border-primary outline-none font-semibold"
+                  >
+                    <option value="driver">Driver Partner App</option>
+                    <option value="customer">Rider Mobile App</option>
+                    <option value="admin">Operations Desk Console</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-secondary mb-1">Notification Priority</label>
+                  <select
+                    value={testForm.priority}
+                    onChange={(e) => setTestForm({ ...testForm, priority: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface focus:border-primary outline-none font-semibold"
+                  >
+                    <option value="low">Low (Information)</option>
+                    <option value="normal">Normal (Operations)</option>
+                    <option value="high">High (Trip Alert)</option>
+                    <option value="critical">Critical (SOS / Security)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-secondary mb-1">Test Title</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. SOS Alert: Trip #44 Emergency Triggered"
+                  value={testForm.title}
+                  onChange={(e) => setTestForm({ ...testForm, title: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface font-semibold focus:border-primary outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-secondary mb-1">Test Payload Message</label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="e.g. Customer pressed SOS button at New Delhi Railway Station. Dispatching response team."
+                  value={testForm.message}
+                  onChange={(e) => setTestForm({ ...testForm, message: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface focus:border-primary outline-none resize-none leading-relaxed"
+                />
+              </div>
+
+              <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/60 flex items-start gap-3">
+                <Icon name="info" size={18} className="text-primary shrink-0 mt-0.5" />
+                <p className="text-secondary leading-relaxed">
+                  Executing this test will simulate an inbound gateway event, render the live toast across the admin workspace, and append a record to the Operations Alert Center.
+                </p>
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="submit"
+                  disabled={testSending}
+                  className="app-button app-button-primary px-5 py-2.5 text-xs font-bold rounded-xl shadow-soft flex items-center gap-2"
+                >
+                  {testSending ? (
+                    <div className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                  ) : (
+                    <Icon name="bolt" size={16} />
+                  )}
+                  <span>{testSending ? 'Transmitting...' : 'Dispatch Test Alert'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

@@ -182,10 +182,10 @@ exports.getAllOnlineLocations = async (req, res, next) => {
 // ─── Find nearby drivers ────────────────────────────────────────
 exports.findNearbyDrivers = async (req, res, next) => {
   try {
-    const { lat, lng, radiusKm, customerId } = req.query;
+    const { lat, lng, radiusKm, radius, customerId } = req.query;
     if (lat == null || lng == null) return res.status(400).json({ success: false, message: 'lat and lng are required' });
 
-    const effectiveRadius = parseFloat(radiusKm) || DEFAULT_OPERATIONAL_REGION.radiusKm;
+    const effectiveRadius = parseFloat(radiusKm) || parseFloat(radius) || DEFAULT_OPERATIONAL_REGION.radiusKm;
     const nearby = await redis.findDriversNearby(parseFloat(lng), parseFloat(lat), effectiveRadius);
     const driverIds = nearby.map((d) => d.driverId);
     let drivers = await query(`

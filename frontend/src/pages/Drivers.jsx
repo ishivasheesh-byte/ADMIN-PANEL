@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
+import { useToast } from '../contexts/ToastContext'
 import StatusBadge from '../components/StatusBadge'
 import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
@@ -15,6 +16,7 @@ function getInitials(name) {
 
 export default function Drivers() {
   const { socket } = useSocket()
+  const { addToast } = useToast()
   const [drivers, setDrivers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -153,12 +155,15 @@ export default function Drivers() {
     try {
       await api.patch(`/drivers/${suspendDialog.driver.id}/status`, { status: 'suspended' })
       setSuspendDialog({ open: false, driver: null })
+      addToast('Driver partner suspended successfully', 'info')
       fetchDrivers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
       if (selectedDriver?.id === suspendDialog.driver.id) {
         setSelectedDriver((prev) => ({ ...prev, status: 'suspended' }))
       }
-    } catch {} finally {
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to suspend driver', 'error')
+    } finally {
       setSuspendLoading(false)
     }
   }
@@ -166,12 +171,15 @@ export default function Drivers() {
   const handleActivate = async (driver) => {
     try {
       await api.patch(`/drivers/${driver.id}/status`, { status: 'active' })
+      addToast('Driver partner activated successfully', 'success')
       fetchDrivers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
       if (selectedDriver?.id === driver.id) {
         setSelectedDriver((prev) => ({ ...prev, status: 'active' }))
       }
-    } catch {}
+    } catch (err) {
+      addToast(err.response?.data?.message || 'Failed to activate driver', 'error')
+    }
   }
 
   const handleExport = async () => {
@@ -186,7 +194,10 @@ export default function Drivers() {
       a.click()
       a.remove()
       window.URL.revokeObjectURL(url)
-    } catch {}
+      addToast('Driver roster exported successfully', 'success')
+    } catch {
+      addToast('Failed to export driver records', 'error')
+    }
   }
 
   const handleAddChange = (e) => {
@@ -245,6 +256,7 @@ export default function Drivers() {
       })
       setCitySearch('')
       setAddStep(0)
+      addToast('Driver partner registered successfully', 'success')
       fetchDrivers(1, searchQuery, cityFilter, statusFilter)
       fetchStats()
     } catch (err) {

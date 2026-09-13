@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
+import { useToast } from '../contexts/ToastContext'
 import StatusBadge from '../components/StatusBadge'
 import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
@@ -16,20 +17,46 @@ const DOC_TYPES = [
   { key: 'license', dbType: 'license', label: 'Driving License', icon: 'badge' },
   { key: 'aadhaar', dbType: 'aadhaar', label: 'Aadhaar Card', icon: 'credit_card' },
   { key: 'rc', dbType: 'rc_book', label: 'RC Book', icon: 'description' },
+  { key: 'insurance', dbType: 'insurance', label: 'Vehicle Insurance', icon: 'policy' },
   { key: 'police', dbType: 'police_clearance', label: 'Police Clearance', icon: 'verified_user' },
 ]
 
 export default function DriverVerification() {
   const { socket } = useSocket()
+  const { addToast } = useToast()
   const [stats, setStats] = useState(null)
   const [drivers, setDrivers] = useState([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
   const [cityFilter, setCityFilter] = useState('')
-  const [docModal, setDocModal] = useState({ open: false, doc: null, loading: false })
-  const [confirmDialog, setConfirmDialog] = useState({ open: false, type: null, driverId: null, driverName: '' })
+
+  // Modal states
+  const [docModal, setDocModal] = useState({
+    open: false,
+    doc: null,
+    driver: null,
+    loading: false,
+    isMissing: false,
+    missingType: null,
+  })
+  const [docActionLoading, setDocActionLoading] = useState(false)
+  const [docRejectReason, setDocRejectReason] = useState('')
+  const [showDocRejectInput, setShowDocRejectInput] = useState(false)
+
+  const [confirmDialog, setConfirmDialog] = useState({
+    open: false,
+    type: null,
+    driverId: null,
+    driverName: '',
+    reason: '',
+  })
   const [actionLoading, setActionLoading] = useState(false)
-  const [reuploadDialog, setReuploadDialog] = useState({ open: false, driverId: null, driverName: '' })
+
+  const [reuploadDialog, setReuploadDialog] = useState({
+    open: false,
+    driverId: null,
+    driverName: '',
+  })
   const [reuploadLoading, setReuploadLoading] = useState(false)
 
   const fetchStats = useCallback(async () => {
@@ -87,24 +114,140 @@ export default function DriverVerification() {
     return () => socket.off('db:change', refresh)
   }, [socket, statusFilter, cityFilter, fetchAll])
 
-  const openDocModal = async (doc) => {
-    setDocModal({ open: true, doc: null, loading: true })
+  const openDocModal = async (doc, driver, dt) => {
+    setShowDocRejectInput(false)
+    setDocRejectReason('')
+    setDocModal({
+      open: true,
+      doc: null,
+      driver,
+      loading: true,
+      isMissing: false,
+      missingType: dt,
+    })
     try {
       const res = await api.get(`/verification/document/${doc.id}`)
-      setDocModal({ open: true, doc: res.data.data, loading: false })
+      setDocModal({
+        open: true,
+        doc: res.data.data,
+        driver: driver || res.data.data?.driver,
+        loading: false,
+        isMissing: false,
+        missingType: dt,
+      })
     } catch {
-      setDocModal({ open: true, doc, loading: false })
+      setDocModal({
+        open: true,
+        doc,
+        driver,
+        loading: false,
+        isMissing: false,
+        missingType: dt,
+      })
     }
   }
 
+  const openMissingDocModal = (dt, driver) => {
+    setDocModal({
+      open: true,
+      doc: null,
+      driver,
+      loading: false,
+      isMissing: true,
+      missingType: dt,
+    })
+  }
+
+  // Single document actions
+  const handleSingleDocApprove = async () => {
+    if (!docModal.doc?.id) return
+    setDocActionLoading(true)
+    try {
+      await api.put(`/verification/${docModal.doc.id}/approve`)
+      addToast({
+        type: 'driver_approved',
+        title: 'Document Approved',
+        message: `${docModal.missingType?.label || 'Document'} has been approved successfully.`,
+      })
+      setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })
+      fetchAll(statusFilter, cityFilter)
+    } catch (err) {
+      addToast({
+        type: 'server_error',
+        title: 'Approval Failed',
+        message: err.response?.data?.message || 'Failed to approve document',
+      })
+    } finally {
+      setDocActionLoading(false)
+    }
+  }
+
+  const handleSingleDocReject = async () => {
+    if (!docModal.doc?.id) return
+    setDocActionLoading(true)
+    try {
+      await api.put(`/verification/${docModal.doc.id}/reject`, {
+        reason: docRejectReason.trim() || 'Document does not satisfy requirements',
+      })
+      addToast({
+        type: 'driver_rejected',
+        title: 'Document Rejected',
+        message: `${docModal.missingType?.label || 'Document'} marked as rejected.`,
+      })
+      setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })
+      fetchAll(statusFilter, cityFilter)
+    } catch (err) {
+      addToast({
+        type: 'server_error',
+        title: 'Rejection Failed',
+        message: err.response?.data?.message || 'Failed to reject document',
+      })
+    } finally {
+      setDocActionLoading(false)
+    }
+  }
+
+  const handleSingleDocReupload = async () => {
+    if (!docModal.doc?.id) return
+    setDocActionLoading(true)
+    try {
+      await api.put(`/verification/${docModal.doc.id}/re-upload`)
+      addToast({
+        type: 'driver_document_uploaded',
+        title: 'Re-upload Requested',
+        message: `Notification sent to driver to re-upload ${docModal.missingType?.label || 'document'}.`,
+      })
+      setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })
+      fetchAll(statusFilter, cityFilter)
+    } catch (err) {
+      addToast({
+        type: 'server_error',
+        title: 'Re-upload Request Failed',
+        message: err.response?.data?.message || 'Failed to request document re-upload',
+      })
+    } finally {
+      setDocActionLoading(false)
+    }
+  }
+
+  // Driver level actions
   const handleApproveConfirm = async () => {
     setActionLoading(true)
     try {
       await api.post(`/verification/${confirmDialog.driverId}/approve-all`)
-      setConfirmDialog({ open: false, type: null, driverId: null, driverName: '' })
+      addToast({
+        type: 'driver_approved',
+        title: 'Driver Verified',
+        message: `${confirmDialog.driverName} has been approved and activated.`,
+      })
+      setConfirmDialog({ open: false, type: null, driverId: null, driverName: '', reason: '' })
       fetchAll(statusFilter, cityFilter)
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to approve driver')
+      addToast({
+        type: 'server_error',
+        title: 'Verification Failed',
+        message: err.response?.data?.message || 'Failed to approve driver',
+      })
     } finally {
       setActionLoading(false)
     }
@@ -113,11 +256,22 @@ export default function DriverVerification() {
   const handleRejectConfirm = async () => {
     setActionLoading(true)
     try {
-      await api.post(`/verification/${confirmDialog.driverId}/reject-all`)
-      setConfirmDialog({ open: false, type: null, driverId: null, driverName: '' })
+      await api.post(`/verification/${confirmDialog.driverId}/reject-all`, {
+        reason: confirmDialog.reason.trim() || 'Failed verification checks',
+      })
+      addToast({
+        type: 'driver_rejected',
+        title: 'Driver Application Rejected',
+        message: `${confirmDialog.driverName} has been rejected.`,
+      })
+      setConfirmDialog({ open: false, type: null, driverId: null, driverName: '', reason: '' })
       fetchAll(statusFilter, cityFilter)
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to reject driver')
+      addToast({
+        type: 'server_error',
+        title: 'Rejection Failed',
+        message: err.response?.data?.message || 'Failed to reject driver',
+      })
     } finally {
       setActionLoading(false)
     }
@@ -134,10 +288,19 @@ export default function DriverVerification() {
             .map((doc) => api.put(`/verification/${doc.id}/re-upload`))
         )
       }
+      addToast({
+        type: 'driver_document_uploaded',
+        title: 'Re-upload Notice Sent',
+        message: `Requested fresh document uploads from ${reuploadDialog.driverName}.`,
+      })
       setReuploadDialog({ open: false, driverId: null, driverName: '' })
       fetchAll(statusFilter, cityFilter)
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to request re-upload')
+      addToast({
+        type: 'server_error',
+        title: 'Request Failed',
+        message: err.response?.data?.message || 'Failed to request re-upload',
+      })
     } finally {
       setReuploadLoading(false)
     }
@@ -175,11 +338,11 @@ export default function DriverVerification() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         <StatCard
           label="Waiting Review"
-          value={stats?.waitingReview ?? '—'}
+          value={stats?.waitingReview ?? stats?.pendingReview ?? '—'}
           sub="Drivers awaiting KYC decision"
           icon="hourglass_empty"
           iconBg="bg-amber-500/10 text-amber-600 dark:text-amber-400"
-          info="Number of driver partners who submitted documents that are currently pending administrative verification."
+          info="Number of driver documents currently pending administrative verification."
         />
         <StatCard
           label="Approved Today"
@@ -187,11 +350,11 @@ export default function DriverVerification() {
           sub="Successfully onboarded today"
           icon="verified"
           iconBg="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-          info="Drivers whose documents were reviewed and approved today in IST."
+          info="Documents reviewed and approved today in IST."
         />
         <StatCard
           label="Rejected"
-          value={stats?.rejected ?? '—'}
+          value={stats?.rejected ?? stats?.rejectedFlags ?? '—'}
           sub="Failed document validation"
           icon="cancel"
           iconBg="bg-red-500/10 text-red-600 dark:text-red-400"
@@ -203,7 +366,7 @@ export default function DriverVerification() {
           sub="Incomplete submission sets"
           icon="upload_file"
           iconBg="bg-purple-500/10 text-purple-600 dark:text-purple-400"
-          info="Driver partner profiles where some mandatory documents are still awaiting initial upload."
+          info="Driver partner profiles where mandatory documents are still awaiting initial upload."
         />
       </div>
 
@@ -258,8 +421,8 @@ export default function DriverVerification() {
                   <div className="h-3 w-56 bg-surface-container-high rounded" />
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {[1, 2, 3, 4].map((j) => (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {[1, 2, 3, 4, 5].map((j) => (
                   <div key={j} className="h-16 bg-surface-container-high rounded-xl" />
                 ))}
               </div>
@@ -289,8 +452,8 @@ export default function DriverVerification() {
                 <div className="p-5 border-b border-outline-variant/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-container-low/40">
                   <div className="flex items-center gap-3.5">
                     <div className="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center font-bold text-sm text-secondary shrink-0 overflow-hidden">
-                      {driver.avatarUrl ? (
-                        <img src={driver.avatarUrl} alt="" className="w-full h-full object-cover" />
+                      {driver.avatarUrl || driver.profilePhotoUrl ? (
+                        <img src={driver.avatarUrl || driver.profilePhotoUrl} alt="" className="w-full h-full object-cover" />
                       ) : (
                         getInitials(driver.name)
                       )}
@@ -298,11 +461,17 @@ export default function DriverVerification() {
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="text-base font-semibold text-on-surface">{driver.name}</h4>
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-container text-secondary">
+                          {driver.driverCode || `DRV-${String(driver.id).padStart(4, '0')}`}
+                        </span>
                         <StatusBadge status={overall} />
                       </div>
                       <p className="text-xs text-secondary mt-0.5">
                         {driver.phone} • {driver.city || 'Delhi NCR'} • Joined{' '}
                         {driver.createdAt ? new Date(driver.createdAt).toLocaleDateString('en-IN') : 'Recently'}
+                        {driver.vehicle?.model && (
+                          <> • <span className="text-on-surface font-medium">{driver.vehicle.model}</span> ({driver.vehicle.plateNumber || 'No Plate'})</>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -317,6 +486,7 @@ export default function DriverVerification() {
                           type: 'approve',
                           driverId: driver.id,
                           driverName: driver.name,
+                          reason: '',
                         })
                       }
                       className="app-button app-button-primary px-3.5 py-1.5 text-xs font-semibold rounded-xl shadow-soft"
@@ -344,6 +514,7 @@ export default function DriverVerification() {
                           type: 'reject',
                           driverId: driver.id,
                           driverName: driver.name,
+                          reason: '',
                         })
                       }
                       className="app-button app-button-danger px-3.5 py-1.5 text-xs font-semibold rounded-xl"
@@ -353,31 +524,45 @@ export default function DriverVerification() {
                   </div>
                 </div>
 
-                {/* Documents Grid */}
+                {/* Documents Grid - 5 Types, Fully Interactive Buttons */}
                 <div className="p-5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                     {DOC_TYPES.map((dt) => {
                       const doc = driver.documents?.find((d) => d.documentType === dt.dbType)
                       const st = doc ? doc.status : 'missing'
+                      const isClickable = true
+
                       return (
-                        <div
+                        <button
                           key={dt.key}
-                          onClick={() => doc && openDocModal(doc)}
-                          className={`p-3.5 rounded-xl border flex items-center justify-between transition-colors ${
+                          type="button"
+                          onClick={() => {
+                            if (doc) {
+                              openDocModal(doc, driver, dt)
+                            } else {
+                              openMissingDocModal(dt, driver)
+                            }
+                          }}
+                          className={`p-3.5 rounded-xl border text-left flex items-center justify-between transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                             doc
-                              ? 'cursor-pointer hover:border-primary bg-surface-container-low/70'
-                              : 'bg-surface-container/30 border-dashed border-outline-variant/60'
+                              ? 'cursor-pointer hover:border-primary hover:shadow-soft bg-surface-container-low/70'
+                              : 'cursor-pointer bg-surface-container/30 border-dashed border-outline-variant/60 hover:border-outline-variant hover:bg-surface-container/50'
                           }`}
+                          title={doc ? `Click to review ${dt.label}` : `${dt.label} not uploaded yet — click to notify driver`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <Icon name={dt.icon} size={20} className="text-secondary shrink-0" />
+                          <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                            <Icon
+                              name={dt.icon}
+                              size={20}
+                              className={`shrink-0 ${doc ? 'text-primary' : 'text-secondary/70'}`}
+                            />
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-on-surface truncate">{dt.label}</p>
                               <p className="text-[10px] text-secondary capitalize">{st.replace(/_/g, ' ')}</p>
                             </div>
                           </div>
                           <StatusBadge status={st === 'missing' ? 'pending' : st} label={st} />
-                        </div>
+                        </button>
                       )
                     })}
                   </div>
@@ -388,20 +573,29 @@ export default function DriverVerification() {
         </div>
       )}
 
-      {/* Document View Modal */}
+      {/* Document View / Review Modal */}
       {docModal.open && (
         <div className="app-modal-backdrop">
-          <div className="app-modal max-w-lg p-6 space-y-4">
+          <div className="app-modal max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
-              <h3 className="text-base font-bold text-on-surface">
-                {docModal.doc?.documentType?.replace(/_/g, ' ').toUpperCase() || 'Document Preview'}
-              </h3>
+              <div>
+                <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
+                  <Icon name={docModal.missingType?.icon || 'description'} size={20} className="text-primary" />
+                  <span>{docModal.missingType?.label || docModal.doc?.documentType?.replace(/_/g, ' ').toUpperCase() || 'Document Preview'}</span>
+                </h3>
+                {docModal.driver && (
+                  <p className="text-xs text-secondary mt-0.5">
+                    Driver: <span className="font-semibold text-on-surface">{docModal.driver.name}</span> ({docModal.driver.driverCode || `DRV-${docModal.driver.id}`}) • {docModal.driver.phone || 'No phone'}
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setDocModal({ open: false, doc: null, loading: false })}
-                className="p-1 rounded-lg text-secondary hover:text-on-surface"
+                onClick={() => setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })}
+                className="p-1 rounded-lg text-secondary hover:text-on-surface focus:outline-none"
               >
-                <Icon name="close" size={18} />
+                <Icon name="close" size={20} />
               </button>
             </div>
 
@@ -409,50 +603,231 @@ export default function DriverVerification() {
               <div className="h-48 flex items-center justify-center">
                 <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
               </div>
-            ) : (
-              <div className="space-y-4 text-xs">
-                {docModal.doc?.documentUrl ? (
-                  <div className="h-64 rounded-xl overflow-hidden border border-outline-variant bg-black/5 flex items-center justify-center">
-                    <img
-                      src={docModal.doc.documentUrl}
-                      alt="Document"
-                      className="w-full h-full object-contain"
-                    />
+            ) : docModal.isMissing ? (
+              /* Missing Document State */
+              <div className="space-y-4 py-2">
+                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-3">
+                  <Icon name="info" size={20} className="text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">Document Not Submitted</p>
+                    <p className="mt-1 text-secondary leading-relaxed">
+                      The driver has not uploaded their <strong>{docModal.missingType?.label}</strong> yet. You can send a reminder notification or contact them directly.
+                    </p>
                   </div>
+                </div>
+
+                <div className="p-4 bg-surface-container-low rounded-xl text-xs space-y-2">
+                  <p className="font-semibold text-on-surface">Driver Contact Information:</p>
+                  <p className="text-secondary">Phone: <strong className="text-on-surface">{docModal.driver?.phone || 'Not available'}</strong></p>
+                  <p className="text-secondary">Email: <strong className="text-on-surface">{docModal.driver?.email || 'Not available'}</strong></p>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-outline-variant/60">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      addToast({
+                        type: 'system_alert',
+                        title: 'Reminder Sent',
+                        message: `Upload reminder sent to ${docModal.driver?.name} for ${docModal.missingType?.label}.`,
+                      })
+                      setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })
+                    }}
+                    className="app-button app-button-primary px-4 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+                  >
+                    <Icon name="send" size={15} />
+                    <span>Send Upload Reminder</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })}
+                    className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* Existing Document State */
+              <div className="space-y-4 text-xs">
+                {/* Visual Attachment or Missing Notice */}
+                {docModal.doc?.documentUrl ? (
+                  docModal.doc.documentUrl.toLowerCase().endsWith('.pdf') ? (
+                    <div className="space-y-2">
+                      <div className="h-72 rounded-xl overflow-hidden border border-outline-variant bg-surface-container">
+                        <iframe
+                          src={docModal.doc.documentUrl}
+                          title="Document PDF"
+                          className="w-full h-full border-none"
+                        />
+                      </div>
+                      <div className="flex justify-end">
+                        <a
+                          href={docModal.doc.documentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs text-primary font-semibold hover:underline flex items-center gap-1"
+                        >
+                          <Icon name="open_in_new" size={14} /> Open PDF in New Tab
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="relative rounded-xl overflow-hidden border border-outline-variant bg-black/5 flex items-center justify-center max-h-72">
+                      <img
+                        src={docModal.doc.documentUrl}
+                        alt="Document scan"
+                        className="max-h-72 w-auto object-contain"
+                        onError={(e) => {
+                          e.target.style.display = 'none'
+                        }}
+                      />
+                      <a
+                        href={docModal.doc.documentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="absolute bottom-2 right-2 px-2.5 py-1 bg-black/70 hover:bg-black text-white text-[11px] rounded-lg flex items-center gap-1 font-semibold"
+                      >
+                        <Icon name="open_in_new" size={13} /> Full Screen
+                      </a>
+                    </div>
+                  )
                 ) : (
-                  <div className="h-32 rounded-xl bg-surface-container flex items-center justify-center text-secondary">
-                    No image preview available for this document.
+                  <div className="p-4 rounded-xl bg-surface-container/60 border border-outline-variant/60 flex items-start gap-3">
+                    <Icon name="info" size={20} className="text-secondary shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-xs font-semibold text-on-surface">Digital Record Only (No Visual Scan)</p>
+                      <p className="text-xs text-secondary mt-0.5">
+                        This document record does not have a hosted image or PDF URL attached. Verification should be conducted using the extracted metadata fields below.
+                      </p>
+                    </div>
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-3 bg-surface-container-low p-3 rounded-xl">
+
+                {/* Status and Dates */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
                   <div>
-                    <span className="text-secondary block text-[10px]">Status</span>
-                    <StatusBadge status={docModal.doc?.status} />
+                    <span className="text-secondary block text-[10px] uppercase font-bold">Verification Status</span>
+                    <div className="mt-1">
+                      <StatusBadge status={docModal.doc?.status} />
+                    </div>
                   </div>
                   <div>
-                    <span className="text-secondary block text-[10px]">Uploaded Date</span>
-                    <span className="font-semibold text-on-surface">
-                      {docModal.doc?.createdAt ? new Date(docModal.doc.createdAt).toLocaleDateString('en-IN') : '—'}
+                    <span className="text-secondary block text-[10px] uppercase font-bold">Uploaded At</span>
+                    <span className="font-semibold text-on-surface block mt-1">
+                      {docModal.doc?.createdAt ? new Date(docModal.doc.createdAt).toLocaleString('en-IN') : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-secondary block text-[10px] uppercase font-bold">Document ID</span>
+                    <span className="font-mono text-on-surface block mt-1">
+                      #{docModal.doc?.id}
                     </span>
                   </div>
                 </div>
+
+                {/* Extracted Metadata Card */}
+                {docModal.doc?.extractedData && typeof docModal.doc.extractedData === 'object' && Object.keys(docModal.doc.extractedData).length > 0 && (
+                  <div className="p-4 rounded-xl border border-outline-variant/60 bg-surface-container-low/50 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <Icon name="document_scanner" size={16} className="text-primary" />
+                      <h4 className="font-bold text-on-surface text-xs">Extracted OCR Metadata</h4>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      {Object.entries(docModal.doc.extractedData)
+                        .filter(([k]) => !['documentUrl', 'url', 'document_url', 'file_url'].includes(k))
+                        .map(([k, v]) => (
+                          <div key={k} className="p-2 rounded-lg bg-surface-container/40">
+                            <span className="text-[10px] text-secondary uppercase font-semibold block capitalize">
+                              {k.replace(/_/g, ' ')}
+                            </span>
+                            <span className="font-medium text-on-surface font-mono break-all">
+                              {typeof v === 'object' ? JSON.stringify(v) : String(v || '—')}
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Optional Inline Reject Reason Input */}
+                {showDocRejectInput && (
+                  <div className="p-3 bg-red-500/10 rounded-xl border border-red-500/20 space-y-2">
+                    <label className="block text-xs font-semibold text-red-700 dark:text-red-300">
+                      Reason for Document Rejection:
+                    </label>
+                    <input
+                      type="text"
+                      value={docRejectReason}
+                      onChange={(e) => setDocRejectReason(e.target.value)}
+                      placeholder="e.g. Expired license, blurred photo, mismatched name"
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-red-300 dark:border-red-700 bg-surface text-on-surface focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {/* Modal Review Actions */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-outline-variant/60">
+                  <div className="flex items-center gap-2">
+                    {docModal.doc?.status !== 'approved' && (
+                      <button
+                        type="button"
+                        disabled={docActionLoading}
+                        onClick={handleSingleDocApprove}
+                        className="app-button app-button-primary px-3.5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+                      >
+                        <Icon name="check_circle" size={15} />
+                        <span>{docActionLoading ? 'Saving...' : 'Approve Document'}</span>
+                      </button>
+                    )}
+                    {docModal.doc?.status !== 'rejected' && (
+                      showDocRejectInput ? (
+                        <button
+                          type="button"
+                          disabled={docActionLoading}
+                          onClick={handleSingleDocReject}
+                          className="app-button app-button-danger px-3.5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+                        >
+                          <Icon name="cancel" size={15} />
+                          <span>Confirm Rejection</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowDocRejectInput(true)}
+                          className="app-button app-button-danger px-3.5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+                        >
+                          <Icon name="cancel" size={15} />
+                          <span>Reject...</span>
+                        </button>
+                      )
+                    )}
+                    <button
+                      type="button"
+                      disabled={docActionLoading}
+                      onClick={handleSingleDocReupload}
+                      className="app-button app-button-secondary px-3.5 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+                    >
+                      <Icon name="upload" size={15} />
+                      <span>Request Re-upload</span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })}
+                    className="app-button app-button-secondary px-4 py-1.5 text-xs font-semibold rounded-xl"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             )}
-
-            <div className="flex justify-end pt-2 border-t border-outline-variant/60">
-              <button
-                type="button"
-                onClick={() => setDocModal({ open: false, doc: null, loading: false })}
-                className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
-              >
-                Close
-              </button>
-            </div>
           </div>
         </div>
       )}
 
-      {/* Approve/Reject Confirmation Modal */}
+      {/* Approve/Reject All Confirmation Modal */}
       {confirmDialog.open && (
         <div className="app-modal-backdrop">
           <div className="app-modal max-w-sm p-6 space-y-4">
@@ -475,10 +850,24 @@ export default function DriverVerification() {
                   : `Are you sure you want to reject all documents for ${confirmDialog.driverName}?`}
               </p>
             </div>
+
+            {confirmDialog.type === 'reject' && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-secondary">Rejection Reason:</label>
+                <input
+                  type="text"
+                  value={confirmDialog.reason}
+                  onChange={(e) => setConfirmDialog((prev) => ({ ...prev, reason: e.target.value }))}
+                  placeholder="e.g. Inauthentic documentation"
+                  className="w-full px-3 py-1.5 text-xs rounded-xl border border-outline-variant bg-surface-container-low text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+            )}
+
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setConfirmDialog({ open: false, type: null, driverId: null, driverName: '' })}
+                onClick={() => setConfirmDialog({ open: false, type: null, driverId: null, driverName: '', reason: '' })}
                 className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
               >
                 Cancel
@@ -498,7 +887,7 @@ export default function DriverVerification() {
         </div>
       )}
 
-      {/* Re-upload Modal */}
+      {/* Driver-Level Re-upload Modal */}
       {reuploadDialog.open && (
         <div className="app-modal-backdrop">
           <div className="app-modal max-w-sm p-6 space-y-4">

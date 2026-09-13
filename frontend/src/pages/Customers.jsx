@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
+import { useToast } from '../contexts/ToastContext'
 import StatusBadge from '../components/StatusBadge'
 import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
@@ -15,6 +16,7 @@ function getInitials(name) {
 
 export default function Customers() {
   const { socket } = useSocket()
+  const { addToast } = useToast()
   const [customers, setCustomers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -130,10 +132,11 @@ export default function Customers() {
     try {
       await api.put(`/customers/${selectedCustomer.id}`, editForm)
       setEditOpen(false)
+      addToast('Customer profile updated successfully', 'success')
       fetchCustomers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update customer')
+      addToast(err.response?.data?.message || 'Failed to update customer', 'error')
     } finally {
       setEditSaving(false)
     }
@@ -148,10 +151,11 @@ export default function Customers() {
     try {
       await api.post(`/customers/${blockDialog.customer.id}/block`)
       setBlockDialog({ open: false, customer: null })
+      addToast('Customer account suspended successfully', 'info')
       fetchCustomers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to block customer')
+      addToast(err.response?.data?.message || 'Failed to block customer', 'error')
     } finally {
       setBlockLoading(false)
     }
@@ -160,10 +164,11 @@ export default function Customers() {
   const handleActivate = async (customer) => {
     try {
       await api.post(`/customers/${customer.id}/activate`)
+      addToast('Customer account activated successfully', 'success')
       fetchCustomers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to activate customer')
+      addToast(err.response?.data?.message || 'Failed to activate customer', 'error')
     }
   }
 
@@ -178,8 +183,9 @@ export default function Customers() {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
+      addToast('Customer records exported successfully', 'success')
     } catch {
-      alert('Failed to export customers')
+      addToast('Failed to export customers', 'error')
     }
   }
 

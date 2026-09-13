@@ -7,6 +7,7 @@ import StatusBadge from '../components/StatusBadge'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { useSocket } from '../contexts/SocketContext'
+import { useToast } from '../contexts/ToastContext'
 
 function formatCurrency(v) {
   return `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
@@ -32,6 +33,7 @@ const emptyForm = {
 
 export default function Coupons() {
   const { socket } = useSocket()
+  const { addToast } = useToast()
   const [stats, setStats] = useState(null)
   const [coupons, setCoupons] = useState([])
   const [loading, setLoading] = useState(true)
@@ -129,8 +131,9 @@ export default function Coupons() {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
+      addToast('Coupons exported successfully', 'success')
     } catch {
-      alert('Failed to export coupons')
+      addToast('Failed to export coupons', 'error')
     }
   }
 
@@ -141,6 +144,7 @@ export default function Coupons() {
       await api.post('/coupons', createForm)
       setCreateOpen(false)
       setCreateForm({ ...emptyForm })
+      addToast('Promo coupon created successfully', 'success')
       fetchCoupons(page, searchQuery, sortBy, sortOrder, statusFilter, limit)
       fetchStats()
     } catch (err) {
@@ -156,10 +160,11 @@ export default function Coupons() {
       await api.put(`/coupons/${editCoupon.id}`, editForm)
       setEditOpen(false)
       setEditCoupon(null)
+      addToast('Coupon updated successfully', 'success')
       fetchCoupons(page, searchQuery, sortBy, sortOrder, statusFilter, limit)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update coupon')
+      addToast(err.response?.data?.message || 'Failed to update coupon', 'error')
     } finally {
       setEditLoading(false)
     }
@@ -168,10 +173,11 @@ export default function Coupons() {
   const handleToggleStatus = async (coupon, newStatus) => {
     try {
       await api.patch(`/coupons/${coupon.id}/status`, { status: newStatus })
+      addToast(`Coupon status changed to ${newStatus}`, 'success')
       fetchCoupons(page, searchQuery, sortBy, sortOrder, statusFilter, limit)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to change status')
+      addToast(err.response?.data?.message || 'Failed to change status', 'error')
     }
   }
 
@@ -179,10 +185,11 @@ export default function Coupons() {
     if (!window.confirm(`Delete coupon "${coupon.code}"? This cannot be undone.`)) return
     try {
       await api.delete(`/coupons/${coupon.id}`)
+      addToast(`Coupon "${coupon.code}" deleted successfully`, 'info')
       fetchCoupons(page, searchQuery, sortBy, sortOrder, statusFilter, limit)
       fetchStats()
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to delete coupon')
+      addToast(err.response?.data?.message || 'Failed to delete coupon', 'error')
     }
   }
 

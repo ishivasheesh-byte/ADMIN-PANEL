@@ -490,7 +490,7 @@ exports.getDashboard = async (req, res, next) => {
         (SELECT count(*)::int FROM drivers WHERE gender ILIKE 'female') AS "femaleDriversTotal"
     `);
 
-    const [weekRides, recentRidesRaw, activityLogs, ongoingRidesRaw, genderRows, femaleWeek, todayStatusRows, ticketCounts] = await Promise.all([
+    const [weekRides, recentRidesRaw, activityLogs, ongoingRidesRaw, genderRows, femaleWeek, todayStatusRows, ticketCounts, carbonStatsRaw, actualFemaleMatchedRaw] = await Promise.all([
       query(`SELECT created_at AS "createdAt", status FROM rides WHERE created_at >= NOW() - INTERVAL '7 days'`),
       query(`
         SELECT r.id, CONCAT('RK-', LPAD(r.id::text, 4, '0')) AS "rideNumber",
@@ -531,6 +531,21 @@ exports.getDashboard = async (req, res, next) => {
       `),
       query(`SELECT status, count(*)::int AS n FROM rides WHERE created_at >= date_trunc('day', NOW()) GROUP BY status`),
       prisma.supportTicket.groupBy({ by: ['status'], _count: { id: true }, where: { status: { in: ['open', 'in_progress', 'resolved'] } } }),
+      query(`
+        SELECT
+          COALESCE(SUM(distance_km), 0)::float8 AS "totalCompletedDistanceKm",
+          COALESCE(SUM(CASE WHEN vehicle_type ILIKE '%ev%' OR vehicle_type ILIKE '%electric%' THEN distance_km ELSE 0 END), 0)::float8 AS "evCompletedDistanceKm",
+          count(CASE WHEN vehicle_type ILIKE '%ev%' OR vehicle_type ILIKE '%electric%' THEN 1 END)::int AS "evCompletedTrips",
+          count(*)::int AS "totalCompletedTrips"
+        FROM rides WHERE status = 'completed'
+      `),
+      query(`
+        SELECT count(*)::int AS count
+        FROM rides r
+        JOIN users c ON c.phone = r.customer_phone
+        JOIN drivers d ON d.id = r.driver_id
+        WHERE c.gender ILIKE 'female' AND d.gender ILIKE 'female' AND r.status = 'completed' AND r.created_at >= date_trunc('day', NOW())
+      `),
     ]);
 
     const statusCount = {};
@@ -615,13 +630,45 @@ exports.getDashboard = async (req, res, next) => {
     const femaleSafeMatched = kpis.femaleSafeCompletedToday;
     const safetyMatchRate = femaleSafeTotalToday > 0 ? Math.round((femaleSafeMatched / femaleSafeTotalToday) * 100) : 0;
 
+    const carbonStats = carbonStatsRaw.rows[0] || {};
+    const totalKm = carbonStats.totalCompletedDistanceKm || 0;
+    const evKm = carbonStats.evCompletedDistanceKm || 0;
+    const evTrips = carbonStats.evCompletedTrips || 0;
+    const baselineICEGramsPerKm = 120; // 120g CO2/km ICE average baseline
+    const actualSavedKg = Math.round(((evKm * baselineICEGramsPerKm) / 1000) * 10) / 10;
+    const simulatedPotentialKg = Math.round(((totalKm * baselineICEGramsPerKm) / 1000) * 10) / 10;
+
+    const carbonEmissions = {
+      actualSavedKg,
+      simulatedPotentialKg,
+      totalCompletedDistanceKm: Math.round(totalKm * 10) / 10,
+      evCompletedDistanceKm: Math.round(evKm * 10) / 10,
+      evCompletedTrips: evTrips,
+      totalCompletedTrips: carbonStats.totalCompletedTrips || 0,
+      baselineGramsPerKm: baselineICEGramsPerKm,
+      status: evTrips > 0 ? 'actual' : 'pilot_transition',
+      formula: 'CO2 Offset (kg) = EV Distance (km) * (120g ICE baseline / 1000)',
+      dataSource: 'rides.distance_km (completed rides)',
+      evTelemetryStatus: evTrips > 0 ? 'Recorded' : 'Currently categorized by vehicle type (auto/bike/cab); electric powertrain tag in rollout',
+    };
+
+    const actualFemaleMatchedCount = actualFemaleMatchedRaw.rows[0]?.count || 0;
     const womenSafety = {
       femaleSafeRidesToday: femaleSafeTotalToday,
       femaleDriversOnline: kpis.femaleDriversOnline,
-      safetyMatchRate,
-      matchedSuccessfully: femaleSafeMatched,
+      femaleDriversTotal: kpis.femaleDriversTotal,
+      safetyMatchRate: femaleSafeTotalToday > 0 ? Math.round((actualFemaleMatchedCount / femaleSafeTotalToday) * 100) : 0,
+      matchedSuccessfully: actualFemaleMatchedCount,
       waitingForFemaleDriver: kpis.femaleSafeWaiting,
-      convertedToNormal: Math.max(0, femaleSafeTotalToday - femaleSafeMatched - kpis.femaleSafeWaiting),
+      convertedToNormal: Math.max(0, femaleSafeTotalToday - actualFemaleMatchedCount - kpis.femaleSafeWaiting),
+      dispatchStatus: 'manual_and_planned',
+      dataClassification: {
+        femaleDriversOnline: 'Actual (Live telemetry)',
+        femalePassengerTrips: 'Actual (User profile gender)',
+        actualFemaleDriverMatched: 'Actual (Database ride dispatch records)',
+        automatedGenderMatchedDispatch: 'Planned (Manual dispatch supported; automated algorithm in development)',
+      },
+      note: 'Manual admin dispatch available for female drivers. Automated priority dispatch algorithm is planned.',
     };
 
     const ticketMap = {};
@@ -669,6 +716,7 @@ exports.getDashboard = async (req, res, next) => {
       ongoingRides,
       alerts,
       womenSafety,
+      carbonEmissions,
       rideTypeDistribution: { standard: kpis.todayRides - femaleSafeTotalToday, femaleSafe: femaleSafeTotalToday },
       driverDistribution,
       safetyMonitoring: { sosActive: kpis.activeSos, emergencyCalls: kpis.sosToday, safetyEscalations: kpis.sosToday, resolvedToday: kpis.sosResolvedToday },
@@ -859,9 +907,15 @@ exports.getWomenSafetyAnalytics = async (req, res, next) => {
       WHERE r.created_at >= NOW() - INTERVAL '7 days' AND c.gender ILIKE 'female'
     `);
 
-    const matchedSuccessfully = stats.completed + stats.ongoing;
-    const convertedToNormal = Math.max(0, stats.totalRequests - matchedSuccessfully - stats.waiting);
-    const safetyMatchRate = stats.totalRequests > 0 ? Math.round((matchedSuccessfully / stats.totalRequests) * 100) : 0;
+    const actualMatchedResult = await q1(`
+      SELECT count(*)::int AS count
+      FROM rides r
+      JOIN users c ON c.phone = r.customer_phone
+      JOIN drivers d ON d.id = r.driver_id
+      WHERE c.gender ILIKE 'female' AND d.gender ILIKE 'female' AND r.status = 'completed' AND r.created_at >= date_trunc('day', NOW())
+    `);
+    const actualFemaleMatched = actualMatchedResult?.count || 0;
+    const safetyMatchRate = stats.totalRequests > 0 ? Math.round((actualFemaleMatched / stats.totalRequests) * 100) : 0;
 
     const weeklyTrend = new Array(7).fill(0);
     const weeklyCompleted = new Array(7).fill(0);
@@ -876,9 +930,9 @@ exports.getWomenSafetyAnalytics = async (req, res, next) => {
       data: {
         today: {
           totalRequests: stats.totalRequests,
-          matchedSuccessfully,
+          matchedSuccessfully: actualFemaleMatched,
           waitingForFemaleDriver: stats.waiting,
-          convertedToNormal,
+          convertedToNormal: Math.max(0, stats.totalRequests - actualFemaleMatched - stats.waiting),
           completed: stats.completed,
           cancelled: stats.cancelled,
           safetyMatchRate,
@@ -891,6 +945,58 @@ exports.getWomenSafetyAnalytics = async (req, res, next) => {
         },
         weekly: { days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], total: weeklyTrend, completed: weeklyCompleted },
         safety: { sosFromFemaleRides: stats.sosFromFemaleRides },
+        dataClassification: {
+          femaleDriversOnline: 'Actual (Live telemetry)',
+          femalePassengerTrips: 'Actual (User profile gender)',
+          actualFemaleDriverMatched: 'Actual (Database ride dispatch records)',
+          automatedGenderMatchedDispatch: 'Planned (Manual dispatch supported; automated algorithm in development)',
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ─── GET /analytics/carbon-emissions ──────────────────────────
+exports.getCarbonEmissions = async (req, res, next) => {
+  try {
+    const { region, period = '7d' } = req.query;
+    const { start } = getDateRange(period);
+
+    const carbonStats = await q1(`
+      SELECT
+        COALESCE(SUM(distance_km), 0)::float8 AS "totalDistanceKm",
+        COALESCE(SUM(CASE WHEN vehicle_type ILIKE '%ev%' OR vehicle_type ILIKE '%electric%' THEN distance_km ELSE 0 END), 0)::float8 AS "evDistanceKm",
+        count(CASE WHEN vehicle_type ILIKE '%ev%' OR vehicle_type ILIKE '%electric%' THEN 1 END)::int AS "evTrips",
+        count(*)::int AS "totalTrips"
+      FROM rides
+      WHERE status = 'completed' AND created_at >= $1 ${region ? `AND (pickup_address ILIKE '%' || $2 || '%' OR drop_address ILIKE '%' || $2 || '%')` : ''}
+    `, region ? [start, `%${region}%`] : [start]);
+
+    const totalKm = carbonStats?.totalDistanceKm || 0;
+    const evKm = carbonStats?.evDistanceKm || 0;
+    const evTrips = carbonStats?.evTrips || 0;
+    const totalTrips = carbonStats?.totalTrips || 0;
+
+    const baselineICEGramsPerKm = 120; // 120g CO2/km ICE average baseline
+    const actualSavedKg = Math.round(((evKm * baselineICEGramsPerKm) / 1000) * 10) / 10;
+    const simulatedPotentialKg = Math.round(((totalKm * baselineICEGramsPerKm) / 1000) * 10) / 10;
+
+    res.json({
+      success: true,
+      data: {
+        actualSavedKg,
+        simulatedPotentialKg,
+        totalCompletedDistanceKm: Math.round(totalKm * 10) / 10,
+        evCompletedDistanceKm: Math.round(evKm * 10) / 10,
+        evTrips,
+        totalTrips,
+        baselineGramsPerKm: baselineICEGramsPerKm,
+        status: evTrips > 0 ? 'actual' : 'pilot_transition',
+        formula: 'CO2 Offset (kg) = EV Distance (km) * (120g ICE baseline / 1000)',
+        dataSource: 'rides.distance_km (completed rides)',
+        evTelemetryStatus: evTrips > 0 ? 'Recorded' : 'Currently categorized by vehicle type (auto/bike/cab); electric powertrain tag in rollout',
       },
     });
   } catch (error) {

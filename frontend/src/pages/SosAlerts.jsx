@@ -3,6 +3,7 @@ import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
 import { useSos } from '../contexts/SosContext'
+import { useToast } from '../contexts/ToastContext'
 import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
@@ -13,6 +14,7 @@ import { TableSkeleton } from '../components/LoadingSkeleton'
 export default function SosAlerts() {
   const { socket } = useSocket()
   const { refetchSos } = useSos()
+  const { addToast } = useToast()
   const [events, setEvents] = useState([])
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -23,11 +25,9 @@ export default function SosAlerts() {
   const [acting, setActing] = useState(null)
   const [resolveModal, setResolveModal] = useState(null)
   const [resolveNotes, setResolveNotes] = useState('')
-  const [toast, setToast] = useState(null)
 
   const showToast = (msg, type = 'success') => {
-    setToast({ msg, type })
-    setTimeout(() => setToast(null), 3000)
+    addToast(msg, type)
   }
 
   const fetchStats = useCallback(async () => {

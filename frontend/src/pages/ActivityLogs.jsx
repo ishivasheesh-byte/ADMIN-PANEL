@@ -46,6 +46,18 @@ const RESOURCE_LABELS = {
   permissions: 'Permissions',
 }
 
+function formatLogDetails(details) {
+  if (!details) return null
+  if (typeof details === 'string') {
+    try {
+      return JSON.parse(details)
+    } catch {
+      return details
+    }
+  }
+  return details
+}
+
 export default function ActivityLogs() {
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
@@ -53,6 +65,7 @@ export default function ActivityLogs() {
   const [pagination, setPagination] = useState(null)
   const [filterAction, setFilterAction] = useState('')
   const [filterResource, setFilterResource] = useState('')
+  const [selectedLog, setSelectedLog] = useState(null)
 
   const fetchLogs = useCallback(async () => {
     setLoading(true)
@@ -201,8 +214,24 @@ export default function ActivityLogs() {
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 max-w-sm truncate text-secondary">
-                      {typeof log.details === 'object' ? JSON.stringify(log.details) : log.details || '—'}
+                    <td className="px-5 py-3.5 max-w-sm text-secondary">
+                      {log.details ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedLog(log)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high transition-colors text-xs font-medium text-left max-w-full truncate cursor-pointer group"
+                          title="Click to inspect structured audit event payload"
+                        >
+                          <Icon name="code" size={14} className="text-primary shrink-0" />
+                          <span className="truncate">
+                            {typeof log.details === 'object'
+                              ? Object.entries(log.details).map(([k, v]) => `${k}: ${String(v)}`).join(', ')
+                              : String(log.details)}
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="text-secondary/50 text-xs">—</span>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap text-secondary text-xs tabular-nums">
                       {log.createdAt ? new Date(log.createdAt).toLocaleString('en-IN') : '—'}
@@ -246,6 +275,73 @@ export default function ActivityLogs() {
           </div>
         )}
       </div>
+
+      {/* ── Audit Payload Inspector Modal ── */}
+      {selectedLog && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-surface border border-outline-variant/70 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                  <Icon name={ACTION_ICONS[selectedLog.action] || 'manage_search'} size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-on-surface text-base capitalize">
+                    {selectedLog.action?.replace(/_/g, ' ')}
+                  </h3>
+                  <p className="text-xs text-secondary">
+                    Resource: {RESOURCE_LABELS[selectedLog.resource] || selectedLog.resource}
+                    {selectedLog.resourceId ? ` #${selectedLog.resourceId}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedLog(null)}
+                className="p-1 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container"
+              >
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-secondary">
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-surface-container-low border border-outline-variant/50">
+                <div>
+                  <span className="text-[11px] block font-semibold text-secondary">Actor:</span>
+                  <span className="font-bold text-on-surface">{selectedLog.admin?.name || selectedLog.adminName || 'System'}</span>
+                </div>
+                <div>
+                  <span className="text-[11px] block font-semibold text-secondary">Timestamp:</span>
+                  <span className="font-mono-data text-on-surface text-[11px]">
+                    {selectedLog.createdAt ? new Date(selectedLog.createdAt).toLocaleString('en-IN') : '—'}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <span className="text-xs font-bold text-on-surface block mb-1.5">Event Payload Details:</span>
+                <div className="p-3 rounded-xl bg-surface-container-highest/60 border border-outline-variant/60 max-h-60 overflow-y-auto font-mono text-[11.5px] custom-scrollbar">
+                  {typeof formatLogDetails(selectedLog.details) === 'object' ? (
+                    <pre className="whitespace-pre-wrap break-all text-on-surface">
+                      {JSON.stringify(formatLogDetails(selectedLog.details), null, 2)}
+                    </pre>
+                  ) : (
+                    <p className="text-on-surface">{String(selectedLog.details || 'No payload recorded.')}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => setSelectedLog(null)}
+                className="app-btn-primary px-4 py-2 rounded-xl text-xs font-bold"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

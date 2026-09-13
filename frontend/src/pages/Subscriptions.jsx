@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import Icon from '../components/Icon'
 import api from '../lib/api'
+import { customerSubscriptionService } from '../lib/customerSubscriptionService'
+import { useToast } from '../contexts/ToastContext'
 
 const VEHICLE_CONFIG = {
   bike: { label: 'Bike', icon: 'directions_bike', emoji: '🛵', color: 'from-emerald-500 to-teal-600', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -97,6 +99,37 @@ export default function Subscriptions() {
   const [paymentMethod, setPaymentMethod] = useState('wallet')
   const [processing, setProcessing] = useState(false)
   const [step, setStep] = useState(1)
+  const { addToast } = useToast()
+  const [activeSegment, setActiveSegment] = useState('driver') // 'driver' | 'customer'
+  const [customerPlans, setCustomerPlans] = useState(() => customerSubscriptionService.getPlans())
+  const [customerSubscribers, setCustomerSubscribers] = useState(() => customerSubscriptionService.getSubscribers())
+  const [customerStats, setCustomerStats] = useState(() => customerSubscriptionService.getStats())
+  const [editCustomerPlanModal, setEditCustomerPlanModal] = useState({
+    open: false,
+    plan: null,
+    price: '',
+    status: 'active',
+    discountBadge: '',
+    saving: false,
+  })
+
+  const handleSaveCustomerPlan = (e) => {
+    e.preventDefault()
+    if (!editCustomerPlanModal.plan) return
+    const updated = customerSubscriptionService.updatePlan(editCustomerPlanModal.plan.id, {
+      price: Number(editCustomerPlanModal.price) || editCustomerPlanModal.plan.price,
+      status: editCustomerPlanModal.status,
+      discountBadge: editCustomerPlanModal.discountBadge.trim() || editCustomerPlanModal.plan.discountBadge,
+    })
+    setCustomerPlans(customerSubscriptionService.getPlans())
+    setCustomerStats(customerSubscriptionService.getStats())
+    setEditCustomerPlanModal({ open: false, plan: null, price: '', status: 'active', discountBadge: '', saving: false })
+    addToast({
+      type: 'subscription_purchased',
+      title: 'Customer Pass Updated',
+      message: `Configuration saved for "${updated.title}" (Pilot Abstraction).`,
+    })
+  }
 
   const showToast = useCallback((msg, type = 'success') => {
     setToast({ msg, type })
@@ -468,17 +501,51 @@ export default function Subscriptions() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <button
-            onClick={openBuyModal}
-            className="flex items-center gap-2 bg-[#170338] hover:bg-[#2d0966] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all"
-          >
-            <Icon name="add_card" className="text-[18px]" />
-            <span>+ Create Subscription</span>
-          </button>
+          {activeSegment === 'driver' && (
+            <button
+              onClick={openBuyModal}
+              className="flex items-center gap-2 bg-[#170338] hover:bg-[#2d0966] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all"
+            >
+              <Icon name="add_card" className="text-[18px]" />
+              <span>+ Create Subscription</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* ── 2. Summary Section: 4 Compact KPI Cards ──────────────────── */}
+      {/* Segment Selector: Driver Fleet vs Customer Commute */}
+      <div className="flex items-center gap-2 p-1.5 bg-surface-container-low rounded-2xl border border-outline-variant/60 w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveSegment('driver')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            activeSegment === 'driver'
+              ? 'bg-surface text-on-surface shadow-soft'
+              : 'text-secondary hover:text-on-surface'
+          }`}
+        >
+          <Icon name="local_taxi" size={17} className={activeSegment === 'driver' ? 'text-primary' : 'text-secondary'} />
+          <span>Driver Fleet Passes</span>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-semibold">Live API</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSegment('customer')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            activeSegment === 'customer'
+              ? 'bg-surface text-on-surface shadow-soft'
+              : 'text-secondary hover:text-on-surface'
+          }`}
+        >
+          <Icon name="person" size={17} className={activeSegment === 'customer' ? 'text-primary' : 'text-secondary'} />
+          <span>Customer Commute Passes</span>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 font-semibold">Pilot / Rollout</span>
+        </button>
+      </div>
+
+      {activeSegment === 'driver' && (
+        <>
+{/* ── 2. Summary Section: 4 Compact KPI Cards ──────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
@@ -921,7 +988,218 @@ export default function Subscriptions() {
         </div>
       </section>
 
-      {/* ═══════════════════════════════════════════════════════════════
+      
+        </>
+      )}
+
+      {/* ── Customer Passes View (Pilot Abstraction) ── */}
+      {activeSegment === 'customer' && (
+        <div className="space-y-6">
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 flex items-start gap-3">
+            <Icon name="science" size={20} className="text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <p className="font-bold">Pilot Feature — Client-Side Abstraction</p>
+              <p className="text-secondary leading-relaxed">
+                Customer Commute Passes are configured here for pilot modeling and UX validation. These passes are safely stored in browser persistence and do not modify production PostgreSQL tables.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-emerald-500">
+              <div className="flex items-center justify-between mb-2">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-emerald-50 text-emerald-600 border-emerald-100">
+                  <Icon name="group" className="text-[18px]" />
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Pilot</span>
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Active Pilot Riders</p>
+              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{customerStats.activeSubscribers}</p>
+              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Commuters enrolled in pilot passes</p>
+            </div>
+
+            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-blue-500">
+              <div className="flex items-center justify-between mb-2">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-blue-50 text-blue-600 border-blue-100">
+                  <Icon name="savings" className="text-[18px]" />
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">Estimated</span>
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Total Rider Savings</p>
+              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{fmt(customerStats.totalSavings)}</p>
+              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Discounts delivered to commuters</p>
+            </div>
+
+            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-purple-600">
+              <div className="flex items-center justify-between mb-2">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-purple-50 text-purple-700 border-purple-100">
+                  <Icon name="payments" className="text-[18px]" />
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700">Revenue</span>
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Gross Pilot Fees</p>
+              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{fmt(customerStats.totalRevenue)}</p>
+              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Direct pass purchase revenue</p>
+            </div>
+
+            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-teal-500">
+              <div className="flex items-center justify-between mb-2">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-teal-50 text-teal-600 border-teal-100">
+                  <Icon name="speed" className="text-[18px]" />
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">Engagement</span>
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Avg Utilization</p>
+              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{customerStats.avgUtilization}</p>
+              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Trips completed with active pass</p>
+            </div>
+          </div>
+
+          <section className="bg-white border border-gray-200/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  <h2 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">Customer Commute Passes</h2>
+                </div>
+                <p className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5">
+                  Configurable customer subscription products designed for commuter loyalty and surge protection.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {customerPlans.map((cp) => (
+                <div
+                  key={cp.id}
+                  className="rounded-2xl border border-gray-200/80 bg-white p-5 flex flex-col justify-between hover:shadow-md transition-all space-y-4 relative"
+                >
+                  {cp.popular && (
+                    <span className="absolute -top-2.5 right-4 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-primary text-white shadow-xs uppercase tracking-wider">
+                      Most Popular
+                    </span>
+                  )}
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-bold text-gray-900 text-sm">{cp.title}</h3>
+                        <p className="text-[11px] text-gray-500 font-medium">{cp.target}</p>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                        {cp.discountBadge}
+                      </span>
+                    </div>
+
+                    <div className="pt-2 border-t border-gray-100">
+                      <div className="flex items-baseline gap-1">
+                        <span className="text-2xl font-black text-gray-900 font-mono">₹{cp.price}</span>
+                        <span className="text-xs text-gray-500 font-medium capitalize">/ {cp.billingCycle}</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">Est. Savings: {cp.savingsEst}</p>
+                    </div>
+
+                    <ul className="space-y-1.5 pt-2 border-t border-gray-100 text-[11.5px] text-gray-600">
+                      {cp.benefits.map((b, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5 leading-snug">
+                          <Icon name="check" size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                      cp.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'
+                    }`}>
+                      {cp.status === 'active' ? 'Active Pilot' : 'Paused'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditCustomerPlanModal({
+                        open: true,
+                        plan: cp,
+                        price: cp.price,
+                        status: cp.status,
+                        discountBadge: cp.discountBadge,
+                        saving: false,
+                      })}
+                      className="text-xs text-primary font-bold hover:underline flex items-center gap-1"
+                    >
+                      <Icon name="edit" size={14} />
+                      <span>Configure</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="bg-white border border-gray-200/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">Enrolled Pilot Subscribers</h3>
+                <p className="text-xs text-gray-500">Commuters currently holding an active or historical pilot pass.</p>
+              </div>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+                Pilot Testing Set ({customerSubscribers.length} records)
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-gray-50/70 border-b border-gray-200/60 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                    <th className="px-4 py-3">Pass ID</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Pass Plan</th>
+                    <th className="px-4 py-3">Validity</th>
+                    <th className="px-4 py-3">Auto-Renew</th>
+                    <th className="px-4 py-3 text-right">Rides Saved</th>
+                    <th className="px-4 py-3 text-right">Total Savings</th>
+                    <th className="px-4 py-3 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-xs">
+                  {customerSubscribers.map((sub) => (
+                    <tr key={sub.id} className="hover:bg-gray-50/50">
+                      <td className="px-4 py-3 font-mono font-bold text-gray-900">{sub.id}</td>
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-gray-900">{sub.customerName}</p>
+                        <p className="text-[11px] text-gray-500 font-mono">{sub.phone}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-gray-900">{sub.planTitle}</p>
+                        <p className="text-[11px] text-gray-500 capitalize">₹{sub.price} / {sub.billingCycle}</p>
+                      </td>
+                      <td className="px-4 py-3 text-[11px] text-gray-600 font-mono">
+                        {sub.validFrom} → {sub.validUntil}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          sub.autoRenew ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'
+                        }`}>
+                          {sub.autoRenew ? 'ON' : 'OFF'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-gray-900">{sub.ridesSaved}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-emerald-600">₹{sub.totalSavings}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                          sub.status === 'active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                        }`}>
+                          {sub.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+{/* ═══════════════════════════════════════════════════════════════
           EDIT PLAN MODAL
       ═══════════════════════════════════════════════════════════════ */}
       {editPlanModal.open && (
@@ -1565,6 +1843,78 @@ export default function Subscriptions() {
                 </p>
               </div>
             )}
+          </div>
+        </div>
+      )}
+      {/* Edit Customer Plan Modal */}
+      {editCustomerPlanModal.open && editCustomerPlanModal.plan && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-200 p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="font-bold text-gray-900 text-base">Configure Customer Pass</h3>
+                <p className="text-xs text-gray-500">{editCustomerPlanModal.plan.title} (Pilot Modeling)</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditCustomerPlanModal({ open: false, plan: null, price: '', status: 'active', discountBadge: '', saving: false })}
+                className="p-1 rounded-lg text-gray-400 hover:text-gray-700"
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCustomerPlan} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Pass Price (₹ INR)</label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={editCustomerPlanModal.price}
+                  onChange={(e) => setEditCustomerPlanModal((prev) => ({ ...prev, price: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Discount Tagline</label>
+                <input
+                  type="text"
+                  value={editCustomerPlanModal.discountBadge}
+                  onChange={(e) => setEditCustomerPlanModal((prev) => ({ ...prev, discountBadge: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-200"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Pilot Status</label>
+                <select
+                  value={editCustomerPlanModal.status}
+                  onChange={(e) => setEditCustomerPlanModal((prev) => ({ ...prev, status: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-gray-900 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-200"
+                >
+                  <option value="active">Active (Available in Rider App Simulation)</option>
+                  <option value="paused">Paused (Temporarily Unavailable)</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setEditCustomerPlanModal({ open: false, plan: null, price: '', status: 'active', discountBadge: '', saving: false })}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-bold rounded-xl bg-purple-600 text-white hover:bg-purple-700 shadow-soft"
+                >
+                  Save Configuration
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
