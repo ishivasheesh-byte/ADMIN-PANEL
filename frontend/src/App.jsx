@@ -23,6 +23,17 @@ const SupportDesk = lazy(() => import('./pages/SupportDesk'))
 const Settings = lazy(() => import('./pages/Settings'))
 const ActivityLogs = lazy(() => import('./pages/ActivityLogs'))
 const FareManagement = lazy(() => import('./pages/FareManagement'))
+const CoinsDashboardPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.CoinsDashboardPage })))
+const CustomerCoinsPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.CustomerCoinsPage })))
+const DriverCoinsPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.DriverCoinsPage })))
+const CoinRulesPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.CoinRulesPage })))
+const LevelsPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.LevelsPage })))
+const BenefitsRewardsPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.BenefitsRewardsPage })))
+const RedemptionsPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.RedemptionsPage })))
+const ManualAdjustmentsPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.ManualAdjustmentsPage })))
+const FraudAbusePage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.FraudAbusePage })))
+const CoinLedgerPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.CoinLedgerPage })))
+const CoinAnalyticsPage = lazy(() => import('./pages/CoinsManagement').then((m) => ({ default: m.CoinAnalyticsPage })))
 
 function PageLoader() {
   return (
@@ -64,6 +75,29 @@ export default function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/fare-management" element={<FareManagement />} />
             <Route path="/activity-logs" element={<ActivityLogs />} />
+            <Route path="/coins" element={<CoinsDashboardPage />} />
+            <Route path="/coins/dashboard" element={<CoinsDashboardPage />} />
+            <Route path="/coins-dashboard" element={<CoinsDashboardPage />} />
+            <Route path="/customer-coins" element={<CustomerCoinsPage />} />
+            <Route path="/coins/customer" element={<CustomerCoinsPage />} />
+            <Route path="/driver-coins" element={<DriverCoinsPage />} />
+            <Route path="/coins/driver" element={<DriverCoinsPage />} />
+            <Route path="/coin-rules" element={<CoinRulesPage />} />
+            <Route path="/coins/rules" element={<CoinRulesPage />} />
+            <Route path="/levels" element={<LevelsPage />} />
+            <Route path="/coins/levels" element={<LevelsPage />} />
+            <Route path="/benefits-rewards" element={<BenefitsRewardsPage />} />
+            <Route path="/coins/benefits" element={<BenefitsRewardsPage />} />
+            <Route path="/redemptions" element={<RedemptionsPage />} />
+            <Route path="/coins/redemptions" element={<RedemptionsPage />} />
+            <Route path="/manual-adjustments" element={<ManualAdjustmentsPage />} />
+            <Route path="/coins/manual-adjustments" element={<ManualAdjustmentsPage />} />
+            <Route path="/fraud-abuse" element={<FraudAbusePage />} />
+            <Route path="/coins/fraud" element={<FraudAbusePage />} />
+            <Route path="/coin-ledger" element={<CoinLedgerPage />} />
+            <Route path="/coins/ledger" element={<CoinLedgerPage />} />
+            <Route path="/coin-analytics" element={<CoinAnalyticsPage />} />
+            <Route path="/coins/analytics" element={<CoinAnalyticsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>

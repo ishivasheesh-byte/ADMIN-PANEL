@@ -45,6 +45,14 @@ module.exports = {
     WALLET_TOPUP: 'wallet.topup',
     WALLET_WITHDRAW: 'wallet.withdraw',
 
+    // Coins read-only administration
+    COINS_READ: 'coins.read',
+    COINS_LEVELS: 'coins.levels',
+    COINS_RULES: 'coins.rules',
+    COINS_REWARDS: 'coins.rewards',
+    COINS_REDEMPTIONS: 'coins.redemptions',
+
+
     // Coupons
     COUPONS_READ: 'coupons.read',
     COUPONS_CREATE: 'coupons.create',
@@ -122,6 +130,7 @@ module.exports = {
         'payments.read',
         'notifications.read', 'notifications.create', 'notifications.send',
         'analytics.read',
+        'coins.read',
         'coupons.read',
         'fare.read', 'fare.update',
         'sos.manage',
@@ -156,6 +165,7 @@ module.exports = {
         'wallet.read', 'wallet.topup', 'wallet.withdraw',
         'coupons.read', 'coupons.create', 'coupons.update',
         'analytics.read',
+        'coins.read',
         'rides.read',
       ],
     },
@@ -164,6 +174,7 @@ module.exports = {
       isSystem: true,
       permissions: [
         'analytics.read',
+        'coins.read',
         'fare.read',
       ],
     },

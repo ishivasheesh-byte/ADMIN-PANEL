@@ -40,6 +40,22 @@ const navGroups = [
     ],
   },
   {
+    label: 'Coins & Rewards',
+    items: [
+      { to: '/coins', icon: 'currency_rupee', label: 'Coins Dashboard', permission: 'coins.read' },
+      { to: '/customer-coins', icon: 'group', label: 'Customer Coins', permission: 'coins.read' },
+      { to: '/driver-coins', icon: 'directions_car', label: 'Driver Coins', permission: 'coins.read' },
+      { to: '/coin-rules', icon: 'rule', label: 'Coin Rules', permission: 'coins.read' },
+      { to: '/levels', icon: 'military_tech', label: 'Levels', permission: 'coins.read' },
+      { to: '/benefits-rewards', icon: 'local_offer', label: 'Benefits & Rewards', permission: 'coins.read' },
+      { to: '/redemptions', icon: 'redeem', label: 'Redemptions', permission: 'coins.read' },
+      { to: '/manual-adjustments', icon: 'edit_note', label: 'Manual Adjustments', permission: 'coins.read' },
+      { to: '/fraud-abuse', icon: 'security', label: 'Fraud & Abuse', permission: 'coins.read' },
+      { to: '/coin-ledger', icon: 'receipt_long', label: 'Coin Ledger', permission: 'coins.read' },
+      { to: '/coin-analytics', icon: 'analytics', label: 'Coin Analytics', permission: 'coins.read' },
+    ],
+  },
+  {
     label: 'Administration',
     items: [
       { to: '/analytics', icon: 'analytics', label: 'Analytics', permission: 'analytics.read' },
