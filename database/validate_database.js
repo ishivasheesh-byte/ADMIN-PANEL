@@ -43,10 +43,23 @@ const c = {
   red: '\x1b[31m', cyan: '\x1b[36m', gray: '\x1b[90m',
 };
 
+const path = require('path');
+const fs = require('fs');
+if (!process.env.DATABASE_URL) {
+  try {
+    require('../backend/node_modules/dotenv').config({ path: path.resolve(__dirname, '../backend/.env') });
+  } catch (e) {}
+}
+
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) {
   console.error('\x1b[31m❌ DATABASE_URL is not set.\x1b[0m');
   process.exit(1);
+}
+
+let psqlBin = 'psql';
+if (fs.existsSync('C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe')) {
+  psqlBin = '"C:\\Program Files\\PostgreSQL\\18\\bin\\psql.exe"';
 }
 
 let passed = 0;
@@ -57,7 +70,7 @@ function psql(query) {
   try {
     const flattened = query.replace(/\s+/g, ' ').trim();
     return execSync(
-      `psql "${DATABASE_URL}" -t -A -c "${flattened.replace(/"/g, '\\"')}" 2>&1`,
+      `${psqlBin} "${DATABASE_URL}" -t -A -c "${flattened.replace(/"/g, '\\"')}" 2>&1`,
       { encoding: 'utf8', stdio: 'pipe' }
     ).trim();
   } catch (e) {

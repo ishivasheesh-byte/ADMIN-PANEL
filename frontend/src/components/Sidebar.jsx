@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom'
+import { useCallback } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useSos } from '../contexts/SosContext'
 import Icon from './Icon'
@@ -11,6 +12,19 @@ const navGroups = [
       { to: '/live-rides', icon: 'location_on', label: 'Live Rides', permission: 'rides.read' },
       { to: '/ride-requests', icon: 'hail', label: 'Ride Requests', permission: 'rides.read' },
       { to: '/ride-history', icon: 'history', label: 'Ride History', permission: 'rides.read' },
+    ],
+  },
+  {
+    label: 'Parcel Management',
+    items: [
+      { to: '/parcels', icon: 'local_shipping', label: 'Parcel Dashboard', permission: 'parcels.read' },
+      { to: '/parcels/all', icon: 'inventory_2', label: 'All Parcels', permission: 'parcels.read' },
+      { to: '/parcels/live', icon: 'share_location', label: 'Live Tracking', permission: 'parcels.read' },
+      { to: '/parcels/pricing', icon: 'price_change', label: 'Pricing Rules', permission: 'parcels.pricing' },
+      { to: '/parcels/categories', icon: 'category', label: 'Categories', permission: 'parcels.categories' },
+      { to: '/parcels/restrictions', icon: 'block', label: 'Restrictions', permission: 'parcels.categories' },
+      { to: '/parcels/disputes', icon: 'report_problem', label: 'Disputes', permission: 'parcels.disputes' },
+      { to: '/parcels/reports', icon: 'assessment', label: 'Reports', permission: 'parcels.reports' },
     ],
   },
   {
@@ -63,6 +77,52 @@ export default function Sidebar({ open, onClose }) {
     : 'TA'
 
   const roleDisplay = admin?.role?.replace(/_/g, ' ') || 'Admin'
+
+  const location = useLocation()
+  const pathname = location.pathname
+
+  const isItemActive = useCallback((itemTo) => {
+    if (itemTo === '/') {
+      return pathname === '/'
+    }
+    if (itemTo === '/parcels') {
+      return pathname === '/parcels' || pathname === '/parcels/dashboard'
+    }
+    if (itemTo === '/parcels/live') {
+      return pathname === '/parcels/live' || pathname === '/parcels/tracking'
+    }
+    if (itemTo === '/parcels/all') {
+      const parcelStatusTabs = [
+        '/parcels/all',
+        '/parcels/pending',
+        '/parcels/assigned',
+        '/parcels/in-transit',
+        '/parcels/delivered',
+        '/parcels/cancelled',
+        '/parcels/failed',
+      ]
+      if (parcelStatusTabs.includes(pathname)) return true
+      const staticParcelRoutes = [
+        '/parcels/dashboard',
+        '/parcels/pricing',
+        '/parcels/categories',
+        '/parcels/restrictions',
+        '/parcels/disputes',
+        '/parcels/reports',
+        '/parcels/live',
+        '/parcels/tracking',
+      ]
+      if (pathname.startsWith('/parcels/') && !staticParcelRoutes.some(r => pathname.startsWith(r))) {
+        return true
+      }
+      return false
+    }
+    if (pathname === itemTo) return true
+    if (pathname.startsWith(itemTo + '/') && itemTo !== '/parcels') {
+      return true
+    }
+    return false
+  }, [pathname])
 
   return (
     <>
@@ -120,48 +180,42 @@ export default function Sidebar({ open, onClose }) {
                   {items.map((item) => {
                     const isSos = item.to === '/sos-alerts'
                     const hasActiveSos = isSos && activeCount > 0
+                    const active = isItemActive(item.to)
 
                     return (
                       <NavLink
                         key={item.to}
                         to={item.to}
-                        end={item.to === '/'}
                         onClick={onClose}
-                        className={({ isActive }) =>
-                          `group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] leading-5 font-medium transition-all duration-150 active:scale-[0.98] ${
-                            isActive
-                              ? 'brand-gradient text-white shadow-soft brand-glow font-semibold'
-                              : hasActiveSos
-                              ? 'bg-red-950/25 border border-red-500/40 text-red-400 hover:bg-red-900/30 hover:text-red-300 font-semibold'
-                              : 'text-slate-700 dark:text-slate-300 hover:bg-surface-container hover:text-on-surface'
-                          }`
-                        }
+                        className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] leading-5 font-medium transition-all duration-150 active:scale-[0.98] ${
+                          active
+                            ? 'brand-gradient text-white shadow-soft brand-glow font-semibold'
+                            : hasActiveSos
+                            ? 'bg-red-950/25 border border-red-500/40 text-red-400 hover:bg-red-900/30 hover:text-red-300 font-semibold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-surface-container hover:text-on-surface'
+                        }`}
                       >
-                        {({ isActive }) => (
-                          <>
-                            {isActive && (
-                              <span className="absolute left-1 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white" />
-                            )}
-                            {hasActiveSos ? (
-                              <span className="shrink-0 text-sm animate-bounce">🚨</span>
-                            ) : (
-                              <Icon
-                                name={item.icon}
-                                size={18}
-                                className={`shrink-0 transition-colors ${
-                                  isActive ? 'text-white' : 'text-slate-700 dark:text-slate-300 group-hover:text-primary'
-                                }`}
-                              />
-                            )}
-                            <span className={`truncate ${hasActiveSos && !isActive ? 'text-red-400 font-bold' : ''}`}>
-                              {item.label}
-                            </span>
-                            {hasActiveSos && (
-                              <span className="ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-[10px] font-black bg-red-600 text-white shadow-sm animate-pulse tracking-wide tabular-nums">
-                                [{activeCount}]
-                              </span>
-                            )}
-                          </>
+                        {active && (
+                          <span className="absolute left-1 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white" />
+                        )}
+                        {hasActiveSos ? (
+                          <span className="shrink-0 text-sm animate-bounce">🚨</span>
+                        ) : (
+                          <Icon
+                            name={item.icon}
+                            size={18}
+                            className={`shrink-0 transition-colors ${
+                              active ? 'text-white' : 'text-slate-700 dark:text-slate-300 group-hover:text-primary'
+                            }`}
+                          />
+                        )}
+                        <span className={`truncate ${hasActiveSos && !active ? 'text-red-400 font-bold' : ''}`}>
+                          {item.label}
+                        </span>
+                        {hasActiveSos && (
+                          <span className="ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-[10px] font-black bg-red-600 text-white shadow-sm animate-pulse tracking-wide tabular-nums">
+                            [{activeCount}]
+                          </span>
                         )}
                       </NavLink>
                     )

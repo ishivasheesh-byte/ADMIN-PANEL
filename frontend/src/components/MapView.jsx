@@ -167,27 +167,53 @@ export default function MapView({
     mapRef.current = map;
   }, []);
 
+  const hasFittedBoundsRef = useRef(false);
+  const prevOriginDestKeyRef = useRef('');
+  const prevSelectedDriverRef = useRef(null);
+
   useEffect(() => {
     if (!isLoaded || !mapRef.current) return;
+    const originDestKey = `${origin?.lat},${origin?.lng}-${destination?.lat},${destination?.lng}`;
+    const originDestChanged = prevOriginDestKeyRef.current !== originDestKey;
+    if (originDestChanged) {
+      prevOriginDestKeyRef.current = originDestKey;
+      hasFittedBoundsRef.current = false;
+    }
+
     // An explicit center (such as the operational hub configured in Settings)
-    // is authoritative. Do not immediately replace it with marker bounds.
+    // is authoritative when fitToMarkers is false or when no markers are present.
     if (!fitToMarkers || (drivers.length === 0 && !origin && !destination)) {
-      if (effectiveCenter?.lat != null && effectiveCenter?.lng != null) {
+      if (!hasFittedBoundsRef.current && effectiveCenter?.lat != null && effectiveCenter?.lng != null) {
         mapRef.current.panTo({ lat: Number(effectiveCenter.lat), lng: Number(effectiveCenter.lng) });
         mapRef.current.setZoom(zoom || 13);
+        hasFittedBoundsRef.current = true;
       }
       return;
     }
-    const bounds = new window.google.maps.LatLngBounds();
-    drivers.forEach((d) => {
-      if (d.location?.lat && d.location?.lng) {
-        bounds.extend({ lat: Number(d.location.lat), lng: Number(d.location.lng) });
+
+    // Only fit bounds initially or when route origin/dest changes, avoiding resets on every heartbeat
+    if (!hasFittedBoundsRef.current) {
+      const bounds = new window.google.maps.LatLngBounds();
+      let hasValidPoints = false;
+      drivers.forEach((d) => {
+        if (d.location?.lat != null && d.location?.lng != null && Number.isFinite(Number(d.location.lat)) && Number.isFinite(Number(d.location.lng))) {
+          bounds.extend({ lat: Number(d.location.lat), lng: Number(d.location.lng) });
+          hasValidPoints = true;
+        }
+      });
+      if (origin?.lat != null && origin?.lng != null) {
+        bounds.extend({ lat: Number(origin.lat), lng: Number(origin.lng) });
+        hasValidPoints = true;
       }
-    });
-    if (origin?.lat && origin?.lng) bounds.extend({ lat: Number(origin.lat), lng: Number(origin.lng) });
-    if (destination?.lat && destination?.lng) bounds.extend({ lat: Number(destination.lat), lng: Number(destination.lng) });
-    if (bounds.isEmpty?.()) return;
-    mapRef.current.fitBounds(bounds, 60);
+      if (destination?.lat != null && destination?.lng != null) {
+        bounds.extend({ lat: Number(destination.lat), lng: Number(destination.lng) });
+        hasValidPoints = true;
+      }
+      if (hasValidPoints && !bounds.isEmpty?.()) {
+        mapRef.current.fitBounds(bounds, 60);
+        hasFittedBoundsRef.current = true;
+      }
+    }
   }, [isLoaded, drivers, origin, destination, effectiveCenter, zoom, fitToMarkers]);
 
   useEffect(() => {
@@ -195,9 +221,15 @@ export default function MapView({
     if (selectedDriverId) {
       const driver = drivers.find((d) => d.id === selectedDriverId);
       if (driver?.location?.lat && driver?.location?.lng) {
+        const isNewSelection = prevSelectedDriverRef.current !== selectedDriverId;
+        prevSelectedDriverRef.current = selectedDriverId;
         mapRef.current.panTo({ lat: Number(driver.location.lat), lng: Number(driver.location.lng) });
-        mapRef.current.setZoom(15);
+        if (isNewSelection) {
+          mapRef.current.setZoom(15);
+        }
       }
+    } else {
+      prevSelectedDriverRef.current = null;
     }
   }, [isLoaded, selectedDriverId, drivers]);
 

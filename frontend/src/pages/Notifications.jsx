@@ -231,45 +231,79 @@ export default function Notifications() {
   }
 
   // ── Execute Test Dispatch ────────────────────────────────────────
-  const handleExecuteTest = (e) => {
+  const handleExecuteTest = async (e) => {
     e.preventDefault()
     if (!testForm.title.trim() || !testForm.message.trim()) {
       addToast({ type: 'system_alert', title: 'Validation Warning', message: 'Please enter a test title and message content.' })
       return
     }
     setTestSending(true)
-    setTimeout(() => {
-      setTestSending(false)
-      addToast({
-        type: testForm.priority === 'critical' ? 'server_error' : 'driver_approved',
-        title: `[TEST PREVIEW] ${testForm.title}`,
-        message: `${testForm.message} • Channel: ${testForm.channel.toUpperCase()} • Role: ${testForm.targetRole.toUpperCase()}`,
-        priority: testForm.priority,
+    try {
+      const audienceMap = {
+        driver: 'all_drivers',
+        customer: 'all_customers',
+        admin: 'all_drivers',
+      }
+      const targetAudience = audienceMap[testForm.targetRole] || 'all_drivers'
+      const channel = ['push', 'email', 'in_app'].includes(testForm.channel) ? testForm.channel : 'push'
+
+      const res = await api.post('/notifications/send', {
+        title: testForm.title.trim(),
+        message: testForm.message.trim(),
+        channel,
+        targetAudience,
       })
-      // Add local preview alert
-      setAlerts((prev) => [
-        {
-          id: `test-${Date.now()}`,
-          title: `[Test Dispatch] ${testForm.title}`,
-          message: testForm.message,
-          type: 'system_alert',
+
+      if (res.data?.success) {
+        addToast({
+          type: testForm.priority === 'critical' ? 'server_error' : 'driver_approved',
+          title: 'Notification Dispatched',
+          message: `Transmitted "${testForm.title}" to ${formatAudience(targetAudience)} via ${formatChannel(channel)}.`,
           priority: testForm.priority,
-          createdAt: new Date().toISOString(),
-          isRead: false,
-          read: false,
-        },
-        ...prev,
-      ])
-      setUnreadCount((c) => c + 1)
-    }, 600)
+        })
+        setTestForm({
+          title: '',
+          message: '',
+          priority: 'normal',
+          channel: 'push',
+          targetRole: 'driver',
+        })
+        fetchAlerts()
+        fetchDashboard()
+      } else {
+        addToast({
+          type: 'server_error',
+          title: 'Dispatch Failed',
+          message: res.data?.message || 'Server rejected notification dispatch.',
+        })
+      }
+    } catch (err) {
+      addToast({
+        type: 'server_error',
+        title: 'Dispatch Failed',
+        message: err.response?.data?.message || 'Failed to dispatch test notification.',
+      })
+    } finally {
+      setTestSending(false)
+    }
   }
 
-  // Filter alerts by category hierarchy
+  // Filter alerts by structured tabs: All, SOS/Safety Alerts, System Events, Operations
   const filteredAlerts = alerts.filter((alert) => {
     if (alertCategoryFilter === 'all') return true
     const cat = getAlertCategory(alert.type)
+    if (alertCategoryFilter === 'safety') return cat.key === 'safety'
+    if (alertCategoryFilter === 'operations') return cat.key === 'operations'
+    if (alertCategoryFilter === 'system') return ['system', 'finance', 'kyc'].includes(cat.key)
     return cat.key === alertCategoryFilter
   })
+
+  const STRUCTURED_TABS = [
+    { key: 'all', label: 'All', icon: 'notifications' },
+    { key: 'safety', label: 'SOS / Safety Alerts', icon: 'emergency' },
+    { key: 'system', label: 'System Events', icon: 'security' },
+    { key: 'operations', label: 'Operations', icon: 'local_taxi' },
+  ]
 
   return (
     <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
@@ -346,7 +380,7 @@ export default function Notifications() {
           }`}
         >
           <Icon name="send_to_mobile" size={17} className={activeTab === 'test_dispatch' ? 'text-primary' : 'text-secondary'} />
-          <span>Test Dispatch Sandbox</span>
+          <span>Push / Email Test Dispatch</span>
         </button>
       </div>
 
@@ -357,26 +391,15 @@ export default function Notifications() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3 bg-surface-container-low/60 rounded-2xl border border-outline-variant/60">
             {/* Category Pills */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setAlertCategoryFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  alertCategoryFilter === 'all'
-                    ? 'bg-primary text-on-primary shadow-soft'
-                    : 'bg-surface text-secondary hover:text-on-surface border border-outline-variant/60'
-                }`}
-              >
-                All Domains
-              </button>
-              {Object.entries(ALERT_HIERARCHY).map(([key, item]) => (
+              {STRUCTURED_TABS.map((item) => (
                 <button
-                  key={key}
+                  key={item.key}
                   type="button"
-                  onClick={() => setAlertCategoryFilter(key)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 border ${
-                    alertCategoryFilter === key
-                      ? 'bg-surface-container-highest text-on-surface border-primary'
-                      : 'bg-surface text-secondary hover:text-on-surface border-outline-variant/60'
+                  onClick={() => setAlertCategoryFilter(item.key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                    alertCategoryFilter === item.key
+                      ? 'bg-primary text-on-primary shadow-soft font-bold'
+                      : 'bg-surface text-secondary hover:text-on-surface border border-outline-variant/60'
                   }`}
                 >
                   <Icon name={item.icon} size={15} />
@@ -599,7 +622,7 @@ export default function Notifications() {
                 <label className="block font-semibold text-secondary mb-1">Announcement Title</label>
                 <input
                   type="text"
-                  placeholder="e.g. Surge Warning: Heavy rain across Delhi NCR"
+                  placeholder="e.g. Surge Warning: Heavy rain across operational zone"
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface font-semibold focus:border-primary outline-none"
@@ -735,6 +758,45 @@ export default function Notifications() {
             </div>
 
             <form onSubmit={handleExecuteTest} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-secondary mb-1.5">Dispatch Channel</label>
+                <div className="flex items-center gap-3">
+                  <label className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border cursor-pointer transition-all ${
+                    testForm.channel === 'push'
+                      ? 'border-primary bg-primary/10 text-primary font-bold'
+                      : 'border-outline-variant bg-surface text-secondary'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="channel"
+                      value="push"
+                      checked={testForm.channel === 'push'}
+                      onChange={() => setTestForm({ ...testForm, channel: 'push' })}
+                      className="sr-only"
+                    />
+                    <Icon name="notifications" size={16} />
+                    <span>Push Notification</span>
+                  </label>
+
+                  <label className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border cursor-pointer transition-all ${
+                    testForm.channel === 'email'
+                      ? 'border-primary bg-primary/10 text-primary font-bold'
+                      : 'border-outline-variant bg-surface text-secondary'
+                  }`}>
+                    <input
+                      type="radio"
+                      name="channel"
+                      value="email"
+                      checked={testForm.channel === 'email'}
+                      onChange={() => setTestForm({ ...testForm, channel: 'email' })}
+                      className="sr-only"
+                    />
+                    <Icon name="mail" size={16} />
+                    <span>Email Dispatch</span>
+                  </label>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-semibold text-secondary mb-1">Target Persona</label>
@@ -781,7 +843,7 @@ export default function Notifications() {
                 <textarea
                   rows={3}
                   required
-                  placeholder="e.g. Customer pressed SOS button at New Delhi Railway Station. Dispatching response team."
+                  placeholder="e.g. Customer triggered SOS alert. Dispatching quick-response emergency unit."
                   value={testForm.message}
                   onChange={(e) => setTestForm({ ...testForm, message: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface focus:border-primary outline-none resize-none leading-relaxed"
@@ -791,7 +853,7 @@ export default function Notifications() {
               <div className="p-4 rounded-xl bg-surface-container-low border border-outline-variant/60 flex items-start gap-3">
                 <Icon name="info" size={18} className="text-primary shrink-0 mt-0.5" />
                 <p className="text-secondary leading-relaxed">
-                  Executing this test will simulate an inbound gateway event, render the live toast across the admin workspace, and append a record to the Operations Alert Center.
+                  Executing this test will transmit a live notification payload through the backend notification service to the selected audience via the chosen channel.
                 </p>
               </div>
 

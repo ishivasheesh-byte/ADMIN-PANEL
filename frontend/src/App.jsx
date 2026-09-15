@@ -23,6 +23,15 @@ const SupportDesk = lazy(() => import('./pages/SupportDesk'))
 const Settings = lazy(() => import('./pages/Settings'))
 const ActivityLogs = lazy(() => import('./pages/ActivityLogs'))
 const FareManagement = lazy(() => import('./pages/FareManagement'))
+const ParcelDashboard = lazy(() => import('./pages/ParcelDashboard'))
+const AllParcels = lazy(() => import('./pages/AllParcels'))
+const ParcelDetails = lazy(() => import('./pages/ParcelDetails'))
+const LiveParcels = lazy(() => import('./pages/LiveParcels'))
+const ParcelPricing = lazy(() => import('./pages/ParcelPricing'))
+const ParcelCategories = lazy(() => import('./pages/ParcelCategories'))
+const ParcelRestrictions = lazy(() => import('./pages/ParcelRestrictions'))
+const ParcelDisputes = lazy(() => import('./pages/ParcelDisputes'))
+const ParcelReports = lazy(() => import('./pages/ParcelReports'))
 
 function PageLoader() {
   return (
@@ -64,6 +73,26 @@ export default function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/fare-management" element={<FareManagement />} />
             <Route path="/activity-logs" element={<ActivityLogs />} />
+
+            {/* Parcel Management Routes */}
+            <Route path="/parcels" element={<ParcelDashboard />} />
+            <Route path="/parcels/dashboard" element={<ParcelDashboard />} />
+            <Route path="/parcels/all" element={<AllParcels defaultTab="all" />} />
+            <Route path="/parcels/live" element={<LiveParcels />} />
+            <Route path="/parcels/tracking" element={<Navigate to="/parcels/live" replace />} />
+            <Route path="/parcels/pending" element={<AllParcels defaultTab="pending" />} />
+            <Route path="/parcels/assigned" element={<AllParcels defaultTab="assigned" />} />
+            <Route path="/parcels/in-transit" element={<AllParcels defaultTab="in-transit" />} />
+            <Route path="/parcels/delivered" element={<AllParcels defaultTab="delivered" />} />
+            <Route path="/parcels/cancelled" element={<AllParcels defaultTab="cancelled" />} />
+            <Route path="/parcels/failed" element={<AllParcels defaultTab="failed" />} />
+            <Route path="/parcels/pricing" element={<ParcelPricing />} />
+            <Route path="/parcels/categories" element={<ParcelCategories />} />
+            <Route path="/parcels/restrictions" element={<ParcelRestrictions />} />
+            <Route path="/parcels/disputes" element={<ParcelDisputes />} />
+            <Route path="/parcels/reports" element={<ParcelReports />} />
+            <Route path="/parcels/:id" element={<ParcelDetails />} />
+
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Route>

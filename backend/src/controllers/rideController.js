@@ -597,7 +597,7 @@ exports.assignDriver = async (req, res, next) => {
     const ride = await q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
     if (!ride) throw new AppError('Ride not found.', 404);
 
-    validateTransition(ride.status, 'driver_assigned');
+    validateTransition(ride.status, 'accepted');
 
     const [driver, customer] = await Promise.all([
       q1(`SELECT id, full_name AS "name", gender FROM drivers WHERE id = $1`, [driverId]),

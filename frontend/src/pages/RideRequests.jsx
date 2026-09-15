@@ -431,14 +431,14 @@ export default function RideRequests() {
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
-                        {r.status === 'requested' || r.status === 'searching' ? (
+                        {['requested', 'searching', 'pending', 'driver_assigned'].includes(r.status) ? (
                           <button
                             type="button"
                             onClick={() => openDispatch(r)}
                             className="app-button app-button-primary px-3 py-1 text-[11px] font-bold rounded-lg shadow-soft flex items-center gap-1"
                           >
                             <Icon name="near_me" size={14} />
-                            <span>Assign</span>
+                            <span>{r.driverId ? 'Reassign' : 'Assign'}</span>
                           </button>
                         ) : (
                           <button
@@ -766,7 +766,7 @@ export default function RideRequests() {
             </div>
 
             {/* Drawer Action Bar */}
-            {['pending', 'searching', 'driver_assigned', 'accepted'].includes(selectedRide.status) && (
+            {['requested', 'pending', 'searching', 'driver_assigned', 'accepted'].includes(selectedRide.status) && (
               <div className="p-4 border-t border-outline-variant/60 bg-surface-container-low/50">
                 <button
                   type="button"

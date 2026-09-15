@@ -133,46 +133,88 @@ export default function TopBar({ onMenuClick }) {
   }
 
   const visibleNotifs = liveNotifications.slice(0, 10)
-  const pageLabels = {
-    '/': 'Dashboard',
-    '/customers': 'Customers',
-    '/drivers': 'Drivers',
-    '/driver-verification': 'Driver Verification',
-    '/ride-requests': 'Ride Requests',
-    '/live-rides': 'Live Rides',
-    '/ride-history': 'Ride History',
-    '/sos-alerts': 'SOS Alerts',
-    '/payments': 'Payments',
-    '/wallet': 'Wallet',
-    '/subscriptions': 'Subscriptions',
-    '/coupons': 'Coupons',
-    '/notifications': 'Notifications',
-    '/notifications/inbox': 'Notification Inbox',
-    '/analytics': 'Analytics',
-    '/support': 'Support Tickets',
-    '/settings': 'Settings',
-    '/fare-management': 'Fare Management',
-    '/activity-logs': 'Activity Logs',
+
+  const getBreadcrumbs = (pathname) => {
+    const routes = {
+      '/': { module: 'Operations', page: 'Overview' },
+      '/live-rides': { module: 'Operations', page: 'Live Rides' },
+      '/ride-requests': { module: 'Operations', page: 'Ride Requests' },
+      '/ride-history': { module: 'Operations', page: 'Ride History' },
+      '/parcels': { module: 'Parcels', page: 'Operations Dashboard' },
+      '/parcels/dashboard': { module: 'Parcels', page: 'Operations Dashboard' },
+      '/parcels/all': { module: 'Parcels', page: 'All Parcels' },
+      '/parcels/live': { module: 'Parcels', page: 'Live Tracking' },
+      '/parcels/tracking': { module: 'Parcels', page: 'Live Tracking' },
+      '/parcels/pricing': { module: 'Parcels', page: 'Pricing Rules' },
+      '/parcels/categories': { module: 'Parcels', page: 'Categories' },
+      '/parcels/restrictions': { module: 'Parcels', page: 'Restrictions' },
+      '/parcels/disputes': { module: 'Parcels', page: 'Disputes & Claims' },
+      '/parcels/reports': { module: 'Parcels', page: 'Reports & Analytics' },
+      '/customers': { module: 'People', page: 'Customers' },
+      '/drivers': { module: 'People', page: 'Drivers' },
+      '/driver-verification': { module: 'People', page: 'Driver Verification' },
+      '/sos-alerts': { module: 'Safety & Support', page: 'SOS Alerts' },
+      '/support': { module: 'Safety & Support', page: 'Support Desk' },
+      '/notifications': { module: 'Safety & Support', page: 'Notifications' },
+      '/notifications/inbox': { module: 'Safety & Support', page: 'Notification Inbox' },
+      '/payments': { module: 'Finance', page: 'Payments' },
+      '/wallet': { module: 'Finance', page: 'Driver Wallet' },
+      '/subscriptions': { module: 'Finance', page: 'Subscriptions' },
+      '/fare-management': { module: 'Finance', page: 'Fare Management' },
+      '/coupons': { module: 'Finance', page: 'Coupons' },
+      '/analytics': { module: 'Administration', page: 'Analytics' },
+      '/activity-logs': { module: 'Administration', page: 'Activity Logs' },
+      '/settings': { module: 'Administration', page: 'Settings' },
+    }
+
+    if (routes[pathname]) return routes[pathname]
+
+    if (pathname.startsWith('/parcels/')) {
+      const sub = pathname.replace('/parcels/', '')
+      if (['pending', 'assigned', 'in-transit', 'delivered', 'cancelled', 'failed'].includes(sub)) {
+        const titleCase = sub.split('-').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ')
+        return { module: 'Parcels', page: `Parcels (${titleCase})` }
+      }
+      return { module: 'Parcels', page: 'Parcel Details' }
+    }
+
+    const segments = pathname.split('/').filter(Boolean)
+    if (segments.length === 0) return { module: 'Operations', page: 'Overview' }
+    const moduleName = segments[0].charAt(0).toUpperCase() + segments[0].slice(1).replace(/-/g, ' ')
+    const pageName = segments.length > 1
+      ? segments[1].charAt(0).toUpperCase() + segments[1].slice(1).replace(/-/g, ' ')
+      : 'Overview'
+    return { module: moduleName, page: pageName }
   }
-  const currentPage = pageLabels[location.pathname] || 'Workspace'
+
+  const breadcrumbs = getBreadcrumbs(location.pathname)
+
   const searchablePages = [
     { label: 'Dashboard', keywords: 'overview home analytics', icon: 'dashboard', to: '/' },
     { label: 'Live Rides', keywords: 'tracking active operations', icon: 'location_on', to: '/live-rides' },
     { label: 'Ride Requests', keywords: 'bookings pending rides', icon: 'hail', to: '/ride-requests' },
     { label: 'Ride History', keywords: 'completed past rides', icon: 'history', to: '/ride-history' },
+    { label: 'Parcel Dashboard', keywords: 'parcels logistics dispatch orders', icon: 'local_shipping', to: '/parcels' },
+    { label: 'All Parcels', keywords: 'parcel table orders manifests delivery', icon: 'inventory_2', to: '/parcels/all' },
+    { label: 'Parcel Live Tracking', keywords: 'courier gps map radar in-transit', icon: 'share_location', to: '/parcels/live' },
+    { label: 'Parcel Pricing Rules', keywords: 'parcel tariffs rates per km base fare', icon: 'price_change', to: '/parcels/pricing' },
+    { label: 'Parcel Categories', keywords: 'parcel size weight limits fleet bike auto', icon: 'category', to: '/parcels/categories' },
+    { label: 'Parcel Restrictions', keywords: 'prohibited goods compliance hazardous contraband', icon: 'block', to: '/parcels/restrictions' },
+    { label: 'Parcel Disputes', keywords: 'claims refunds compensation damage', icon: 'report_problem', to: '/parcels/disputes' },
+    { label: 'Parcel Reports', keywords: 'logistics analytics metrics export kpi', icon: 'assessment', to: '/parcels/reports' },
     { label: 'SOS Alerts', keywords: 'safety emergency critical', icon: 'emergency', to: '/sos-alerts' },
     { label: 'Customers', keywords: 'users riders', icon: 'group', to: '/customers' },
     { label: 'Drivers', keywords: 'partners online', icon: 'female', to: '/drivers' },
     { label: 'Driver Verification', keywords: 'kyc documents approval', icon: 'verified_user', to: '/driver-verification' },
     { label: 'Payments', keywords: 'finance transactions failed', icon: 'payments', to: '/payments' },
     { label: 'Wallet', keywords: 'balance earnings', icon: 'account_balance_wallet', to: '/wallet' },
-    { label: 'Subscriptions', keywords: 'plans billing', icon: 'card_membership', to: '/subscriptions' },
+    { label: 'Subscriptions', keywords: 'plans billing passes', icon: 'card_membership', to: '/subscriptions' },
     { label: 'Fare Management', keywords: 'pricing toll routes', icon: 'payments', to: '/fare-management' },
     { label: 'Coupons', keywords: 'offers discounts', icon: 'local_offer', to: '/coupons' },
-    { label: 'Notifications', keywords: 'broadcast messaging', icon: 'notifications', to: '/notifications' },
-    { label: 'Support Tickets', keywords: 'help complaints', icon: 'support_agent', to: '/support' },
-    { label: 'Activity Logs', keywords: 'audit history', icon: 'history', to: '/activity-logs' },
-    { label: 'Settings', keywords: 'configuration preferences', icon: 'settings', to: '/settings' },
+    { label: 'Notifications', keywords: 'broadcast messaging alerts', icon: 'notifications', to: '/notifications' },
+    { label: 'Support Tickets', keywords: 'help complaints desk', icon: 'support_agent', to: '/support' },
+    { label: 'Activity Logs', keywords: 'audit history security', icon: 'history', to: '/activity-logs' },
+    { label: 'Settings', keywords: 'configuration preferences system', icon: 'settings', to: '/settings' },
   ]
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const searchResults = searchablePages.filter((page) =>
@@ -214,9 +256,9 @@ export default function TopBar({ onMenuClick }) {
           <span className="hidden sm:inline font-headline-md text-headline-md font-bold brand-gradient-text leading-none truncate">Torkk Admin</span>
         </div>
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
-          <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Workspace</span>
-          <Icon name="chevron_right" size={16} className="text-slate-600 dark:text-slate-400 shrink-0" />
-          <span className="text-sm font-semibold text-on-surface whitespace-nowrap">{currentPage}</span>
+          <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{breadcrumbs.module}</span>
+          <Icon name="chevron_right" size={16} className="text-slate-500 dark:text-slate-500 shrink-0" />
+          <span className="text-sm font-bold text-on-surface whitespace-nowrap">{breadcrumbs.page}</span>
         </div>
       </div>
 

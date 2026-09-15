@@ -75,6 +75,7 @@ const subscriptionRoutes = require('./routes/subscriptions');
 const autoRechargeRoutes = require('./routes/autoRecharge');
 const fareRoutes = require('./routes/fare');
 const adminNotificationRoutes = require('./routes/adminNotifications');
+const parcelRoutes = require('./routes/parcels');
 const bootstrap = require('./utils/bootstrap');
 const { seedFare } = require('./utils/seedFare');
 const { seedMockLocations } = require('./utils/seedMockLocations');
@@ -237,6 +238,7 @@ app.use('/api/auto-recharge', autoRechargeRoutes);
 app.use('/api/admin/fare', fareRoutes);
 app.use('/api/admin/notifications', adminNotificationRoutes);
 app.use('/api/admin-notifications', adminNotificationRoutes);
+app.use('/api/parcels', parcelRoutes);
 
 // ─── API Documentation ──────────────────────────────────────────
 app.get('/api', (req, res) => {

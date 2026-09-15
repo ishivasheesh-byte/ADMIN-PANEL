@@ -300,6 +300,17 @@ function handleNotification(payload) {
     });
   }
 
+  if (event.table === 'parcels') {
+    broadcastToAdmins('parcel:update', {
+      parcelId: recordId,
+      trackingNumber: row.tracking_number,
+      status: row.status,
+      driverId: row.driver_id,
+      settlementStatus: row.settlement_status,
+      source: 'db',
+    });
+  }
+
   if (event.table === 'sos_events' && event.op === 'INSERT') {
     forwardMobileSosAlert(row).catch((err) => {
       console.error('dbListener: failed to forward mobile SOS alert:', err.message);

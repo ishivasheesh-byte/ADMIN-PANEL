@@ -39,6 +39,7 @@ export default function DriverVerification() {
     isMissing: false,
     missingType: null,
   })
+  const [imageError, setImageError] = useState(false)
   const [docActionLoading, setDocActionLoading] = useState(false)
   const [docRejectReason, setDocRejectReason] = useState('')
   const [showDocRejectInput, setShowDocRejectInput] = useState(false)
@@ -115,6 +116,7 @@ export default function DriverVerification() {
   }, [socket, statusFilter, cityFilter, fetchAll])
 
   const openDocModal = async (doc, driver, dt) => {
+    setImageError(false)
     setShowDocRejectInput(false)
     setDocRejectReason('')
     setDocModal({
@@ -467,7 +469,7 @@ export default function DriverVerification() {
                         <StatusBadge status={overall} />
                       </div>
                       <p className="text-xs text-secondary mt-0.5">
-                        {driver.phone} • {driver.city || 'Delhi NCR'} • Joined{' '}
+                        {driver.phone} • {driver.city || '—'} • Joined{' '}
                         {driver.createdAt ? new Date(driver.createdAt).toLocaleDateString('en-IN') : 'Recently'}
                         {driver.vehicle?.model && (
                           <> • <span className="text-on-surface font-medium">{driver.vehicle.model}</span> ({driver.vehicle.plateNumber || 'No Plate'})</>
@@ -528,7 +530,48 @@ export default function DriverVerification() {
                 <div className="p-5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                     {DOC_TYPES.map((dt) => {
-                      const doc = driver.documents?.find((d) => d.documentType === dt.dbType)
+                      const doc = driver.documents?.find((d) => {
+                        const rawType = String(d.documentType || d.docType || '').toLowerCase().trim()
+                        const upperType = String(d.docType || d.documentType || '').toUpperCase().trim()
+                        if (dt.key === 'license') {
+                          return (
+                            rawType === 'license' ||
+                            rawType === 'driving_licence' ||
+                            rawType === 'driving_license' ||
+                            upperType === 'DRIVING_LICENCE' ||
+                            upperType === 'DRIVING_LICENSE' ||
+                            upperType === 'LICENSE'
+                          )
+                        }
+                        if (dt.key === 'aadhaar') {
+                          return (
+                            rawType === 'aadhaar' ||
+                            rawType === 'aadhar' ||
+                            upperType === 'AADHAAR' ||
+                            upperType === 'AADHAR'
+                          )
+                        }
+                        if (dt.key === 'rc') {
+                          return rawType === 'rc' || rawType === 'rc_book' || upperType === 'RC' || upperType === 'RC_BOOK'
+                        }
+                        if (dt.key === 'insurance') {
+                          return (
+                            rawType === 'insurance' ||
+                            rawType === 'vehicle_insurance' ||
+                            upperType === 'INSURANCE' ||
+                            upperType === 'VEHICLE_INSURANCE'
+                          )
+                        }
+                        if (dt.key === 'police') {
+                          return (
+                            rawType === 'police' ||
+                            rawType === 'police_clearance' ||
+                            upperType === 'POLICE' ||
+                            upperType === 'POLICE_CLEARANCE'
+                          )
+                        }
+                        return d.documentType === dt.dbType || d.docType === dt.dbType
+                      })
                       const st = doc ? doc.status : 'missing'
                       const isClickable = true
 
@@ -652,7 +695,7 @@ export default function DriverVerification() {
               <div className="space-y-4 text-xs">
                 {/* Visual Attachment or Missing Notice */}
                 {docModal.doc?.documentUrl ? (
-                  docModal.doc.documentUrl.toLowerCase().endsWith('.pdf') ? (
+                  (docModal.doc.documentUrl.toLowerCase().includes('.pdf') || docModal.doc.extractedData?.format === 'pdf') ? (
                     <div className="space-y-2">
                       <div className="h-72 rounded-xl overflow-hidden border border-outline-variant bg-surface-container">
                         <iframe
@@ -672,15 +715,33 @@ export default function DriverVerification() {
                         </a>
                       </div>
                     </div>
+                  ) : imageError ? (
+                    <div className="p-4 rounded-xl bg-surface-container/60 border border-outline-variant/60 space-y-2">
+                      <div className="flex items-start gap-3">
+                        <Icon name="broken_image" size={20} className="text-amber-500 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-xs font-semibold text-on-surface">Image preview could not be loaded</p>
+                          <p className="text-xs text-secondary mt-0.5">
+                            The document URL may be protected or unreachable. You can attempt opening it directly:
+                          </p>
+                        </div>
+                      </div>
+                      <a
+                        href={docModal.doc.documentUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-primary font-semibold hover:underline inline-flex items-center gap-1"
+                      >
+                        <Icon name="open_in_new" size={14} /> Open Document Link
+                      </a>
+                    </div>
                   ) : (
                     <div className="relative rounded-xl overflow-hidden border border-outline-variant bg-black/5 flex items-center justify-center max-h-72">
                       <img
                         src={docModal.doc.documentUrl}
                         alt="Document scan"
                         className="max-h-72 w-auto object-contain"
-                        onError={(e) => {
-                          e.target.style.display = 'none'
-                        }}
+                        onError={() => setImageError(true)}
                       />
                       <a
                         href={docModal.doc.documentUrl}
