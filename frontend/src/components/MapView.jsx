@@ -121,6 +121,7 @@ export default function MapView({
   showOperationalMarker = true,
   fitToMarkers = true,
   onDriverClick = null,
+  onSosClick = null,
   mapType = 'roadmap',
   showTraffic = false,
   className = '',
@@ -407,8 +408,10 @@ export default function MapView({
             return null;
           }
 
-          // 3. Reject if timestamp is older than 120 seconds (2 minutes freshness threshold)
-          if (driver.location?.timestamp) {
+          const isSearching = driver.status === 'requested' || driver.status === 'searching' || !driver.driverId;
+
+          // 3. Reject if timestamp is older than 120 seconds for active drivers (2 minutes freshness threshold)
+          if (!isSearching && driver.location?.timestamp) {
             const ageSec = (Date.now() - new Date(driver.location.timestamp).getTime()) / 1000;
             if (Number.isFinite(ageSec) && ageSec > 120) return null;
           }
@@ -554,7 +557,7 @@ export default function MapView({
                 )}
               </div>
 
-              {selectedInfo.location.timestamp && (
+              {selectedInfo.location?.timestamp && (
                 <div style={{ fontSize: '10px', color: '#9ca3af', marginBottom: '8px' }}>
                   Last update: {new Date(selectedInfo.location.timestamp).toLocaleTimeString()}
                 </div>
@@ -563,17 +566,32 @@ export default function MapView({
               <div style={{ display: 'flex', gap: '4px', borderTop: '1px solid #e5e7eb', paddingTop: '6px' }}>
                 <button
                   onClick={() => { if (selectedInfo.customer?.phone) window.open(`tel:${selectedInfo.customer.phone}`); }}
-                  style={{ flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700, background: '#f0fdf4', color: '#16a34a', border: '1px solid #bbf7d0', borderRadius: '6px', cursor: 'pointer' }}
+                  disabled={!selectedInfo.customer?.phone}
+                  style={{
+                    flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700,
+                    background: selectedInfo.customer?.phone ? '#f0fdf4' : '#f1f5f9',
+                    color: selectedInfo.customer?.phone ? '#16a34a' : '#94a3b8',
+                    border: `1px solid ${selectedInfo.customer?.phone ? '#bbf7d0' : '#e2e8f0'}`,
+                    borderRadius: '6px', cursor: selectedInfo.customer?.phone ? 'pointer' : 'not-allowed',
+                  }}
                 >
                   📞 Customer
                 </button>
                 <button
                   onClick={() => { if (selectedInfo.phone) window.open(`tel:${selectedInfo.phone}`); }}
-                  style={{ flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700, background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe', borderRadius: '6px', cursor: 'pointer' }}
+                  disabled={!selectedInfo.phone}
+                  style={{
+                    flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700,
+                    background: selectedInfo.phone ? '#eff6ff' : '#f1f5f9',
+                    color: selectedInfo.phone ? '#2563eb' : '#94a3b8',
+                    border: `1px solid ${selectedInfo.phone ? '#bfdbfe' : '#e2e8f0'}`,
+                    borderRadius: '6px', cursor: selectedInfo.phone ? 'pointer' : 'not-allowed',
+                  }}
                 >
                   📞 Driver
                 </button>
                 <button
+                  onClick={() => onSosClick?.(selectedInfo)}
                   style={{ flex: 1, padding: '6px 4px', fontSize: '10px', fontWeight: 700, background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '6px', cursor: 'pointer' }}
                 >
                   🚨 SOS

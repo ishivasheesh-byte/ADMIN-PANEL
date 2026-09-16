@@ -45,12 +45,14 @@ module.exports = {
     WALLET_TOPUP: 'wallet.topup',
     WALLET_WITHDRAW: 'wallet.withdraw',
 
-    // Coins read-only administration
+    // Coins administration
     COINS_READ: 'coins.read',
     COINS_LEVELS: 'coins.levels',
     COINS_RULES: 'coins.rules',
     COINS_REWARDS: 'coins.rewards',
     COINS_REDEMPTIONS: 'coins.redemptions',
+    COINS_ADJUST: 'coins.adjust',
+    COINS_FRAUD: 'coins.fraud',
 
 
     // Coupons
@@ -131,6 +133,12 @@ module.exports = {
         'notifications.read', 'notifications.create', 'notifications.send',
         'analytics.read',
         'coins.read',
+        'coins.levels',
+        'coins.rules',
+        'coins.rewards',
+        'coins.redemptions',
+        'coins.adjust',
+        'coins.fraud',
         'coupons.read',
         'fare.read', 'fare.update',
         'sos.manage',

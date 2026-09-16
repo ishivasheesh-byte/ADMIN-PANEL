@@ -346,15 +346,16 @@ exports.getRequests = async (req, res, next) => {
     const { page, limit, skip } = calculatePagination(req.query.page, req.query.limit);
     const { tab, search, dateFrom, dateTo, city, customerId, driverId, minFare, maxFare, rideNumber, sortBy = 'requestedAt', sortOrder = 'desc' } = req.query;
 
-    const where = [`r.status IN (${ACTIVE_STATUSES.map((_, i) => `$${i + 1}`).join(', ')})`];
-    const params = [...ACTIVE_STATUSES];
+    const where = [];
+    const params = [];
 
     if (tab === 'cancelled') {
-      where[0] = `r.status IN ('cancelled', 'expired')`;
-      params.length = 0;
+      where.push(`r.status IN ('cancelled', 'expired')`);
     } else if (tab === 'scheduled') {
-      params.push(new Date().toISOString());
-      where.push(`r.created_at > $${params.length}::timestamp`);
+      where.push(`r.status = 'scheduled'`);
+    } else {
+      params.push(...ACTIVE_STATUSES);
+      where.push(`r.status IN (${ACTIVE_STATUSES.map((_, i) => `$${i + 1}`).join(', ')})`);
     }
 
     const searchCond = buildSearchConditions(search, null, params);
@@ -362,15 +363,18 @@ exports.getRequests = async (req, res, next) => {
     if (dateFrom) { params.push(dateFrom); where.push(`r.created_at >= $${params.length}::timestamp`); }
     if (dateTo) { params.push(`${dateTo}T23:59:59.000Z`); where.push(`r.created_at <= $${params.length}::timestamp`); }
     if (city) { params.push(`%${city}%`); where.push(`(r.pickup_address ILIKE $${params.length} OR r.drop_address ILIKE $${params.length})`); }
-    if (customerId) { params.push(customerId); where.push(`c.id = $${params.length}`); }
-    if (driverId) { params.push(driverId); where.push(`r.driver_id = $${params.length}`); }
+    if (customerId) { params.push(customerId); where.push(`c.id::text = $${params.length}`); }
+    if (driverId) { params.push(driverId); where.push(`r.driver_id::text = $${params.length}`); }
     if (minFare) { params.push(parseFloat(minFare)); where.push(`r.estimated_fare >= $${params.length}`); }
     if (maxFare) { params.push(parseFloat(maxFare)); where.push(`r.estimated_fare <= $${params.length}`); }
     if (rideNumber) { params.push(`%${rideNumber}%`); where.push(`CONCAT('RK-', LPAD(r.id::text, 4, '0')) ILIKE $${params.length}`); }
 
-    const sortCol = sortBy === 'date' ? 'r.created_at' : sortBy === 'fare' ? 'r.estimated_fare' : 'r.created_at';
+    const sortCol =
+      sortBy === 'fare' || sortBy === 'fareEstimate' ? 'r.estimated_fare' :
+      sortBy === 'distance' ? 'r.distance_km' :
+      'r.created_at';
     const dir = String(sortOrder || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
-    const cond = where.join(' AND ');
+    const cond = where.length ? where.join(' AND ') : '1=1';
 
     const [data, countRes] = await Promise.all([
       query(`SELECT ${RIDE_SELECT} ${RIDE_FROM} WHERE ${cond} ORDER BY ${sortCol} ${dir} LIMIT ${limit} OFFSET ${skip}`, params),

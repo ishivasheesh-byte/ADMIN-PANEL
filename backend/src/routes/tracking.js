@@ -53,11 +53,11 @@ router.post('/telemetry', [
 router.use(authenticate);
 
 // Live locations
-router.get('/operational-location', authorizePermission('tracking.read'), trackingController.getOperationalLocation);
-router.get('/driver/:driverId', authorizePermission('tracking.read'), trackingController.getDriverLocation);
-router.get('/driver/:driverId/telemetry', authorizePermission('tracking.read'), trackingController.getLatestTelemetry);
-router.get('/drivers/online', authorizePermission('tracking.read'), trackingController.getAllOnlineLocations);
-router.get('/drivers/nearby', authorizePermission('tracking.read'), [
+router.get('/operational-location', authorizePermission('tracking.read', 'rides.read'), trackingController.getOperationalLocation);
+router.get('/driver/:driverId', authorizePermission('tracking.read', 'rides.read'), trackingController.getDriverLocation);
+router.get('/driver/:driverId/telemetry', authorizePermission('tracking.read', 'rides.read'), trackingController.getLatestTelemetry);
+router.get('/drivers/online', authorizePermission('tracking.read', 'rides.read'), trackingController.getAllOnlineLocations);
+router.get('/drivers/nearby', authorizePermission('tracking.read', 'rides.read'), [
   query('lat').isFloat(),
   query('lng').isFloat(),
   query('radiusKm').optional().isFloat({ min: 0.1, max: 100 }),
@@ -67,28 +67,28 @@ router.get('/drivers/nearby', authorizePermission('tracking.read'), [
 ], trackingController.findNearbyDrivers);
 
 // Ride tracking
-router.post('/ride/:rideId/start', authorizePermission('tracking.read'), trackingController.startTracking);
-router.post('/ride/:rideId/stop', authorizePermission('tracking.read'), trackingController.stopTracking);
-router.get('/ride/:rideId', authorizePermission('tracking.read'), trackingController.getTrackingState);
+router.post('/ride/:rideId/start', authorizePermission('tracking.read', 'rides.read'), trackingController.startTracking);
+router.post('/ride/:rideId/stop', authorizePermission('tracking.read', 'rides.read'), trackingController.stopTracking);
+router.get('/ride/:rideId', authorizePermission('tracking.read', 'rides.read'), trackingController.getTrackingState);
 
 // Google Maps proxy endpoints
-router.get('/geocode', authorizePermission('tracking.read'), [
+router.get('/geocode', authorizePermission('tracking.read', 'rides.read'), [
   query('address').trim().notEmpty(),
   validate,
 ], trackingController.geocode);
 
-router.get('/reverse-geocode', authorizePermission('tracking.read'), [
+router.get('/reverse-geocode', authorizePermission('tracking.read', 'rides.read'), [
   query('lat').isFloat(),
   query('lng').isFloat(),
   validate,
 ], trackingController.reverseGeocode);
 
-router.get('/places', authorizePermission('tracking.read'), [
+router.get('/places', authorizePermission('tracking.read', 'rides.read'), [
   query('input').trim().notEmpty(),
   validate,
 ], trackingController.placesSearch);
 
-router.get('/route', authorizePermission('tracking.read'), [
+router.get('/route', authorizePermission('tracking.read', 'rides.read'), [
   query('originLat').isFloat(),
   query('originLng').isFloat(),
   query('destLat').isFloat(),

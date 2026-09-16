@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../lib/api';
 
 export function useTracking() {
   const [onlineDrivers, setOnlineDrivers] = useState([]);
   const [liveRides, setLiveRides] = useState([]);
   const [loading, setLoading] = useState(true);
+  const lastParamsRef = useRef({});
 
   const fetchOnlineDrivers = useCallback(async () => {
     try {
@@ -15,9 +16,13 @@ export function useTracking() {
     }
   }, []);
 
-  const fetchLiveRides = useCallback(async (params = {}) => {
+  const fetchLiveRides = useCallback(async (params) => {
+    if (params !== undefined) {
+      lastParamsRef.current = params;
+    }
+    const activeParams = params !== undefined ? params : lastParamsRef.current;
     try {
-      const { data } = await api.get('/rides/live', { params });
+      const { data } = await api.get('/rides/live', { params: activeParams });
       setLiveRides(data.data || []);
     } catch (err) {
       console.error('Failed to fetch live rides:', err);

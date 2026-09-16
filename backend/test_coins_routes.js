@@ -76,8 +76,8 @@ const readRoutes = [
   ['/accounts/driver', 'driverAccounts'], ['/accounts/a1', 'accountDetail'],
   ['/accounts/a1/ledger', 'accountLedger'], ['/ledger', 'ledger'], ['/rules', 'rules'],
   ['/levels', 'levels'], ['/rewards', 'rewards'], ['/redemptions', 'redemptions'],
-  ['/reward-events', 'rewardEvents'], ['/fraud', 'unsupported'], ['/adjustments', 'unsupported'],
-  ['/analytics', 'analytics'],
+  ['/reward-events', 'rewardEvents'], ['/fraud', 'fraudFlags'], ['/adjustments', 'adjustments'],
+  ['/match-rewards', 'matchRewards'], ['/analytics', 'analytics'],
 ];
 
 test('every Coins GET route is authenticated and requires coins.read', async () => {
@@ -93,14 +93,17 @@ test('every Coins GET route is authenticated and requires coins.read', async () 
 const managementRoutes = [
   ['POST', '/levels', 'coins.levels', 'createLevel'], ['PATCH', '/levels/a1', 'coins.levels', 'updateLevel'],
   ['POST', '/rules', 'coins.rules', 'createRule'], ['PATCH', '/rules/a1', 'coins.rules', 'updateRule'],
+  ['PATCH', '/rules/a1/toggle', 'coins.rules', 'toggleRule'],
   ['POST', '/rewards', 'coins.rewards', 'createReward'], ['PATCH', '/rewards/a1', 'coins.rewards', 'updateReward'],
   ['PATCH', '/redemptions/a1/status', 'coins.redemptions', 'updateRedemptionStatus'],
+  ['POST', '/adjustments', 'coins.adjust', 'adjust'],
+  ['POST', '/fraud/f1/action', 'coins.fraud', 'fraudAction'],
 ];
 
 test('management routes enforce their resource-specific permissions', async () => {
   for (const [method, path, permission, handler] of managementRoutes) {
     assert.equal((await request(method, `/api/coins${path}`)).status, 401, path);
-    assert.equal((await request(method, `/api/coins${path}`, 'coins.read')).status, 403, path);
+    assert.equal((await request(method, `/api/coins${path}`, 'other.permission')).status, 403, path);
     const response = await request(method, `/api/coins${path}`, permission);
     assert.equal(response.status, method === 'POST' ? 201 : 200, path);
     assert.equal(response.body.handler, handler, path);

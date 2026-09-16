@@ -69,6 +69,11 @@ const ManualAdjustmentsPage = lazy(() =>
     default: m.ManualAdjustmentsPage,
   })),
 );
+const RideParcelMatchPage = lazy(() =>
+  import("./pages/CoinsManagement").then((m) => ({
+    default: m.RideParcelMatchPage,
+  })),
+);
 const FraudAbusePage = lazy(() =>
   import("./pages/CoinsManagement").then((m) => ({
     default: m.FraudAbusePage,
@@ -208,6 +213,14 @@ export default function App() {
             <Route
               path="/coins/manual-adjustments"
               element={<ManualAdjustmentsPage />}
+            />
+            <Route
+              path="/ride-parcel-match"
+              element={<RideParcelMatchPage />}
+            />
+            <Route
+              path="/coins/match-rewards"
+              element={<RideParcelMatchPage />}
             />
             <Route path="/fraud-abuse" element={<FraudAbusePage />} />
             <Route path="/coins/fraud" element={<FraudAbusePage />} />

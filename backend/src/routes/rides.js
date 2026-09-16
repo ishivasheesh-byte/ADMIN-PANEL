@@ -53,7 +53,7 @@ router.get('/requests', authorizePermission('rides.read'), [
   query('rideNumber').optional().trim(),
   query('page').optional().isInt({ min: 1 }),
   query('limit').optional().isInt({ min: 1, max: 100 }),
-  query('sortBy').optional().isIn(['requestedAt', 'fareEstimate', 'distance', 'createdAt']),
+  query('sortBy').optional().isIn(['requestedAt', 'fareEstimate', 'fare', 'distance', 'createdAt', 'date']),
   query('sortOrder').optional().isIn(['asc', 'desc']),
   validate,
 ], rideController.getRequests);

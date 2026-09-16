@@ -186,13 +186,15 @@ export default function LiveRides() {
   const refreshAllData = useCallback(async () => {
     setLastRefreshedAt(new Date())
     const queryParams = {
-      city: filterCity || undefined,
-      paymentMethod: filterPayment,
-      status: filterStatus,
-      vehicleType: filterVehicle,
+      city: (filterCity && filterCity !== 'all') ? filterCity : undefined,
+      paymentMethod: filterPayment || undefined,
+      status: filterStatus || undefined,
+      vehicleType: filterVehicle || undefined,
       search: searchQuery || undefined,
     }
-    if (!filterCity) {
+    if (filterCity === 'all') {
+      queryParams.all = 'true'
+    } else if (!filterCity) {
       queryParams.lat = opLat
       queryParams.lng = opLng
       queryParams.radiusKm = opRadius
@@ -218,13 +220,15 @@ export default function LiveRides() {
     const refetch = () => {
       setLastRefreshedAt(new Date())
       const queryParams = {
-        city: filterCity || undefined,
-        paymentMethod: filterPayment,
-        status: filterStatus,
-        vehicleType: filterVehicle,
+        city: (filterCity && filterCity !== 'all') ? filterCity : undefined,
+        paymentMethod: filterPayment || undefined,
+        status: filterStatus || undefined,
+        vehicleType: filterVehicle || undefined,
         search: searchQuery || undefined,
       }
-      if (!filterCity) {
+      if (filterCity === 'all') {
+        queryParams.all = 'true'
+      } else if (!filterCity) {
         queryParams.lat = opLat
         queryParams.lng = opLng
         queryParams.radiusKm = opRadius
@@ -303,6 +307,19 @@ export default function LiveRides() {
         }
       }
 
+      // For unassigned/searching ride requests, display pickup location so pending rides show on map
+      const isSearching = ride.status === 'requested' || ride.status === 'searching' || !ride.driverId
+      if (isSearching && !validLiveLocation && ride.originLat != null && ride.originLng != null && !isNaN(Number(ride.originLat)) && !isNaN(Number(ride.originLng))) {
+        isDriverFresh = true
+        validLiveLocation = {
+          lat: Number(ride.originLat),
+          lng: Number(ride.originLng),
+          speed: 0,
+          heading: 0,
+          timestamp: ride.requestedAt || new Date().toISOString(),
+        }
+      }
+
       const lastKnownLoc = ride.driver?.lastLocation || ride.lastLocation || (rawCandidate ? {
         lat: Number(rawCandidate.lat),
         lng: Number(rawCandidate.lng),
@@ -353,6 +370,10 @@ export default function LiveRides() {
       }
     })
 
+    if (filterCity === 'all') {
+      return list
+    }
+
     if (!filterCity) {
       return list.filter((driver) => {
         const hasLiveLoc = driver.location?.lat != null && driver.location?.lng != null &&
@@ -365,7 +386,14 @@ export default function LiveRides() {
       })
     }
 
-    return list
+    const c = filterCity.toLowerCase()
+    return list.filter((driver) => {
+      return (
+        (driver.city && driver.city.toLowerCase().includes(c)) ||
+        (driver.origin?.address && driver.origin.address.toLowerCase().includes(c)) ||
+        (driver.destination?.address && driver.destination.address.toLowerCase().includes(c))
+      )
+    })
   }, [liveRides, driverLocations, telemetryUpdates, filterCity, opLat, opLng, opRadius])
 
   const activeDriverIds = useMemo(
@@ -378,6 +406,7 @@ export default function LiveRides() {
       if (driver?.id == null || activeDriverIds.has(String(driver.id))) return false
       const dLat = driver.location?.lat ?? driver.lat
       const dLng = driver.location?.lng ?? driver.lng
+      if (filterCity === 'all') return true
       if (!filterCity && dLat != null && dLng != null) {
         return isWithinOperationalRegion(dLat, dLng, opLat, opLng, opRadius)
       }
@@ -405,7 +434,7 @@ export default function LiveRides() {
 
   // Filter & Search
   const filteredDrivers = useMemo(() => {
-    let result = driversWithLocation
+    let result = [...driversWithLocation]
     if (searchQuery) {
       const q = searchQuery.toLowerCase()
       result = result.filter(d =>
@@ -806,6 +835,7 @@ export default function LiveRides() {
             mapType={mapType}
             showTraffic={showTraffic}
             onDriverClick={(d) => handleSelectRide(d)}
+            onSosClick={(ride) => handleTriggerSos(ride)}
             operationalLocation={operationalLocation}
             showOperationalMarker={true}
             fitToMarkers={Boolean(selectedRide || origin || destination)}
@@ -1049,7 +1079,23 @@ export default function LiveRides() {
 
                 {/* Expandable Filter Menu */}
                 {showFilters && (
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-outline-variant/60 animate-fade-in">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-outline-variant/60 animate-fade-in">
+                    <select
+                      value={filterCity}
+                      onChange={(e) => setFilterCity(e.target.value)}
+                      className="app-input text-xs"
+                    >
+                      <option value="">Hub ({operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city})</option>
+                      <option value="all">All Regions (Pan-India)</option>
+                      <option value="delhi">Delhi NCR</option>
+                      <option value="mumbai">Mumbai</option>
+                      <option value="bengaluru">Bengaluru</option>
+                      <option value="hyderabad">Hyderabad</option>
+                      <option value="pune">Pune</option>
+                      <option value="kolkata">Kolkata</option>
+                      <option value="chennai">Chennai</option>
+                    </select>
+
                     <select
                       value={filterStatus}
                       onChange={(e) => setFilterStatus(e.target.value)}
@@ -1089,12 +1135,20 @@ export default function LiveRides() {
                   <div className="text-center py-12 text-secondary space-y-2">
                     <Icon name="search_off" size={32} className="mx-auto text-secondary/60" />
                     <p className="text-xs font-semibold text-on-surface">
-                      No active drivers in {operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city}
+                      {filterCity === 'all'
+                        ? 'No active rides across all regions'
+                        : filterCity
+                        ? `No active rides in ${filterCity.toUpperCase()}`
+                        : `No active drivers in ${operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city}`}
                     </p>
                     <p className="text-[11px] text-secondary">
                       {searchQuery || filterStatus || filterVehicle || filterDriverGender
                         ? 'Adjust your search or filter options.'
-                        : `No active rides in the ${operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city} operational region.`}
+                        : filterCity === 'all'
+                        ? 'There are currently no active or searching rides.'
+                        : filterCity
+                        ? `No active rides found for "${filterCity}". Try selecting "All Regions" or your Operational Hub.`
+                        : `No active rides in the ${operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city} operational region. Select "All Regions" in Filters to view other areas.`}
                     </p>
                   </div>
                 ) : (

@@ -39,11 +39,54 @@ exports.rewards = send((req) => service.rewards(req));
 exports.redemptions = send((req) => service.redemptions(req));
 exports.rewardEvents = send((req) => service.rewardEvents(req));
 exports.analytics = send(() => service.analytics());
-exports.unsupported = (req, res) => res.status(501).json({
-  success: false,
-  code: 'COINS_UNSUPPORTED',
-  message: `Coins ${req.path.split('/').pop()} is not part of the approved read-only schema.`,
-});
+exports.adjustments = send((req) => service.getAdjustments(req));
+exports.adjust = async (req, res, next) => {
+  try {
+    const data = await service.adjust(req.body, req.admin);
+    await logActivity(req.admin.id, 'manual_adjustment', 'coin_accounts', req.body.accountId, req);
+    res.status(201).json({ success: true, data });
+  } catch (error) {
+    if (error.name === 'CoinsTablesUnavailableError') {
+      return res.status(503).json({ success: false, message: error.message, code: 'COINS_SCHEMA_UNAVAILABLE' });
+    }
+    if (error.name === 'CoinsValidationError') {
+      return res.status(error.status || 400).json({ success: false, message: error.message, code: 'COINS_VALIDATION_ERROR' });
+    }
+    next(error);
+  }
+};
+exports.fraudFlags = send((req) => service.getFraudFlags(req));
+exports.fraudAction = async (req, res, next) => {
+  try {
+    const data = await service.takeFraudAction(req.params.id, req.body, req.admin);
+    await logActivity(req.admin.id, 'fraud_action', 'coin_fraud_flags', req.params.id, req);
+    res.json({ success: true, data });
+  } catch (error) {
+    if (error.name === 'CoinsTablesUnavailableError') {
+      return res.status(503).json({ success: false, message: error.message, code: 'COINS_SCHEMA_UNAVAILABLE' });
+    }
+    if (error.name === 'CoinsValidationError') {
+      return res.status(error.status || 400).json({ success: false, message: error.message, code: 'COINS_VALIDATION_ERROR' });
+    }
+    next(error);
+  }
+};
+exports.matchRewards = send((req) => service.getMatchRewards(req));
+exports.toggleRule = async (req, res, next) => {
+  try {
+    const data = await service.toggleRule(req.params.id, req.body.isEnabled);
+    await logActivity(req.admin.id, 'toggle_rule', 'coin_rules', req.params.id, req);
+    res.json({ success: true, data });
+  } catch (error) {
+    if (error.name === 'CoinsTablesUnavailableError') {
+      return res.status(503).json({ success: false, message: error.message, code: 'COINS_SCHEMA_UNAVAILABLE' });
+    }
+    if (error.name === 'CoinsValidationError') {
+      return res.status(error.status || 400).json({ success: false, message: error.message, code: 'COINS_VALIDATION_ERROR' });
+    }
+    next(error);
+  }
+};
 
 const management = (kind, action) => async (req, res, next) => {
   try {

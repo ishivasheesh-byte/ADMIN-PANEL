@@ -431,7 +431,7 @@ export default function RideRequests() {
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
-                        {['requested', 'searching', 'pending', 'driver_assigned'].includes(r.status) ? (
+                        {['requested', 'searching', 'pending', 'driver_assigned', 'accepted'].includes(r.status) ? (
                           <button
                             type="button"
                             onClick={() => openDispatch(r)}

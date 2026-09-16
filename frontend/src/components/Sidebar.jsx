@@ -64,6 +64,7 @@ const navGroups = [
       { to: '/benefits-rewards', icon: 'local_offer', label: 'Benefits & Rewards', permission: 'coins.read' },
       { to: '/redemptions', icon: 'redeem', label: 'Redemptions', permission: 'coins.read' },
       { to: '/manual-adjustments', icon: 'edit_note', label: 'Manual Adjustments', permission: 'coins.read' },
+      { to: '/ride-parcel-match', icon: 'merge', label: 'Ride + Parcel Match', permission: 'coins.read' },
       { to: '/fraud-abuse', icon: 'security', label: 'Fraud & Abuse', permission: 'coins.read' },
       { to: '/coin-ledger', icon: 'receipt_long', label: 'Coin Ledger', permission: 'coins.read' },
       { to: '/coin-analytics', icon: 'analytics', label: 'Coin Analytics', permission: 'coins.read' },
