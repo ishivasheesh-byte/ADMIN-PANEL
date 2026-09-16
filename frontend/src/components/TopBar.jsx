@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useSocket } from '../contexts/SocketContext'
 import { useSos } from '../contexts/SosContext'
 import { useTheme } from '../contexts/ThemeContext'
-import { formatTime, formatDate, getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
+import { getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
 import Icon from './Icon'
 
 const TYPE_COLORS = {
@@ -112,6 +112,11 @@ export default function TopBar({ onMenuClick }) {
         searchRef.current?.focus()
         setShowSearchResults(true)
       }
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        e.preventDefault()
+        searchRef.current?.focus()
+        setShowSearchResults(true)
+      }
       if (e.key === 'Escape') {
         setShowNotifPanel(false)
         setShowSearchResults(false)
@@ -122,9 +127,30 @@ export default function TopBar({ onMenuClick }) {
     return () => { document.removeEventListener('keydown', handler) }
   }, [])
 
-  const timeStr = formatTime(now, timeFmt)
-  const dateStr = formatDate(now, dateFmt)
-  const dayStr = now.toLocaleDateString('en-US', { weekday: 'long' })
+  // Live clock pill formatting: [Clock Icon] 06:34 PM · Wed, 16 Sep
+  const pillTimeStr = now.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: !timeFmt?.startsWith('24h'),
+  })
+  const shortWeekday = now.toLocaleDateString('en-US', { weekday: 'short' })
+  const shortMonth = now.toLocaleDateString('en-US', { month: 'short' })
+  const pillDateStr = `${shortWeekday}, ${now.getDate()} ${shortMonth}`
+
+  // Full date, day, and timezone for hover tooltip (e.g. "Wednesday, September 16, 2026 (IST)")
+  const fullDateTooltip = (() => {
+    const fullDay = now.toLocaleDateString('en-US', { weekday: 'long' })
+    const fullMonth = now.toLocaleDateString('en-US', { month: 'long' })
+    let tzAbbr = ''
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(now)
+      const tzPart = parts.find((p) => p.type === 'timeZoneName')
+      tzAbbr = tzPart ? ` (${tzPart.value})` : ''
+    } catch {
+      // fallback
+    }
+    return `${fullDay}, ${fullMonth} ${now.getDate()}, ${now.getFullYear()}${tzAbbr}`
+  })()
 
   const handleNotifClick = (n) => {
     dismissNotification(n.id)
@@ -262,9 +288,10 @@ export default function TopBar({ onMenuClick }) {
         </div>
       </div>
 
-      <div className="relative hidden min-w-0 flex-1 justify-center px-3 md:flex md:max-w-[380px] lg:max-w-[480px] xl:max-w-[540px]">
-        <div className="relative w-full">
-          <Icon name="search" size={19} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-secondary" />
+      {/* ── Global Search Bar ── */}
+      <div className="relative hidden md:flex items-center justify-center min-w-0 px-2">
+        <div className="relative flex items-center w-80 md:w-96 rounded-full bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 shadow-sm focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-600 transition-all">
+          <Icon name="search" size={16} className="pointer-events-none absolute left-3.5 text-slate-400 w-4 h-4 shrink-0" />
           <input
             ref={searchRef}
             value={searchQuery}
@@ -273,9 +300,11 @@ export default function TopBar({ onMenuClick }) {
             onKeyDown={handleSearchKeyDown}
             aria-label="Search admin pages"
             placeholder="Search operations, rides, drivers..."
-            className="app-input h-10 w-full rounded-full bg-surface-container-low pl-10 pr-12 text-xs shadow-none placeholder:text-secondary/75"
+            className="w-full h-9 bg-transparent pl-10 pr-12 text-xs text-on-surface placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
           />
-          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-outline-variant bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-secondary lg:block">/</kbd>
+          <div className="pointer-events-none absolute right-2.5 flex items-center">
+            <kbd className="inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-medium text-slate-500 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded shadow-xs"> / </kbd>
+          </div>
         </div>
       </div>
 
@@ -337,15 +366,19 @@ export default function TopBar({ onMenuClick }) {
 
       {/* ── Right: action group ── */}
       <div className="flex items-center gap-1 sm:gap-3 lg:gap-5 h-full shrink-0">
-        {/* Clock */}
-        <div className="hidden md:flex items-center gap-2 px-3 h-9 rounded-btn bg-surface-container-low border border-outline-variant/60">
-          <Icon name="schedule" size={18} className="text-primary" />
-          <span className="font-mono-data text-[12px] font-bold text-on-surface leading-none">{timeStr}</span>
-          <span className="w-px h-3.5 bg-outline-variant"></span>
-          <div className="text-right leading-tight">
-            <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-none whitespace-nowrap">{dateStr}</p>
-            <p className="text-[9px] text-slate-600 dark:text-slate-400 leading-none mt-0.5 capitalize whitespace-nowrap">{dayStr}</p>
-          </div>
+        {/* Clock / Calendar Widget */}
+        <div
+          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 shadow-xs cursor-default select-none"
+          title={fullDateTooltip}
+        >
+          <Icon name="schedule" size={14} className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
+            {pillTimeStr}
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="font-medium text-slate-500 dark:text-slate-400">
+            {pillDateStr}
+          </span>
         </div>
 
         {/* Theme toggle */}

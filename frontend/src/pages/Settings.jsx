@@ -659,7 +659,10 @@ export default function Settings() {
   ]
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6 pb-28">
+    <main
+      className="px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 lg:pt-8 pb-32 sm:pb-36 lg:pb-40 max-w-[1600px] mx-auto space-y-6"
+      style={{ paddingBottom: '9rem' }}
+    >
       {/* Notification Toast */}
       {toast && (
         <div className={`fixed top-6 right-6 z-50 px-5 py-3 rounded-xl shadow-lg text-[13.5px] font-semibold transition-all flex items-center gap-2 ${

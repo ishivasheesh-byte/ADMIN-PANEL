@@ -139,16 +139,6 @@ export default function SosAlerts() {
 
   return (
     <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
-      {toast && (
-        <div
-          className={`fixed top-6 right-6 left-6 sm:left-auto max-w-[calc(100vw-3rem)] z-[60] px-5 py-3 rounded-xl shadow-lg text-xs font-bold ${
-            toast.type === 'error' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'
-          }`}
-        >
-          {toast.msg}
-        </div>
-      )}
-
       {/* Page Header */}
       <PageHeader
         title="SOS Emergency Operations"
