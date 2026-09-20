@@ -106,6 +106,8 @@ async function updateDispute(disputeId, updateData, adminUser = {}) {
     assignedAdminId,
     resolutionNotes,
     refundAmount,
+    compensationType,
+    coinsGranted,
   } = updateData;
 
   const existing = await q1('SELECT * FROM parcel_disputes WHERE id = $1', [disputeId]);
@@ -120,6 +122,74 @@ async function updateDispute(disputeId, updateData, adminUser = {}) {
   const newStatus = status || existing.status;
   const isResolved = newStatus === 'RESOLVED' || newStatus === 'REJECTED';
   const resolvedAt = isResolved ? (existing.resolvedAt || new Date()) : null;
+
+  // Process Non-Monetary Loyalty Coins Perk if selected
+  let coinAwardResult = null;
+  let finalRefundAmount = refundAmount != null ? Math.max(0, Number(refundAmount)) : null;
+
+  if (compensationType === 'LOYALTY_COINS_PERK') {
+    // Strictly force monetary refund to 0.00 — zero cash/wallet outflow
+    finalRefundAmount = 0.00;
+
+    const coinsToGrant = parseInt(coinsGranted, 10) || 0;
+    if (coinsToGrant > 0) {
+      try {
+        const coinsService = require('./coinsService');
+        const parcel = await q1('SELECT * FROM parcels WHERE id = $1', [existing.parcel_id]);
+
+        let targetUserId = null;
+        let targetDriverId = null;
+
+        if (existing.complainant_type === 'driver') {
+          targetDriverId = existing.complainant_id ? parseInt(existing.complainant_id, 10) : parcel?.driver_id;
+        } else {
+          targetUserId = existing.complainant_id ? parseInt(existing.complainant_id, 10) : parcel?.sender_id;
+          if (!targetUserId && (existing.complainant_phone || parcel?.sender_phone)) {
+            const userRow = await q1('SELECT id FROM users WHERE phone = $1', [existing.complainant_phone || parcel?.sender_phone]);
+            if (userRow) targetUserId = userRow.id;
+          }
+        }
+
+        let coinAccount = null;
+        if (targetDriverId) {
+          coinAccount = await q1('SELECT * FROM coin_accounts WHERE driver_id = $1', [targetDriverId]);
+          if (!coinAccount) {
+            const defaultLevel = await q1("SELECT id FROM coin_levels WHERE audience IN ('driver', 'both') ORDER BY min_lifetime_earned ASC LIMIT 1");
+            coinAccount = await q1(`
+              INSERT INTO coin_accounts (driver_id, level_id, current_balance, lifetime_earned, status)
+              VALUES ($1, $2, 0, 0, 'active')
+              RETURNING *
+            `, [targetDriverId, defaultLevel?.id || null]);
+          }
+        } else if (targetUserId) {
+          coinAccount = await q1('SELECT * FROM coin_accounts WHERE customer_id = $1', [targetUserId]);
+          if (!coinAccount) {
+            const defaultLevel = await q1("SELECT id FROM coin_levels WHERE audience IN ('customer', 'both') ORDER BY min_lifetime_earned ASC LIMIT 1");
+            coinAccount = await q1(`
+              INSERT INTO coin_accounts (customer_id, level_id, current_balance, lifetime_earned, status)
+              VALUES ($1, $2, 0, 0, 'active')
+              RETURNING *
+            `, [targetUserId, defaultLevel?.id || null]);
+          }
+        }
+
+        if (coinAccount?.id) {
+          coinAwardResult = await coinsService.adjust({
+            accountId: coinAccount.id,
+            amount: coinsToGrant,
+            type: 'CREDIT',
+            reason: 'Dispute Settlement (Goodwill Perk)',
+            adminNote: `Parcel dispute #${existing.dispute_number} resolved with ${coinsToGrant} loyalty coins goodwill. ${resolutionNotes || ''}`.trim(),
+            adminId: adminUser?.id || 'admin',
+            adminName: adminUser?.name || 'System Admin',
+          }, adminUser);
+        }
+      } catch (coinErr) {
+        console.error('Error awarding loyalty coins perk for parcel dispute:', coinErr);
+        // Continue with dispute resolution without crashing
+      }
+    }
+  }
 
   const updated = await q1(`
     UPDATE parcel_disputes
@@ -138,7 +208,7 @@ async function updateDispute(disputeId, updateData, adminUser = {}) {
     priority || null,
     assignedAdminId ? String(assignedAdminId) : null,
     resolutionNotes || null,
-    refundAmount != null ? Math.max(0, Number(refundAmount)) : null,
+    finalRefundAmount,
     resolvedAt,
     disputeId,
   ]);
@@ -148,9 +218,16 @@ async function updateDispute(disputeId, updateData, adminUser = {}) {
     disputeNumber: updated.disputeNumber,
     status: updated.status,
     adminId: adminUser.id,
+    compensationType: compensationType || null,
+    coinsGranted: compensationType === 'LOYALTY_COINS_PERK' ? (parseInt(coinsGranted, 10) || 0) : null,
   });
 
-  return updated;
+  return {
+    ...updated,
+    compensationType: compensationType || null,
+    coinsGranted: compensationType === 'LOYALTY_COINS_PERK' ? (parseInt(coinsGranted, 10) || 0) : null,
+    coinAwardResult,
+  };
 }
 
 /**

@@ -31,8 +31,11 @@ export function SosProvider({ children }) {
     return unsubscribe;
   }, []);
 
+  const isFetchingRef = useRef(false);
+
   const refetchSos = useCallback(async () => {
-    if (!admin) return;
+    if (!admin || isFetchingRef.current) return;
+    isFetchingRef.current = true;
     try {
       setLoading(true);
       const [statsRes, activeRes] = await Promise.all([
@@ -66,11 +69,12 @@ export function SosProvider({ children }) {
     } catch (err) {
       console.error('[SosContext] Failed to fetch active SOS stats:', err);
     } finally {
+      isFetchingRef.current = false;
       setLoading(false);
     }
   }, [admin]);
 
-  // Initial fetch and poll on login / mount
+  // Initial fetch and fallback sync on mount
   useEffect(() => {
     if (!admin) {
       stopAlarm();
@@ -82,8 +86,8 @@ export function SosProvider({ children }) {
 
     refetchSos();
 
-    // Fallback periodic sync every 12 seconds in case socket drops
-    const interval = setInterval(refetchSos, 12000);
+    // Socket.IO delivers real-time events; 60s fallback prevents missed alerts without flooding the backend
+    const interval = setInterval(refetchSos, 60000);
     return () => clearInterval(interval);
   }, [admin, refetchSos]);
 

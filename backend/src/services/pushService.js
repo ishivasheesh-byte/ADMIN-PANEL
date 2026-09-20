@@ -165,13 +165,13 @@ async function sendBulkPush({ title, body, recipientType, recipientIds, data = {
         type: 'push',
         channel: 'push',
         recipientType,
-        recipientId: userId,
+        recipientId: userId != null ? String(userId) : null,
         title,
         body,
         status: counts.failed > 0 ? (counts.sent > 0 ? 'sent' : 'failed') : 'sent',
         sentAt: new Date(),
       },
-    });
+    }).catch((e) => console.error('[NotificationLog] Failed to log push result:', e.message));
   }
 
   // Log recipients with no tokens
@@ -181,14 +181,14 @@ async function sendBulkPush({ title, body, recipientType, recipientIds, data = {
         type: 'push',
         channel: 'push',
         recipientType,
-        recipientId: userId,
+        recipientId: userId != null ? String(userId) : null,
         title,
         body,
         status: 'failed',
         error: 'No device token registered',
         sentAt: new Date(),
       },
-    });
+    }).catch((e) => console.error('[NotificationLog] Failed to log no-token result:', e.message));
   }
 
   console.log(`[Push] "${title}" → ${results.totalSent} delivered, ${results.totalFailed} failed, ${results.totalNoToken} no-token (of ${recipientIds.length} ${recipientType}s)`);

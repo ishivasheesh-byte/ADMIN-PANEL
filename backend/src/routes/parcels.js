@@ -78,6 +78,8 @@ router.put('/disputes/:disputeId', authorizePermission('parcels.disputes'), [
   body('priority').optional().isIn(['low', 'medium', 'high', 'critical']),
   body('resolutionNotes').optional().trim(),
   body('refundAmount').optional().isFloat({ min: 0 }),
+  body('compensationType').optional().isIn(['LOYALTY_COINS_PERK', 'DIRECT_REFUND', 'WALLET_CREDIT']),
+  body('coinsGranted').optional().isInt({ min: 0 }),
   validate,
 ], parcelController.updateDispute);
 

@@ -1,9 +1,11 @@
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useSos } from '../contexts/SosContext';
+import { useSidebar } from '../contexts/SidebarContext';
 import Icon from './Icon';
 
 export default function GlobalSosBanner() {
   const { activeCount, lastAlert, alarmState, unlockAudio, toggleMute } = useSos();
+  const { isCollapsed } = useSidebar();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -19,7 +21,9 @@ export default function GlobalSosBanner() {
     <div
       role="alert"
       aria-live="assertive"
-      className="relative z-40 shrink-0 border-b border-red-500/80 bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white shadow-md transition-all duration-300 lg:ml-[260px]"
+      className={`relative z-40 shrink-0 border-b border-red-500/80 bg-gradient-to-r from-red-700 via-rose-700 to-red-800 text-white shadow-md transition-all duration-300 ease-in-out ${
+        isCollapsed ? 'lg:ml-20' : 'lg:ml-64'
+      }`}
     >
       {/* Top emergency pulse line */}
       <div className="h-[2px] w-full bg-gradient-to-r from-red-400 via-amber-300 to-red-400 animate-pulse" />

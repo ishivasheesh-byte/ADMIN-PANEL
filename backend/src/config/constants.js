@@ -214,7 +214,7 @@ module.exports = {
   },
 
   DOCUMENT_STATUS: { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected', RE_UPLOAD: 're_upload' },
-  DOCUMENT_TYPES: { LICENSE: 'license', AADHAAR: 'aadhaar', RC_BOOK: 'rc_book', POLICE_CLEARANCE: 'police_clearance' },
+  DOCUMENT_TYPES: { LICENSE: 'license', AADHAAR: 'aadhaar', RC_BOOK: 'rc_book' },
 
   PAYMENT_TYPE: { RIDE: 'ride_payment', TOPUP: 'wallet_topup', WITHDRAWAL: 'withdrawal', REFUND: 'refund', PAYOUT: 'driver_payout' },
   PAYMENT_STATUS: { COMPLETED: 'completed', PENDING: 'pending', FAILED: 'failed', REFUNDED: 'refunded' },

@@ -24,13 +24,22 @@ async function processAutoRecharge() {
         if (!wallet) continue;
         if (parseFloat(wallet.balance) >= parseFloat(setting.threshold)) continue;
 
-        if (setting.lastRechargedAt) {
-          const elapsed = Date.now() - new Date(setting.lastRechargedAt).getTime();
-          if (elapsed < 60 * 60 * 1000) continue;
-        }
-
         if (!setting.razorpayCustomerId || !setting.razorpayPaymentMethodId) {
           console.error(`Auto-recharge: Driver ${setting.driverId} missing Razorpay mandate credentials`);
+          continue;
+        }
+
+        // Atomically claim this recharge attempt to prevent concurrent double-billing across instances
+        const claim = await query(`
+          UPDATE auto_recharge_settings
+          SET last_recharged_at = NOW()
+          WHERE id = $1
+            AND is_enabled = TRUE
+            AND (last_recharged_at IS NULL OR last_recharged_at < NOW() - INTERVAL '1 hour')
+          RETURNING id
+        `, [setting.id]);
+
+        if (!claim.rows || claim.rows.length === 0) {
           continue;
         }
 

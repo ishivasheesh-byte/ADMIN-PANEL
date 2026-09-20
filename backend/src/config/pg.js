@@ -2,8 +2,9 @@ const { Pool } = require('pg');
 
 function parseDatabaseUrl(url) {
   const u = new URL(url);
+  const host = (!u.hostname || u.hostname === 'localhost') ? '127.0.0.1' : u.hostname;
   return {
-    host: u.hostname || 'localhost',
+    host,
     port: parseInt(u.port, 10) || 5432,
     user: u.username ? decodeURIComponent(u.username) : 'postgres',
     password: u.password ? decodeURIComponent(u.password) : '',
@@ -21,8 +22,11 @@ function getPostgresConfig() {
     throw new Error('PostgreSQL configuration error: Missing database credentials. Set DATABASE_URL or PGPASSWORD in environment variables.');
   }
 
+  const rawHost = process.env.PGHOST || 'localhost';
+  const host = (rawHost === 'localhost') ? '127.0.0.1' : rawHost;
+
   return {
-    host: process.env.PGHOST || 'localhost',
+    host,
     port: parseInt(process.env.PGPORT, 10) || 5432,
     user: process.env.PGUSER || 'postgres',
     password: process.env.PGPASSWORD,

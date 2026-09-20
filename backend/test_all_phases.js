@@ -55,8 +55,13 @@ async function main() {
     { name: 'Drivers List', method: 'get', url: '/drivers?page=1&limit=5', expected: 200 },
     { name: 'Ride History', method: 'get', url: '/ride-history?page=1&limit=5', expected: 200 },
     { name: 'SOS Alerts', method: 'get', url: '/sos', expected: 200 },
+    { name: 'SOS Stats', method: 'get', url: '/sos/stats', expected: 200 },
+    { name: 'Driver Wallet Stats', method: 'get', url: '/driver-wallet/stats', expected: 200 },
+    { name: 'Driver Wallet Auto-Recharge Settings', method: 'get', url: '/driver-wallet/auto-recharge/settings', expected: 200 },
+    { name: 'Payments List', method: 'get', url: '/payments?page=1&limit=5', expected: 200 },
     { name: 'Coupons Management', method: 'get', url: '/coupons', expected: 200 },
     { name: 'Fare Management', method: 'get', url: '/admin/fare', expected: 200 },
+    { name: 'Auth /me Profile', method: 'get', url: '/auth/me', expected: 200 },
   ];
 
   let passed = 0;

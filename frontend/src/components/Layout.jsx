@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Outlet } from 'react-router-dom'
+import { useSidebar } from '../contexts/SidebarContext'
 import Sidebar from './Sidebar'
 import TopBar from './TopBar'
 import GlobalSosBanner from './GlobalSosBanner'
@@ -9,6 +10,7 @@ import ToastBridge from './ToastBridge'
 
 export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const { isCollapsed } = useSidebar()
   const mainRef = useRef(null)
 
   useEffect(() => {
@@ -32,7 +34,12 @@ export default function Layout() {
       <TopBar onMenuClick={() => setSidebarOpen(true)} />
       <ToastContainer />
       <ToastBridge />
-      <div ref={mainRef} className="app-main flex-1 min-h-0 overflow-y-auto lg:pl-[260px]">
+      <div
+        ref={mainRef}
+        className={`app-main flex-1 min-h-0 overflow-y-auto transition-all duration-300 ease-in-out ${
+          isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        }`}
+      >
         <Outlet />
       </div>
     </div>

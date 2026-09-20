@@ -104,6 +104,23 @@ async function main() {
   }
   console.log('Admin DDL applied');
 
+  // ── Performance indexes ──
+  const indexesPath = path.join(__dirname, '..', '..', 'database', '005_create_indexes.sql');
+  if (fs.existsSync(indexesPath)) {
+    const idxSql = fs.readFileSync(indexesPath, 'utf8')
+      .replace(/^\uFEFF/, '')
+      .replace(/^\s*--[^\r\n]*(?:\r?\n|$)/gm, '');
+    const idxStmts = splitStatements(idxSql);
+    for (const stmt of idxStmts) {
+      try {
+        await db.query(stmt);
+      } catch (err) {
+        // Table or column may not exist in all environments, skip gracefully
+      }
+    }
+    console.log('Performance indexes applied');
+  }
+
   const tables = await db.query(`SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name`);
   console.log('Tables:', tables.rows.map(r => r.table_name).join(', '));
   await db.end();

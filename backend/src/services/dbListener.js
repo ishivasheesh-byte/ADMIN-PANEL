@@ -103,8 +103,13 @@ DECLARE
   table_name text;
   trigger_name text;
 BEGIN
+  -- Explicitly drop driver_locations notify trigger to avoid high-frequency GPS ping storms
+  IF to_regclass(format('%I.driver_locations', current_schema())) IS NOT NULL THEN
+    EXECUTE 'DROP TRIGGER IF EXISTS trg_torkk_admin_driver_locations_notify ON driver_locations';
+  END IF;
+
   FOREACH table_name IN ARRAY ARRAY[
-    'users', 'drivers', 'vehicles', 'driver_documents', 'driver_locations',
+    'users', 'drivers', 'vehicles', 'driver_documents',
     'driver_wallets', 'customer_wallets', 'rides', 'sos_events'
   ] LOOP
     -- Older deployments may not yet have every optional app table. Skip missing

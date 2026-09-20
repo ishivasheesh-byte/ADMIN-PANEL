@@ -26,7 +26,7 @@ router.get('/:driverId', authorizePermission('kyc.read'), [param('driverId').isI
 
 router.post('/:driverId/documents', authorizePermission('kyc.verify'), upload.single('document'), [
   param('driverId').notEmpty(),
-  body('documentType').isIn(['license', 'aadhaar', 'rc_book', 'police_clearance', 'insurance']),
+  body('documentType').isIn(['license', 'aadhaar', 'rc_book']),
   validate,
 ], verificationController.uploadDocument);
 

@@ -3,6 +3,83 @@ const prisma = require('../config/database');
 const { buildEmailTemplate } = require('../templates/emailBuilder');
 
 let transporter = null;
+let lastSmtpError = null;
+
+function checkIsPlaceholder(user, pass) {
+  if (!user || !pass) return true;
+  const u = String(user).toLowerCase().trim();
+  const p = String(pass).toLowerCase().trim();
+  return (
+    u.includes('example.com') ||
+    u.includes('your-brevo') ||
+    u.includes('change-me') ||
+    u === 'xxx@smtp-brevo.com' ||
+    u.startsWith('xxx') ||
+    u.endsWith('-xxx') ||
+    p.includes('your-brevo') ||
+    p.includes('change-me') ||
+    p === 'xsmtpsib-xxx' ||
+    p === 'xxx' ||
+    p.endsWith('-xxx')
+  );
+}
+
+async function verifySmtpConnection() {
+  const host = process.env.SMTP_HOST;
+  const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!host || !user || !pass) {
+    lastSmtpError = 'SMTP credentials not configured';
+    return {
+      configured: false,
+      isPlaceholder: false,
+      verified: false,
+      error: 'SMTP_HOST, SMTP_USER, or SMTP_PASS is missing in .env',
+    };
+  }
+
+  if (checkIsPlaceholder(user, pass)) {
+    lastSmtpError = 'Placeholder credentials detected';
+    return {
+      configured: true,
+      isPlaceholder: true,
+      verified: false,
+      error: 'SMTP credentials in .env are placeholder values (xxx). Please provide real Brevo credentials.',
+    };
+  }
+
+  try {
+    const testTransporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+      connectionTimeout: 8000,
+      greetingTimeout: 5000,
+    });
+    await testTransporter.verify();
+    transporter = testTransporter;
+    lastSmtpError = null;
+    return {
+      configured: true,
+      isPlaceholder: false,
+      verified: true,
+      host,
+      port,
+      from: process.env.EMAIL_FROM || user,
+    };
+  } catch (err) {
+    lastSmtpError = err.message;
+    return {
+      configured: true,
+      isPlaceholder: false,
+      verified: false,
+      error: err.message,
+    };
+  }
+}
 
 function initEmailService() {
   const host = process.env.SMTP_HOST;
@@ -11,7 +88,13 @@ function initEmailService() {
   const pass = process.env.SMTP_PASS;
 
   if (!host || !user || !pass) {
-    console.log('SMTP credentials not configured. Emails will be logged only.');
+    console.log('SMTP credentials not configured in .env. Emails will be logged only.');
+    return;
+  }
+
+  if (checkIsPlaceholder(user, pass)) {
+    console.log('SMTP in .env has placeholder credentials (xxx@smtp-brevo.com / xsmtpsib-xxx). Real emails will NOT be delivered until real Brevo credentials are added.');
+    lastSmtpError = 'Placeholder credentials in .env';
     return;
   }
 
@@ -25,17 +108,84 @@ function initEmailService() {
   });
 
   transporter.verify()
-    .then(() => console.log('SMTP connection verified'))
+    .then(() => {
+      lastSmtpError = null;
+      console.log('SMTP (Brevo) connection successfully verified! Real email delivery is active.');
+    })
     .catch((err) => {
-      console.error('SMTP verification failed:', err.message);
+      lastSmtpError = err.message;
+      console.error('SMTP (Brevo) verification failed:', err.message);
       transporter = null;
     });
 }
 
+function getSmtpStatus() {
+  const host = process.env.SMTP_HOST;
+  const port = parseInt(process.env.SMTP_PORT, 10) || 587;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.EMAIL_FROM || user;
+
+  const isConfigured = Boolean(host && user && pass);
+  const isPlaceholder = checkIsPlaceholder(user, pass);
+  const isReady = Boolean(transporter && !isPlaceholder);
+
+  let maskedUser = null;
+  if (user) {
+    const parts = user.split('@');
+    if (parts.length === 2) {
+      maskedUser = `${parts[0].slice(0, 3)}***@${parts[1]}`;
+    } else {
+      maskedUser = `${user.slice(0, 3)}***`;
+    }
+  }
+
+  return {
+    configured: isConfigured,
+    isPlaceholder,
+    ready: isReady,
+    host: host || null,
+    port,
+    from: from || null,
+    user: maskedUser,
+    lastError: lastSmtpError,
+    status: isReady
+      ? 'connected'
+      : isPlaceholder
+      ? 'placeholder_credentials'
+      : isConfigured
+      ? 'authentication_failed'
+      : 'not_configured',
+    message: isReady
+      ? 'Brevo SMTP is connected and active. Real emails will be delivered.'
+      : isPlaceholder
+      ? 'SMTP credentials in .env are placeholder values (xxx). Real emails cannot be sent until you put your real Brevo SMTP login and master key in backend/.env.'
+      : isConfigured
+      ? `SMTP credentials configured but Brevo connection failed: ${lastSmtpError || 'Authentication failed'}`
+      : 'SMTP not configured in .env. Emails will be logged to console only.',
+  };
+}
+
 async function sendEmail({ to, subject, html, text }) {
+  const host = process.env.SMTP_HOST;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (checkIsPlaceholder(user, pass) || !host || !user || !pass) {
+    console.log(`[Email - Logged Only (Brevo Placeholder Credentials)] To: ${to} | Subject: ${subject}`);
+    return {
+      success: false,
+      logged: true,
+      error: 'Brevo SMTP credentials in .env are placeholders (xxx). Real emails cannot be delivered until valid Brevo SMTP credentials are provided in backend/.env.',
+    };
+  }
+
   if (!transporter) {
-    console.log(`[Email - Logged] To: ${to} | Subject: ${subject}`);
-    return { success: false, logged: true, error: 'SMTP not configured' };
+    const verifyRes = await verifySmtpConnection();
+    if (!verifyRes.verified) {
+      console.log(`[Email - Failed Connection] To: ${to} | Subject: ${subject} | Error: ${verifyRes.error}`);
+      return { success: false, logged: true, error: verifyRes.error };
+    }
   }
 
   const from = process.env.EMAIL_FROM || process.env.SMTP_USER;
@@ -56,6 +206,7 @@ async function sendBulkEmail({ recipients, subject, templateName, templateData =
 
   for (const recipient of recipients) {
     const { id, type, email: recipientEmail } = recipient;
+    const recipientIdStr = id != null ? String(id) : null;
 
     if (!recipientEmail) {
       results.totalFailed++;
@@ -66,7 +217,7 @@ async function sendBulkEmail({ recipients, subject, templateName, templateData =
           type: channel,
           channel: 'email',
           recipientType: type,
-          recipientId: id,
+          recipientId: recipientIdStr,
           recipientContact: null,
           title: subject,
           body: templateData.message || subject,
@@ -74,7 +225,7 @@ async function sendBulkEmail({ recipients, subject, templateName, templateData =
           error: 'No email address',
           sentAt: new Date(),
         },
-      });
+      }).catch((e) => console.error('[NotificationLog] Failed to log missing email:', e.message));
       continue;
     }
 
@@ -92,7 +243,7 @@ async function sendBulkEmail({ recipients, subject, templateName, templateData =
         type: channel,
         channel: 'email',
         recipientType: type,
-        recipientId: id,
+        recipientId: recipientIdStr,
         recipientContact: recipientEmail,
         title: subject,
         body: templateData.message || subject,
@@ -100,7 +251,7 @@ async function sendBulkEmail({ recipients, subject, templateName, templateData =
         error: sendResult.error || null,
         sentAt: sendResult.success ? new Date() : null,
       },
-    });
+    }).catch((e) => console.error('[NotificationLog] Failed to log email result:', e.message));
   }
 
   return results;
@@ -110,4 +261,7 @@ module.exports = {
   initEmailService,
   sendEmail,
   sendBulkEmail,
+  getSmtpStatus,
+  verifySmtpConnection,
 };
+

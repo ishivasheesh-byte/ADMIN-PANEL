@@ -41,9 +41,13 @@ export default function StatCard({
                 </span>
               )}
               {badge && (
-                <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300 shrink-0">
-                  {badge}
-                </span>
+                typeof badge === 'string' ? (
+                  <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300 shrink-0">
+                    {badge}
+                  </span>
+                ) : (
+                  <span className="shrink-0">{badge}</span>
+                )
               )}
             </div>
             <div className="mt-2 flex items-baseline gap-2.5">

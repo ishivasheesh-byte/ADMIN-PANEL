@@ -18,6 +18,30 @@ const formatTimeAgo = (dateStr) => {
   return `${Math.floor(hours / 24)}d ago`
 }
 
+const formatCategory = (category) => {
+  if (!category) return 'General'
+  if (typeof category === 'object') {
+    return (category.name || category.label || category.title || category.id || 'General').replace(/_/g, ' ')
+  }
+  return String(category).replace(/_/g, ' ')
+}
+
+const formatRole = (role) => {
+  if (!role) return 'Admin'
+  if (typeof role === 'object') {
+    return (role.name || role.description || role.id || 'Admin').replace(/_/g, ' ')
+  }
+  return String(role).replace(/_/g, ' ')
+}
+
+const formatText = (val, fallback = '—') => {
+  if (!val) return fallback
+  if (typeof val === 'object') {
+    return val.name || val.title || val.message || val.description || val.text || fallback
+  }
+  return String(val)
+}
+
 export default function SupportDesk() {
   const [activeTab, setActiveTab] = useState('all')
   const [tickets, setTickets] = useState([])
@@ -304,10 +328,10 @@ export default function SupportDesk() {
                       #{t.ticketNumber || `TCK-${String(t.id).slice(-4)}`}
                     </td>
                     <td className="px-5 py-3.5 max-w-xs truncate font-semibold text-on-surface">
-                      {t.subject}
+                      {formatText(t.subject, 'Untitled Ticket')}
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap text-secondary capitalize">
-                      {(t.category || 'General').replace(/_/g, ' ')}
+                      {formatCategory(t.category)}
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <span
@@ -319,14 +343,14 @@ export default function SupportDesk() {
                             : 'bg-surface-container text-secondary'
                         }`}
                       >
-                        {t.priority}
+                        {formatText(t.priority, 'normal')}
                       </span>
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap text-secondary">
-                      {t.customer?.name || t.driver?.name || 'User'}
+                      {formatText(t.customer?.name || t.driver?.name || t.customerName, 'User')}
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap">
-                      <StatusBadge status={t.status} />
+                      <StatusBadge status={typeof t.status === 'object' ? t.status?.name : t.status} />
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
@@ -445,7 +469,7 @@ export default function SupportDesk() {
 
               <div className="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/60 space-y-1.5">
                 <span className="text-[10px] text-secondary font-bold uppercase">Issue Description</span>
-                <p className="text-on-surface leading-relaxed whitespace-pre-line">{detailTicket.description}</p>
+                <p className="text-on-surface leading-relaxed whitespace-pre-line">{formatText(detailTicket.description)}</p>
               </div>
 
               {/* Conversation history */}
@@ -607,7 +631,7 @@ export default function SupportDesk() {
                     }`}
                   >
                     <span className="text-xs">{adm.name}</span>
-                    <span className="text-[10px] opacity-75 capitalize">{adm.role}</span>
+                    <span className="text-[10px] opacity-75 capitalize">{formatRole(adm.role)}</span>
                   </div>
                 ))}
               </div>

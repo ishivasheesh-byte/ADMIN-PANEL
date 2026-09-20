@@ -30,10 +30,13 @@ function initSocketIO(server) {
       if (!token) return next(new Error('Authentication required'));
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      const admin = await prisma.admin.findUnique({ where: { id: decoded.id } });
+      const admin = await prisma.admin.findUnique({
+        where: { id: decoded.id },
+        include: { role: { select: { name: true } } },
+      });
       if (admin && admin.isActive) {
         socket.authType = 'admin';
-        socket.admin = { id: admin.id, name: admin.name, role: admin.role };
+        socket.admin = { id: admin.id, name: admin.name, role: admin.role?.name || null };
         return next();
       }
 

@@ -175,6 +175,7 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(hpp());
+app.use('/uploads', express.static(path.resolve(__dirname, '../public/uploads')));
 
 // Rate limiting
 const limiter = rateLimit({
@@ -295,7 +296,9 @@ app.use("/api/admin/fare", fareRoutes);
 app.use("/api/admin/notifications", adminNotificationRoutes);
 app.use("/api/admin-notifications", adminNotificationRoutes);
 app.use("/api/parcels", parcelRoutes);
+app.use("/api/admin/parcels", parcelRoutes);
 app.use("/api/coins", coinsRoutes);
+app.use("/api/admin/coins", coinsRoutes);
 
 // ─── API Documentation ──────────────────────────────────────────
 app.get("/api", (req, res) => {

@@ -56,6 +56,14 @@ router.post('/:id/suspend', authorizePermission('drivers.suspend'), [param('id')
 router.post('/:id/activate', authorizePermission('drivers.suspend'), [param('id').notEmpty(), validate], driverController.activate);
 router.post('/:id/pause', authorizePermission('drivers.update'), [param('id').notEmpty(), validate], driverController.pause);
 router.post('/:id/deactivate', authorizePermission('drivers.update'), [param('id').notEmpty(), validate], driverController.deactivate);
+router.post('/:id/send-email', authorizePermission('drivers.update'), [
+  param('id').notEmpty(),
+  body('recipientEmail').optional().trim().isEmail().withMessage('Please enter a valid email address'),
+  body('subject').trim().notEmpty().withMessage('Subject is required'),
+  body('message').trim().notEmpty().withMessage('Message is required'),
+  validate,
+], driverController.sendEmailToDriver);
 router.delete('/:id', authorizePermission('drivers.delete'), [param('id').notEmpty(), validate], driverController.remove);
 
 module.exports = router;
+

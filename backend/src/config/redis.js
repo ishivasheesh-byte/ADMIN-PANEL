@@ -1,5 +1,6 @@
 const Redis = require('ioredis');
 const net = require('net');
+const tls = require('tls');
 
 let redis = null;
 let fallbackStore = new Map();
@@ -9,8 +10,74 @@ function resolveRedisUrl() {
     const host = new URL(process.env.UPSTASH_REDIS_REST_URL).hostname;
     return `rediss://default:${process.env.UPSTASH_REDIS_REST_TOKEN}@${host}:6379`;
   }
-  if (process.env.REDIS_URL) return process.env.REDIS_URL;
+  if (process.env.REDIS_URL) {
+    let url = process.env.REDIS_URL.trim();
+    if (url.startsWith('"') && url.endsWith('"')) {
+      url = url.slice(1, -1);
+    }
+    if (process.env.NODE_ENV !== 'production') {
+      try {
+        const parsed = new URL(url);
+        if (parsed.hostname === 'db' || parsed.hostname === 'redis') {
+          parsed.hostname = '127.0.0.1';
+          url = parsed.toString();
+        }
+      } catch {}
+    }
+    return url;
+  }
   return null;
+}
+
+function getRedisConnectionOptions(url) {
+  const redisUrl = url || resolveRedisUrl();
+  if (!redisUrl) return null;
+  const isTls = redisUrl.startsWith('rediss://');
+  try {
+    const parsed = new URL(redisUrl);
+    return {
+      host: parsed.hostname || '127.0.0.1',
+      port: parseInt(parsed.port, 10) || 6379,
+      username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+      password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+      maxRetriesPerRequest: 2,
+      enableReadyCheck: false,
+      connectTimeout: 3000,
+      commandTimeout: 2000,
+      enableOfflineQueue: false,
+      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dedicated Redis connection options for BullMQ (Queues and Workers).
+ * BullMQ requires `maxRetriesPerRequest: null` and MUST NOT have `commandTimeout` set,
+ * because workers use blocking commands (e.g. bzpopmin, blmove) that wait up to 5s for jobs.
+ */
+function getBullMQConnectionOptions(url) {
+  const redisUrl = url || resolveRedisUrl();
+  if (!redisUrl) return null;
+  const isTls = redisUrl.startsWith('rediss://');
+  try {
+    const parsed = new URL(redisUrl);
+    return {
+      host: parsed.hostname || '127.0.0.1',
+      port: parseInt(parsed.port, 10) || 6379,
+      username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+      password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+      maxRetriesPerRequest: null, // REQUIRED by BullMQ
+      enableReadyCheck: false,
+      connectTimeout: 5000,
+      enableOfflineQueue: true,
+      // NOTE: commandTimeout is intentionally omitted so blocking commands don't time out
+      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+    };
+  } catch {
+    return null;
+  }
 }
 
 const REDIS_KEYS = {
@@ -24,24 +91,47 @@ const REDIS_KEYS = {
 
 const LOCATION_TTL = parseInt(process.env.DRIVER_LOCATION_TTL_SECONDS || '300', 10);
 
-function probeRedis(url, timeoutMs = 2000) {
-  if (url.startsWith('rediss://')) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    try {
-      const parsed = new URL(url);
-      const host = parsed.hostname || '127.0.0.1';
-      const port = parseInt(parsed.port, 10) || 6379;
-      const socket = new net.Socket();
-      let done = false;
-      socket.setTimeout(timeoutMs);
-      socket.on('connect', () => { done = true; socket.destroy(); resolve(true); });
-      socket.on('timeout', () => { if (!done) { done = true; socket.destroy(); resolve(false); } });
-      socket.on('error', () => { if (!done) { done = true; socket.destroy(); resolve(false); } });
-      socket.connect(port, host);
-    } catch {
-      resolve(false);
+async function probeRedis(url, timeoutMs = 2500) {
+  if (!url) return false;
+  let probeClient = null;
+  let timer = null;
+
+  try {
+    const isTls = url.startsWith('rediss://');
+    probeClient = new Redis(url, {
+      connectTimeout: Math.min(timeoutMs, 2000),
+      commandTimeout: Math.min(timeoutMs, 2000),
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      lazyConnect: true,
+      enableReadyCheck: true,
+      retryStrategy: () => null,
+      showFriendlyErrorStack: false,
+      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+    });
+
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Probe timeout')), timeoutMs);
+    });
+
+    const probePromise = (async () => {
+      await probeClient.connect();
+      const reply = await probeClient.ping();
+      return reply === 'PONG';
+    })();
+
+    const result = await Promise.race([probePromise, timeoutPromise]);
+    return result === true;
+  } catch (err) {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (probeClient) {
+      try {
+        probeClient.disconnect();
+      } catch {}
     }
-  });
+  }
 }
 
 async function connectRedis() {
@@ -52,19 +142,22 @@ async function connectRedis() {
       return null;
     }
 
-    const reachable = await probeRedis(url);
+    const reachable = await probeRedis(url, 2500);
     if (!reachable) {
-      console.log('Redis unreachable, using in-memory location store');
+      const sanitizedUrl = url.replace(/:[^:@]+@/, ':***@');
+      console.warn(`[Redis] Server at ${sanitizedUrl} unreachable, using in-memory store`);
       return null;
     }
 
     const isTls = url.startsWith('rediss://');
     redis = new Redis(url, {
-      maxRetriesPerRequest: 3,
+      maxRetriesPerRequest: 2,
       enableOfflineQueue: false,
+      connectTimeout: 3000,
+      commandTimeout: 2000,
       retryStrategy(times) {
-        if (times > 1) return null;
-        return Math.min(times * 200, 2000);
+        if (times > 2) return null;
+        return Math.min(times * 200, 1000);
       },
       lazyConnect: true,
       showFriendlyErrorStack: false,
@@ -74,15 +167,26 @@ async function connectRedis() {
     redis.on('connect', () => {
       console.log('Redis connected');
     });
-    redis.on('error', () => {
-      console.log('Redis disconnected, using in-memory location store');
-      redis = null;
+    redis.on('error', (err) => {
+      console.warn('[Redis] Connection error, using in-memory store:', err.message);
     });
 
-    await redis.connect();
+    await Promise.race([
+      redis.connect(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Redis connection handshake timeout')), 3500)),
+    ]);
+
+    await Promise.race([
+      redis.ping(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Redis ping timeout')), 1500)),
+    ]);
+
     return redis;
-  } catch {
-    console.log('Redis not available, using in-memory location store');
+  } catch (err) {
+    console.warn('[Redis] Initialization failed, using in-memory store:', err.message);
+    try {
+      if (redis) redis.disconnect();
+    } catch {}
     redis = null;
     return null;
   }
@@ -117,8 +221,13 @@ async function setDriverLocation(driverId, data) {
 
 async function getDriverLocation(driverId) {
   if (isRedisConnected()) {
-    const data = await redis.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
-    return data ? JSON.parse(data) : null;
+    try {
+      const data = await redis.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
+      return data ? JSON.parse(data) : null;
+    } catch (err) {
+      const data = fallbackStore.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
+      return data ? JSON.parse(data) : null;
+    }
   } else {
     const data = fallbackStore.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
     return data ? JSON.parse(data) : null;
@@ -127,36 +236,45 @@ async function getDriverLocation(driverId) {
 
 async function getAllOnlineDriverLocations() {
   if (isRedisConnected()) {
-    const driverIds = await redis.smembers(REDIS_KEYS.ALL_DRIVERS);
-    if (!driverIds.length) return [];
+    try {
+      const driverIds = await redis.smembers(REDIS_KEYS.ALL_DRIVERS);
+      if (!driverIds || !driverIds.length) return [];
 
-    const pipeline = redis.pipeline();
-    driverIds.forEach((id) => pipeline.get(REDIS_KEYS.DRIVER_LOCATION(id)));
-    const results = await pipeline.exec();
+      const pipeline = redis.pipeline();
+      driverIds.forEach((id) => pipeline.get(REDIS_KEYS.DRIVER_LOCATION(id)));
+      const results = await pipeline.exec();
 
-    return driverIds
-      .map((id, i) => {
-        const data = results[i][1] ? JSON.parse(results[i][1]) : null;
-        return data ? { driverId: id, ...data } : null;
-      })
-      .filter(Boolean);
-  } else {
-    const locations = [];
-    for (const [key, value] of fallbackStore.entries()) {
-      if (key.startsWith('driver:location:')) {
-        const driverId = key.replace('driver:location:', '');
+      return driverIds
+        .map((id, i) => {
+          const data = results[i] && results[i][1] ? JSON.parse(results[i][1]) : null;
+          return data ? { driverId: id, ...data } : null;
+        })
+        .filter(Boolean);
+    } catch (err) {
+      console.warn('[Redis] getAllOnlineDriverLocations fallback:', err.message);
+    }
+  }
+  const locations = [];
+  for (const [key, value] of fallbackStore.entries()) {
+    if (key.startsWith('driver:location:')) {
+      const driverId = key.replace('driver:location:', '');
+      try {
         const data = JSON.parse(value);
         locations.push({ driverId, ...data });
-      }
+      } catch {}
     }
-    return locations;
   }
+  return locations;
 }
 
 // ─── Driver Online Set ──────────────────────────────────────────
 async function setDriverOnline(driverId) {
   if (isRedisConnected()) {
-    await redis.sadd(REDIS_KEYS.ALL_DRIVERS, driverId);
+    try {
+      await redis.sadd(REDIS_KEYS.ALL_DRIVERS, driverId);
+    } catch {
+      fallbackStore.set(`driver:online:${driverId}`, 'true');
+    }
   } else {
     fallbackStore.set(`driver:online:${driverId}`, 'true');
   }
@@ -164,12 +282,17 @@ async function setDriverOnline(driverId) {
 
 async function setDriverOffline(driverId) {
   if (isRedisConnected()) {
-    const pipeline = redis.pipeline();
-    pipeline.srem(REDIS_KEYS.ALL_DRIVERS, driverId);
-    pipeline.del(REDIS_KEYS.DRIVER_LOCATION(driverId));
-    pipeline.del(REDIS_KEYS.DRIVER_HEARTBEAT(driverId));
-    pipeline.zrem(REDIS_KEYS.GEO_DRIVERS, driverId);
-    await pipeline.exec();
+    try {
+      const pipeline = redis.pipeline();
+      pipeline.srem(REDIS_KEYS.ALL_DRIVERS, driverId);
+      pipeline.del(REDIS_KEYS.DRIVER_LOCATION(driverId));
+      pipeline.del(REDIS_KEYS.DRIVER_HEARTBEAT(driverId));
+      pipeline.zrem(REDIS_KEYS.GEO_DRIVERS, driverId);
+      await pipeline.exec();
+    } catch {}
+    fallbackStore.delete(`driver:online:${driverId}`);
+    fallbackStore.delete(REDIS_KEYS.DRIVER_LOCATION(driverId));
+    fallbackStore.delete(REDIS_KEYS.DRIVER_HEARTBEAT(driverId));
   } else {
     fallbackStore.delete(`driver:online:${driverId}`);
     fallbackStore.delete(REDIS_KEYS.DRIVER_LOCATION(driverId));
@@ -179,7 +302,14 @@ async function setDriverOffline(driverId) {
 
 async function getOnlineDriverIds() {
   if (isRedisConnected()) {
-    return redis.smembers(REDIS_KEYS.ALL_DRIVERS);
+    try {
+      return await redis.smembers(REDIS_KEYS.ALL_DRIVERS);
+    } catch (err) {
+      console.warn('[Redis] getOnlineDriverIds fallback:', err.message);
+      return Array.from(fallbackStore.keys())
+        .filter((k) => k.startsWith('driver:online:'))
+        .map((k) => k.replace('driver:online:', ''));
+    }
   } else {
     return Array.from(fallbackStore.keys())
       .filter((k) => k.startsWith('driver:online:'))
@@ -200,7 +330,11 @@ async function setRideTracking(rideId, data) {
   });
 
   if (isRedisConnected()) {
-    await redis.set(REDIS_KEYS.RIDE_TRACKING(rideId), payload, 'EX', 7200);
+    try {
+      await redis.set(REDIS_KEYS.RIDE_TRACKING(rideId), payload, 'EX', 7200);
+    } catch {
+      fallbackStore.set(REDIS_KEYS.RIDE_TRACKING(rideId), payload);
+    }
   } else {
     fallbackStore.set(REDIS_KEYS.RIDE_TRACKING(rideId), payload);
   }
@@ -208,8 +342,13 @@ async function setRideTracking(rideId, data) {
 
 async function getRideTracking(rideId) {
   if (isRedisConnected()) {
-    const data = await redis.get(REDIS_KEYS.RIDE_TRACKING(rideId));
-    return data ? JSON.parse(data) : null;
+    try {
+      const data = await redis.get(REDIS_KEYS.RIDE_TRACKING(rideId));
+      return data ? JSON.parse(data) : null;
+    } catch {
+      const data = fallbackStore.get(REDIS_KEYS.RIDE_TRACKING(rideId));
+      return data ? JSON.parse(data) : null;
+    }
   } else {
     const data = fallbackStore.get(REDIS_KEYS.RIDE_TRACKING(rideId));
     return data ? JSON.parse(data) : null;
@@ -218,7 +357,10 @@ async function getRideTracking(rideId) {
 
 async function removeRideTracking(rideId) {
   if (isRedisConnected()) {
-    await redis.del(REDIS_KEYS.RIDE_TRACKING(rideId));
+    try {
+      await redis.del(REDIS_KEYS.RIDE_TRACKING(rideId));
+    } catch {}
+    fallbackStore.delete(REDIS_KEYS.RIDE_TRACKING(rideId));
   } else {
     fallbackStore.delete(REDIS_KEYS.RIDE_TRACKING(rideId));
   }
@@ -227,31 +369,54 @@ async function removeRideTracking(rideId) {
 // ─── Geospatial: Find drivers near a point ──────────────────────
 async function findDriversNearby(lng, lat, radiusKm = 10) {
   if (isRedisConnected()) {
-    const results = await redis.geosearch(
-      REDIS_KEYS.GEO_DRIVERS,
-      'FROMLONLAT', lng, lat,
-      'BYRADIUS', radiusKm,
-      'km',
-      'ASC',
-      'COUNT', 50,
-      'WITHCOORD'
-    );
+    try {
+      const geoResults = await redis.geosearch(
+        REDIS_KEYS.GEO_DRIVERS,
+        'FROMLONLAT', lng, lat,
+        'BYRADIUS', radiusKm,
+        'km',
+        'ASC',
+        'COUNT', 50,
+        'WITHCOORD'
+      );
 
-    const drivers = [];
-    for (let i = 0; i < results.length; i += 2) {
-      const driverId = results[i];
-      const [dLng, dLat] = results[i + 1];
-      const loc = await getDriverLocation(driverId);
-      drivers.push({ driverId, lat: dLat, lng: dLng, ...(loc || {}) });
+      if (!geoResults || !geoResults.length) return [];
+
+      const nearbyItems = [];
+      const pipeline = redis.pipeline();
+      for (let i = 0; i < geoResults.length; i += 2) {
+        const driverId = geoResults[i];
+        const [dLng, dLat] = geoResults[i + 1];
+        nearbyItems.push({ driverId, lat: dLat, lng: dLng });
+        pipeline.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
+      }
+
+      const locResults = await pipeline.exec();
+
+      return nearbyItems.map((item, i) => {
+        let loc = null;
+        try {
+          if (locResults[i] && locResults[i][1]) {
+            loc = JSON.parse(locResults[i][1]);
+          }
+        } catch {}
+        if (!loc) {
+          const fallbackData = fallbackStore.get(REDIS_KEYS.DRIVER_LOCATION(item.driverId));
+          if (fallbackData) {
+            try { loc = JSON.parse(fallbackData); } catch {}
+          }
+        }
+        return { driverId: item.driverId, lat: item.lat, lng: item.lng, ...(loc || {}) };
+      });
+    } catch (err) {
+      console.warn('[Redis] findDriversNearby fallback:', err.message);
     }
-    return drivers;
-  } else {
-    const all = await getAllOnlineDriverLocations();
-    return all.filter((d) => {
-      const dist = haversineDistance(lat, lng, d.lat, d.lng);
-      return dist <= radiusKm;
-    });
   }
+  const all = await getAllOnlineDriverLocations();
+  return all.filter((d) => {
+    const dist = haversineDistance(lat, lng, d.lat, d.lng);
+    return dist <= radiusKm;
+  });
 }
 
 function haversineDistance(lat1, lon1, lat2, lon2) {
@@ -272,18 +437,27 @@ const REFRESH_TOKEN_PREFIX = 'token:refresh:';
 async function blacklistToken(jti, expiresInSec) {
   const key = TOKEN_BLOCKLIST_PREFIX + jti;
   if (isRedisConnected()) {
-    await redis.set(key, '1', 'EX', expiresInSec);
-  } else {
-    fallbackStore.set(key, '1');
-    setTimeout(() => fallbackStore.delete(key), expiresInSec * 1000);
+    try {
+      await redis.set(key, '1', 'EX', expiresInSec);
+      return;
+    } catch (err) {
+      console.warn('[Redis] blacklistToken fallback:', err.message);
+    }
   }
+  fallbackStore.set(key, '1');
+  setTimeout(() => fallbackStore.delete(key), expiresInSec * 1000);
 }
 
 async function isTokenBlacklisted(jti) {
   const key = TOKEN_BLOCKLIST_PREFIX + jti;
   if (isRedisConnected()) {
-    const exists = await redis.exists(key);
-    return exists === 1;
+    try {
+      const exists = await redis.exists(key);
+      return exists === 1;
+    } catch (err) {
+      console.warn('[Redis] isTokenBlacklisted fallback:', err.message);
+      return fallbackStore.has(key);
+    }
   }
   return fallbackStore.has(key);
 }
@@ -292,27 +466,37 @@ async function storeRefreshToken(jti, adminId, expiresInSec) {
   const key = REFRESH_TOKEN_PREFIX + jti;
   const payload = JSON.stringify({ adminId, createdAt: Date.now() });
   if (isRedisConnected()) {
-    await redis.set(key, payload, 'EX', expiresInSec);
-  } else {
-    fallbackStore.set(key, payload);
-    setTimeout(() => fallbackStore.delete(key), expiresInSec * 1000);
+    try {
+      await redis.set(key, payload, 'EX', expiresInSec);
+      return;
+    } catch (err) {
+      console.warn('[Redis] storeRefreshToken fallback:', err.message);
+    }
   }
+  fallbackStore.set(key, payload);
+  setTimeout(() => fallbackStore.delete(key), expiresInSec * 1000);
 }
 
 async function revokeRefreshToken(jti) {
   const key = REFRESH_TOKEN_PREFIX + jti;
   if (isRedisConnected()) {
-    await redis.del(key);
-  } else {
-    fallbackStore.delete(key);
+    try {
+      await redis.del(key);
+      return;
+    } catch {}
   }
+  fallbackStore.delete(key);
 }
 
 async function isRefreshTokenValid(jti) {
   const key = REFRESH_TOKEN_PREFIX + jti;
   if (isRedisConnected()) {
-    const data = await redis.get(key);
-    return data !== null;
+    try {
+      const data = await redis.get(key);
+      return data !== null;
+    } catch {
+      return fallbackStore.has(key);
+    }
   }
   return fallbackStore.has(key);
 }
@@ -327,6 +511,9 @@ async function disconnect() {
 
 module.exports = {
   resolveRedisUrl,
+  getRedisConnectionOptions,
+  getBullMQConnectionOptions,
+  probeRedis,
   connectRedis,
   isRedisConnected,
   disconnect,

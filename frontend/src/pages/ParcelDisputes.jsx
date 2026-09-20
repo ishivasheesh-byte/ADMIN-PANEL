@@ -7,6 +7,8 @@ import EmptyState from '../components/EmptyState';
 import { TableSkeleton } from '../components/LoadingSkeleton';
 import parcelService from '../lib/parcelService';
 import { formatDateTime } from '../lib/formatDate';
+import ComplianceBadge from '../components/ComplianceBadge';
+import { useToast } from '../contexts/ToastContext';
 
 const PRIORITY_BADGES = {
   critical: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border-rose-300 dark:border-rose-900',
@@ -17,6 +19,7 @@ const PRIORITY_BADGES = {
 
 export default function ParcelDisputes() {
   const navigate = useNavigate();
+  const { addToast } = useToast() || {};
   const [disputes, setDisputes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -97,6 +100,14 @@ export default function ParcelDisputes() {
           refundAmount: parseFloat(refundAmount) || 0,
           resolutionNotes: resolutionNotes.trim() || 'Claim approved with credit to customer wallet.',
         };
+      } else if (resolutionAction === 'grant_coins') {
+        payload = {
+          status: 'RESOLVED',
+          refundAmount: 0,
+          compensationType: 'LOYALTY_COINS_PERK',
+          coinsGranted: parseInt(refundAmount, 10) || 0,
+          resolutionNotes: `[Loyalty Coins Perk (Non-Monetary)] ${resolutionNotes.trim() || 'Claim resolved via non-monetary loyalty coins compensation.'}`,
+        };
       } else if (resolutionAction === 'reject') {
         if (!resolutionNotes.trim()) {
           setResolveError('Rejection reason is required.');
@@ -113,6 +124,33 @@ export default function ParcelDisputes() {
       const res = await parcelService.updateDispute(selectedDispute.id, payload);
       if (res.success) {
         setSelectedDispute(null);
+        if (addToast) {
+          if (resolutionAction === 'grant_coins') {
+            addToast({
+              type: 'complaint_resolved',
+              title: 'Loyalty Coins Perk Granted',
+              message: `Awarded ${payload.coinsGranted} non-monetary Torkk Coins to ${selectedDispute.complainantName || 'user'} for dispute ${selectedDispute.disputeNumber || ''}`,
+            });
+          } else if (resolutionAction === 'approve') {
+            addToast({
+              type: 'complaint_resolved',
+              title: 'Cash Refund Processed',
+              message: `Approved refund of ₹${payload.refundAmount} for dispute ${selectedDispute.disputeNumber || ''}`,
+            });
+          } else if (resolutionAction === 'credit_wallet') {
+            addToast({
+              type: 'complaint_resolved',
+              title: 'Wallet Credit Applied',
+              message: `Credited ₹${payload.refundAmount} to wallet for dispute ${selectedDispute.disputeNumber || ''}`,
+            });
+          } else {
+            addToast({
+              type: 'complaint_resolved',
+              title: 'Dispute Rejected',
+              message: `Dispute ${selectedDispute.disputeNumber || ''} marked as rejected.`,
+            });
+          }
+        }
         await fetchDisputes();
       } else {
         setResolveError(res.message || 'Failed to update dispute status.');
@@ -141,14 +179,17 @@ export default function ParcelDisputes() {
           </span>
         }
         actions={
-          <button
-            type="button"
-            onClick={fetchDisputes}
-            className="app-button app-button-secondary px-3.5 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5"
-          >
-            <Icon name="refresh" size={16} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <ComplianceBadge variant="subtle" />
+            <button
+              type="button"
+              onClick={fetchDisputes}
+              className="app-button app-button-secondary px-3.5 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+            >
+              <Icon name="refresh" size={16} />
+              <span>Refresh</span>
+            </button>
+          </div>
         }
       />
 
@@ -313,11 +354,15 @@ export default function ParcelDisputes() {
 
                       <td className="px-5 py-4 whitespace-nowrap font-mono-data">
                         <div>Claimed: <strong className="text-on-surface">₹{claimed.toFixed(2)}</strong></div>
-                        {refund > 0 && (
+                        {refund > 0 ? (
                           <div className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">
                             Refund: ₹{refund.toFixed(2)}
                           </div>
-                        )}
+                        ) : (d.resolutionNotes || d.resolution_notes || '').includes('Loyalty Coins Perk') ? (
+                          <div className="text-purple-600 dark:text-purple-400 font-semibold mt-0.5 flex items-center gap-1 text-[11px]">
+                            <span>🪙 Coins Perk</span>
+                          </div>
+                        ) : null}
                       </td>
 
                       <td className="px-5 py-4 whitespace-nowrap">
@@ -438,37 +483,51 @@ export default function ParcelDisputes() {
             </div>
 
             {/* Adjudication Action Tabs */}
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => setResolutionAction('approve')}
-                className={`p-3 rounded-xl text-center border transition-all ${
+                className={`p-2.5 rounded-xl text-center border transition-all ${
                   resolutionAction === 'approve'
                     ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold shadow-soft'
                     : 'border-outline-variant bg-surface-container-low text-secondary hover:text-on-surface'
                 }`}
               >
                 <Icon name="check_circle" size={18} className="mx-auto mb-1 text-emerald-600" />
-                <span className="text-xs block">Approve Refund</span>
+                <span className="text-xs block">Cash Refund (₹)</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setResolutionAction('credit_wallet')}
-                className={`p-3 rounded-xl text-center border transition-all ${
+                className={`p-2.5 rounded-xl text-center border transition-all ${
                   resolutionAction === 'credit_wallet'
                     ? 'border-indigo-500 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-bold shadow-soft'
                     : 'border-outline-variant bg-surface-container-low text-secondary hover:text-on-surface'
                 }`}
               >
                 <Icon name="account_balance_wallet" size={18} className="mx-auto mb-1 text-indigo-600" />
-                <span className="text-xs block">Credit Wallet</span>
+                <span className="text-xs block">Wallet (₹)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setResolutionAction('grant_coins')}
+                className={`p-2.5 rounded-xl text-center border transition-all ${
+                  resolutionAction === 'grant_coins'
+                    ? 'border-purple-500 bg-purple-500/10 text-purple-700 dark:text-purple-300 font-bold shadow-soft'
+                    : 'border-outline-variant bg-surface-container-low text-secondary hover:text-on-surface'
+                }`}
+                title="Issues non-monetary loyalty coins for future discounts"
+              >
+                <Icon name="toll" size={18} className="mx-auto mb-1 text-purple-600 dark:text-purple-400" />
+                <span className="text-xs block">Coins Perk (🪙)</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setResolutionAction('reject')}
-                className={`p-3 rounded-xl text-center border transition-all ${
+                className={`p-2.5 rounded-xl text-center border transition-all ${
                   resolutionAction === 'reject'
                     ? 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300 font-bold shadow-soft'
                     : 'border-outline-variant bg-surface-container-low text-secondary hover:text-on-surface'
@@ -483,17 +542,25 @@ export default function ParcelDisputes() {
               {resolutionAction !== 'reject' && (
                 <div>
                   <label className="block font-semibold text-secondary mb-1">
-                    Refund / Settlement Amount (₹)
+                    {resolutionAction === 'grant_coins'
+                      ? 'Loyalty Coins Goodwill (🪙 Coins - Non-Monetary)'
+                      : 'Refund / Settlement Amount (₹)'}
                   </label>
                   <input
                     type="number"
-                    step="0.01"
-                    min="0"
+                    step={resolutionAction === 'grant_coins' ? '1' : '0.01'}
+                    min="1"
                     required
                     value={refundAmount}
                     onChange={(e) => setRefundAmount(e.target.value)}
+                    placeholder={resolutionAction === 'grant_coins' ? 'e.g. 150' : '0.00'}
                     className="app-input w-full px-3 py-2 rounded-xl border border-outline-variant bg-surface text-on-surface font-semibold focus:border-primary outline-none"
                   />
+                  {resolutionAction === 'grant_coins' && (
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Torkk Coins are non-monetary loyalty units valid for ride discounts and delivery fee waivers. Never convertible to cash.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -546,6 +613,8 @@ export default function ParcelDisputes() {
                           ? 'Approve & Refund'
                           : resolutionAction === 'credit_wallet'
                           ? 'Confirm Wallet Credit'
+                          : resolutionAction === 'grant_coins'
+                          ? 'Grant Coins Goodwill'
                           : 'Reject Dispute'}
                       </span>
                     </>

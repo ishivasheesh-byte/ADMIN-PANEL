@@ -1,73 +1,91 @@
 const { Queue, Worker } = require('bullmq');
 const IORedis = require('ioredis');
-const { resolveRedisUrl } = require('../config/redis');
-
-const REDIS_URL = resolveRedisUrl();
+const {
+  resolveRedisUrl,
+  getBullMQConnectionOptions,
+  probeRedis,
+} = require('../config/redis');
 
 let connection = null;
 let queuesAvailable = false;
 let workers = [];
 let notificationQueue, gpsBulkWriteQueue, sosQueue;
 
-function probeRedis(url, timeoutMs = 2000) {
-  if (url.startsWith('rediss://')) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    try {
-      const parsed = new URL(url);
-      const host = parsed.hostname || '127.0.0.1';
-      const port = parseInt(parsed.port, 10) || 6379;
-      const net = require('net');
-      const socket = new net.Socket();
-      let done = false;
-      socket.setTimeout(timeoutMs);
-      socket.on('connect', () => { done = true; socket.destroy(); resolve(true); });
-      socket.on('timeout', () => { if (!done) { done = true; socket.destroy(); resolve(false); } });
-      socket.on('error', () => { if (!done) { done = true; socket.destroy(); resolve(false); } });
-      socket.connect(port, host);
-    } catch {
-      resolve(false);
-    }
-  });
-}
-
 async function initQueueService() {
-  if (!REDIS_URL) {
+  const redisUrl = resolveRedisUrl();
+  if (!redisUrl) {
     console.log('No REDIS_URL, job queues disabled (using direct execution)');
     return;
   }
 
-  const reachable = await probeRedis(REDIS_URL);
+  const reachable = await probeRedis(redisUrl, 2500);
   if (!reachable) {
     console.log('Redis unreachable, job queues disabled (using direct execution)');
     return;
   }
 
   try {
-    const isTls = REDIS_URL.startsWith('rediss://');
-    connection = new IORedis(REDIS_URL, {
+    const bullmqOpts = getBullMQConnectionOptions(redisUrl);
+    if (!bullmqOpts) {
+      console.log('Invalid Redis URL, job queues disabled (using direct execution)');
+      return;
+    }
+
+    const isTls = redisUrl.startsWith('rediss://');
+    connection = new IORedis(redisUrl, {
       maxRetriesPerRequest: null,
-      enableReadyCheck: false,
+      enableReadyCheck: true,
+      connectTimeout: 5000,
+      enableOfflineQueue: false,
       retryStrategy(times) {
         if (times > 3) return null;
-        return Math.min(times * 200, 2000);
+        return Math.min(times * 300, 1500);
       },
       lazyConnect: true,
       showFriendlyErrorStack: false,
       ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
     });
-    connection.on('connect', () => { queuesAvailable = true; });
-    connection.on('error', () => { queuesAvailable = false; });
-    await connection.connect();
 
-    notificationQueue = new Queue('notifications', { connection: { ...connection, duplicateClient: true }, defaultJobOptions: { attempts: 3, backoff: { type: 'exponential', delay: 2000 } } });
-    gpsBulkWriteQueue = new Queue('gps-bulk-write', { connection: { ...connection, duplicateClient: true }, defaultJobOptions: { attempts: 2, backoff: { type: 'fixed', delay: 5000 } } });
-    sosQueue = new Queue('sos-processing', { connection: { ...connection, duplicateClient: true }, defaultJobOptions: { attempts: 5, backoff: { type: 'exponential', delay: 1000 }, priority: 1 } });
+    connection.on('ready', () => { queuesAvailable = true; });
+    connection.on('error', (err) => {
+      queuesAvailable = false;
+      console.warn('[QueueService] Redis connection error:', err.message);
+    });
+    connection.on('close', () => { queuesAvailable = false; });
+
+    await Promise.race([
+      connection.connect(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Queue connection handshake timeout')), 4000)),
+    ]);
+
+    await Promise.race([
+      connection.ping(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Queue connection ping timeout')), 2000)),
+    ]);
+
+    queuesAvailable = true;
+
+    notificationQueue = new Queue('notifications', {
+      connection: bullmqOpts,
+      defaultJobOptions: { attempts: 3, backoff: { type: 'exponential', delay: 2000 } },
+    });
+    gpsBulkWriteQueue = new Queue('gps-bulk-write', {
+      connection: bullmqOpts,
+      defaultJobOptions: { attempts: 2, backoff: { type: 'fixed', delay: 5000 } },
+    });
+    sosQueue = new Queue('sos-processing', {
+      connection: bullmqOpts,
+      defaultJobOptions: { attempts: 5, backoff: { type: 'exponential', delay: 1000 }, priority: 1 },
+    });
 
     console.log('Job queues initialized (Redis)');
-  } catch {
+  } catch (err) {
     queuesAvailable = false;
+    try {
+      if (connection) connection.disconnect();
+    } catch {}
     connection = null;
-    console.log('Redis connection failed, job queues disabled (using direct execution)');
+    console.log('Redis connection failed, job queues disabled (using direct execution):', err.message);
   }
 }
 
@@ -109,10 +127,15 @@ async function enqueueSosProcessing(data) {
   return sosQueue.add('process', data, { priority: 1 });
 }
 
-// ─── Workers ───────────────────────────────────────────────────
 function startWorkers(prisma) {
-  if (!isQueueAvailable() || !connection) {
+  if (!isQueueAvailable()) {
     console.log('Workers skipped (no Redis queue)');
+    return;
+  }
+
+  const bullmqOpts = getBullMQConnectionOptions();
+  if (!bullmqOpts) {
+    console.log('Workers skipped (no Redis configuration)');
     return;
   }
 
@@ -122,14 +145,14 @@ function startWorkers(prisma) {
       data: { type, channel, recipientType, recipientId, title, body, status: 'sent', sentAt: new Date() },
     });
     return { sent: true };
-  }, { connection, concurrency: 5 });
+  }, { connection: bullmqOpts, concurrency: 5 });
 
   const gpsWorker = new Worker('gps-bulk-write', async (job) => {
     const { locations } = job.data;
     if (!locations || !locations.length) return { written: 0 };
     await prisma.rideLocation.createMany({ data: locations, skipDuplicates: true });
     return { written: locations.length };
-  }, { connection, concurrency: 2 });
+  }, { connection: bullmqOpts, concurrency: 2 });
 
   const sosWorker = new Worker('sos-processing', async (job) => {
     const { sosEventId } = job.data;
@@ -150,20 +173,40 @@ function startWorkers(prisma) {
       ],
     });
     return { processed: true };
-  }, { connection, concurrency: 2 });
+  }, { connection: bullmqOpts, concurrency: 2 });
 
   workers = [notifWorker, gpsWorker, sosWorker];
 
   notifWorker.on('failed', (job, err) => console.error(`Notification job ${job.id} failed:`, err.message));
   gpsWorker.on('failed', (job, err) => console.error(`GPS bulk write job ${job.id} failed:`, err.message));
   sosWorker.on('failed', (job, err) => console.error(`SOS job ${job.id} failed:`, err.message));
+
+  notifWorker.on('error', (err) => console.warn('[BullMQ] Notification worker error:', err.message));
+  gpsWorker.on('error', (err) => console.warn('[BullMQ] GPS worker error:', err.message));
+  sosWorker.on('error', (err) => console.warn('[BullMQ] SOS worker error:', err.message));
 }
 
 async function stopWorkers() {
   for (const w of workers) {
-    await w.close();
+    try {
+      await w.close();
+    } catch {}
   }
   workers = [];
+  if (notificationQueue) {
+    try { await notificationQueue.close(); } catch {}
+  }
+  if (gpsBulkWriteQueue) {
+    try { await gpsBulkWriteQueue.close(); } catch {}
+  }
+  if (sosQueue) {
+    try { await sosQueue.close(); } catch {}
+  }
+  if (connection) {
+    try { connection.disconnect(); } catch {}
+    connection = null;
+  }
+  queuesAvailable = false;
 }
 
 module.exports = {

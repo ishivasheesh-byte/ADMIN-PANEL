@@ -155,34 +155,30 @@ export default function ParcelRestrictions() {
         </div>
       </div>
 
-      {/* Filters Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex-1 max-w-md">
-          <SearchToolbar
-            placeholder="Search restricted item, category, or policy…"
-            value={search}
-            onChange={setSearch}
-          />
-        </div>
-
-        {/* Severity Filter Tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant/60 text-xs font-semibold">
-          {['all', 'PROHIBITED', 'RESTRICTED'].map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSeverityFilter(s)}
-              className={`px-3 py-1.5 rounded-lg transition-all capitalize ${
-                severityFilter === s
-                  ? 'bg-surface text-on-surface shadow-soft font-bold'
-                  : 'text-secondary hover:text-on-surface'
-              }`}
-            >
-              {s === 'all' ? 'All Severities' : s}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* Search & Severity Filter Toolbar */}
+      <SearchToolbar
+        searchQuery={search}
+        onSearchChange={setSearch}
+        placeholder="Search restricted item, category, or policy…"
+        actions={
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant/60 text-xs font-semibold">
+            {['all', 'PROHIBITED', 'RESTRICTED'].map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSeverityFilter(s)}
+                className={`px-3 py-1.5 rounded-lg transition-all capitalize ${
+                  severityFilter === s
+                    ? 'bg-surface text-on-surface shadow-soft font-bold'
+                    : 'text-secondary hover:text-on-surface'
+                }`}
+              >
+                {s === 'all' ? 'All Severities' : s}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       {/* Content */}
       {loading ? (

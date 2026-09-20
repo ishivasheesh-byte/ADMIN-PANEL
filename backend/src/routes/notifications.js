@@ -17,6 +17,9 @@ router.get('/logs', authorizePermission('notifications.read'), [
 ], notificationController.getLogs);
 router.get('/unread-count', authorizePermission('notifications.read'), notificationController.getUnreadCount);
 router.post('/read-all', authorizePermission('notifications.read'), notificationController.markAllAsRead);
+router.get('/email-status', authorizePermission('notifications.read'), notificationController.getEmailStatus);
+router.post('/test-email', authorizePermission('notifications.create'), notificationController.sendTestEmail);
+
 
 // ─── List / Create ───────────────────────────────────────────
 router.get('/', authorizePermission('notifications.read'), [

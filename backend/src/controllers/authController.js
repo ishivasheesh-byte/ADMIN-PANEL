@@ -121,18 +121,25 @@ exports.refreshToken = async (req, res, next) => {
     }
 
     const storedToken = await prisma.refreshToken.findUnique({ where: { jti: decoded.jti } });
-    if (!storedToken || storedToken.revokedAt) {
+    if (!storedToken) {
       clearRefreshCookie(res);
-      if (storedToken && !storedToken.revokedAt) {
-        await prisma.refreshToken.updateMany({
-          where: { adminId: storedToken.adminId, revokedAt: null, id: { not: storedToken.id } },
-          data: { revokedAt: new Date() },
-        });
-      }
-      throw new AppError('Refresh token has been revoked.', 401);
+      throw new AppError('Invalid refresh token.', 401);
     }
 
-    await prisma.refreshToken.update({ where: { jti: decoded.jti }, data: { revokedAt: new Date() } });
+    if (storedToken.revokedAt) {
+      const revokedAgo = Date.now() - new Date(storedToken.revokedAt).getTime();
+      if (revokedAgo > 10000) {
+        clearRefreshCookie(res);
+        await prisma.refreshToken.updateMany({
+          where: { adminId: storedToken.adminId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        throw new AppError('Refresh token has been revoked.', 401);
+      }
+      // Within 10s grace period: concurrent rotation in flight, do not revoke all sessions
+    } else {
+      await prisma.refreshToken.update({ where: { jti: decoded.jti }, data: { revokedAt: new Date() } });
+    }
 
     const admin = await prisma.admin.findUnique({
       where: { id: decoded.id },

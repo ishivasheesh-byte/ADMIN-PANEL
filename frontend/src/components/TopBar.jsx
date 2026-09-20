@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useSocket } from '../contexts/SocketContext'
 import { useSos } from '../contexts/SosContext'
 import { useTheme } from '../contexts/ThemeContext'
+import { useSidebar } from '../contexts/SidebarContext'
 import { getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
 import Icon from './Icon'
 
@@ -67,6 +68,7 @@ function getNotifIcon(n) {
 
 export default function TopBar({ onMenuClick }) {
   const { admin, logout } = useAuth()
+  const { isCollapsed } = useSidebar()
   const { connected, unreadSosCount, clearUnreadSos, unreadNotifCount, clearUnreadNotifs, liveNotifications, dismissNotification } = useSocket()
   const { activeCount } = useSos()
   const { toggleTheme, isDark } = useTheme()
@@ -265,7 +267,9 @@ export default function TopBar({ onMenuClick }) {
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-outline-variant bg-surface/90 px-3 backdrop-blur-md sm:gap-4 sm:px-6 lg:ml-[260px] lg:px-8">
+    <header className={`sticky top-0 z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-outline-variant bg-surface/90 px-3 backdrop-blur-md sm:gap-4 sm:px-6 lg:px-8 transition-all duration-300 ease-in-out ${
+      isCollapsed ? 'lg:ml-20' : 'lg:ml-64'
+    }`}>
       {/* ── Left: brand (mobile only, sidebar is hidden below lg) ── */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 lg:flex-initial shrink-0">
         <button

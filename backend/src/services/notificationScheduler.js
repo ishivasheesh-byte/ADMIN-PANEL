@@ -22,6 +22,15 @@ async function processScheduledNotifications() {
 
     for (const notification of dueNotifications) {
       try {
+        // Atomically claim the notification to prevent duplicate execution across instances
+        const claim = await query(
+          `UPDATE notifications SET status = 'processing' WHERE id = $1 AND status = 'scheduled' RETURNING id`,
+          [notification.id]
+        );
+        if (!claim.rows || claim.rows.length === 0) {
+          continue;
+        }
+
         // Use the notification controller's executeSend logic by requiring it lazily
         // to avoid circular dependency
         const { sendBulkPush } = require('./pushService');

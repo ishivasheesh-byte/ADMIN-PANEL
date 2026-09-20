@@ -5,6 +5,7 @@ import StatusBadge from '../components/StatusBadge'
 import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useToast } from '../contexts/ToastContext'
+import { ComplianceBadge, CoinsComplianceBanner } from '../components/ComplianceBadge'
 
 // Helper utilities
 const number = (value) => value === null || value === undefined || value === '' ? '—' : new Intl.NumberFormat('en-IN').format(Number(value))
@@ -28,21 +29,9 @@ function extractRows(data) {
   return data?.rows || data?.items || data?.results || data?.accounts || data?.events || []
 }
 
-// Visual Notice Banner for Money vs Coins Separation (PDF Section 13)
+// Visual Notice Banner for Money vs Coins Separation (PDF Section 13) - Enhanced with dismissibility
 export function CurrencyNoticeBanner({ compact = false }) {
-  return (
-    <div className={`rounded-xl border border-amber-500/30 bg-amber-500/10 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200 ${compact ? 'p-3 text-xs' : 'p-4 text-sm'} flex items-start gap-3 shadow-xs`}>
-      <Icon name="info" size={compact ? 18 : 22} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-      <div className="flex-1">
-        <p className="font-semibold text-amber-950 dark:text-amber-100">
-          Loyalty Coins ≠ Cash Balances (Strict Non-Monetary Separation)
-        </p>
-        <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-300/90 leading-relaxed">
-          100 Torkk Coins → Up to ₹10 in eligible platform benefits (ride discounts, parcel delivery waivers, partner vouchers). Coins are loyalty rewards and must never be implemented as withdrawable cash or converted to bank payouts.
-        </p>
-      </div>
-    </div>
-  )
+  return <CoinsComplianceBanner compact={compact} />
 }
 
 // Level Badge Component
@@ -140,7 +129,6 @@ export function CoinsDashboardPage() {
         </div>
       }
     >
-      <CurrencyNoticeBanner />
 
       {/* Primary Metrics (Section 1) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -158,7 +146,15 @@ export function CoinsDashboardPage() {
           sub="Outstanding coins in user wallets"
           icon="savings"
           iconBg="bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
-          info="Current balance of active coins that can be redeemed."
+          badge={
+            <ComplianceBadge
+              compact
+              variant="pill"
+              label="(i) Non-Cash"
+              tooltip="100 Torkk Coins → Up to ₹10 benefit cap. Maximum potential redemption liability if all active coins are utilized for eligible ride/parcel discounts or partner perks. Strictly non-convertible to cash."
+            />
+          }
+          info="Current balance of active coins that can be redeemed (non-cash benefit liability)."
         />
         <StatCard
           label="Total Coins Redeemed"
@@ -373,6 +369,9 @@ function AccountListView({ audience }) {
   const [selectedAccount, setSelectedAccount] = useState(null)
   const [adjustmentTarget, setAdjustmentTarget] = useState(null)
   const [refresh, setRefresh] = useState(0)
+  const [driverBannerDismissed, setDriverBannerDismissed] = useState(() => {
+    try { return sessionStorage.getItem('dismissed_driver_earnings_banner') === '1' } catch { return false }
+  })
 
   const queryParams = new URLSearchParams()
   if (search) queryParams.set('search', search)
@@ -393,24 +392,38 @@ function AccountListView({ audience }) {
       }
       icon={isDriver ? 'directions_car' : 'group'}
       actions={
-        <button
-          onClick={() => setAdjustmentTarget({})}
-          className="app-btn-primary gap-2"
-        >
-          <Icon name="add" size={18} />
-          Manual Adjustment
-        </button>
+        <div className="flex items-center gap-2">
+          {!isDriver && <ComplianceBadge variant="subtle" />}
+          <button
+            onClick={() => setAdjustmentTarget({})}
+            className="app-btn-primary gap-2"
+          >
+            <Icon name="add" size={18} />
+            Manual Adjustment
+          </button>
+        </div>
       }
     >
-      {isDriver ? (
-        <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-blue-900 dark:text-blue-200 flex items-center gap-2">
-          <Icon name="verified_user" size={18} className="text-blue-600 dark:text-blue-400 shrink-0" />
-          <span>
-            <b>Driver Earnings Separation:</b> Trip earnings in real money (₹) are completely distinct from Coins. Torkk Coins are non-cash loyalty units eligible for platform benefits only.
-          </span>
+      {isDriver && !driverBannerDismissed && (
+        <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-xs text-blue-900 dark:text-blue-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Icon name="verified_user" size={18} className="text-blue-600 dark:text-blue-400 shrink-0" />
+            <span>
+              <b>Driver Earnings Separation:</b> Trip earnings in real money (₹) are completely distinct from Coins. Torkk Coins are non-cash loyalty units eligible for platform benefits only.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDriverBannerDismissed(true)
+              try { sessionStorage.setItem('dismissed_driver_earnings_banner', '1') } catch {}
+            }}
+            className="p-1 rounded-md text-blue-700/60 dark:text-blue-300/60 hover:text-blue-900 dark:hover:text-blue-100 hover:bg-blue-500/10 transition-colors shrink-0"
+            title="Dismiss banner"
+          >
+            <Icon name="close" size={16} />
+          </button>
         </div>
-      ) : (
-        <CurrencyNoticeBanner compact />
       )}
 
       {/* Filter Toolbar */}
@@ -474,7 +487,7 @@ function AccountListView({ audience }) {
                   <th className="py-3 px-3">Mobile</th>
                   {isDriver && <th className="py-3 px-3">Vehicle</th>}
                   {isDriver && <th className="py-3 px-3">Rating</th>}
-                  <th className="py-3 px-3 text-right">Coin Balance</th>
+                  <th className="py-3 px-3 text-right">Coin Balance (Non-Cash)</th>
                   <th className="py-3 px-3 text-right">Lifetime Earned</th>
                   <th className="py-3 px-3">Tier</th>
                   <th className="py-3 px-3">Status</th>
@@ -603,12 +616,15 @@ function AccountDetailDrawer({ account, isDriver, onClose, onAdjust }) {
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-surface-container"
-          >
-            <Icon name="close" size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            <ComplianceBadge compact variant="subtle" />
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-surface-container"
+            >
+              <Icon name="close" size={20} />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -781,6 +797,65 @@ export function CoinRulesPage() {
         </button>
       }
     >
+      {/* System Valuation & Non-Monetary Policy Rules (Section 13 Compliance) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="p-4 sm:p-5 rounded-2xl border border-purple-500/30 bg-purple-500/5 dark:bg-purple-950/20 flex flex-col justify-between shadow-2xs">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-300/60">
+                <Icon name="tune" size={13} />
+                Platform System Parameter
+              </span>
+              <span className="text-[10px] uppercase font-bold text-slate-400">Rule Ref: VAL-100</span>
+            </div>
+            <h3 className="font-bold text-sm sm:text-base text-on-surface flex items-center gap-2">
+              <span>Standard Benefit Conversion Cap</span>
+            </h3>
+            <p className="text-xs text-secondary mt-1 leading-relaxed">
+              Closed-loop loyalty baseline: <b>100 Torkk Coins → Up to ₹10</b> in eligible platform benefits (ride fare discounts, parcel delivery fee waivers, and partner vouchers).
+            </p>
+          </div>
+          <div className="mt-4 pt-3 border-t border-purple-500/20 flex items-center justify-between">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Conversion Ratio</p>
+              <p className="text-base font-extrabold text-purple-700 dark:text-purple-300 tabular-nums">
+                100 🪙 = ₹10 Benefit Cap
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface border border-outline-variant/60 text-secondary">
+              Active Standard Tariff
+            </span>
+          </div>
+        </div>
+
+        <div className="p-4 sm:p-5 rounded-2xl border border-rose-500/30 bg-rose-500/5 dark:bg-rose-950/20 flex flex-col justify-between shadow-2xs">
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 border border-rose-300/60">
+                <Icon name="lock" size={13} />
+                Hardcoded Compliance Rule
+              </span>
+              <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400">Locked / Immutable</span>
+            </div>
+            <h3 className="font-bold text-sm sm:text-base text-on-surface flex items-center gap-2">
+              <span>Direct Payout Prohibited (Non-Cash)</span>
+            </h3>
+            <p className="text-xs text-secondary mt-1 leading-relaxed">
+              Direct cashout, bank transfer payouts, and cash refunds from coin balances are hardcoded as <b>strictly prohibited</b>. Torkk Coins cannot be converted into fiat currency or withdrawn to bank accounts under any circumstance.
+            </p>
+          </div>
+          <div className="mt-4 pt-3 border-t border-rose-500/20 flex items-center justify-between">
+            <span className="text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+              <Icon name="block" size={14} />
+              Payout Logic Permanently Disabled
+            </span>
+            <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+              Enforced by Code
+            </span>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {/* Filter Tabs */}
         <div className="flex items-center gap-1.5 bg-surface-container-low p-1 rounded-xl border border-outline-variant/60 text-xs font-semibold">
@@ -1170,8 +1245,12 @@ export function BenefitsRewardsPage() {
       title="Benefits & Rewards Catalog"
       description="Maintain eligible non-cash redemption perks, coin redemption pricing, and stock limitations."
       icon="local_offer"
+      actions={
+        <div className="flex items-center gap-2">
+          <ComplianceBadge variant="subtle" />
+        </div>
+      }
     >
-      <CurrencyNoticeBanner />
 
       <Section title={`Active Reward Catalog (${rewards.length})`}>
         {resource.loading ? (
@@ -1190,9 +1269,14 @@ export function BenefitsRewardsPage() {
                     <span className="p-2.5 rounded-xl bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300">
                       <Icon name="redeem" size={22} />
                     </span>
-                    <span className="capitalize px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                      {reward.audience}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                        Voucher / Waiver
+                      </span>
+                      <span className="capitalize px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        {reward.audience}
+                      </span>
+                    </div>
                   </div>
 
                   <h3 className="font-bold text-base text-on-surface">{reward.name}</h3>
@@ -1261,8 +1345,12 @@ export function RedemptionsPage() {
       title="Reward Redemptions Queue"
       description="Review, verify, approve, and fulfill customer and driver benefit claims."
       icon="redeem"
+      actions={
+        <div className="flex items-center gap-2">
+          <ComplianceBadge variant="subtle" />
+        </div>
+      }
     >
-      <CurrencyNoticeBanner compact />
 
       {/* Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1276,18 +1364,28 @@ export function RedemptionsPage() {
             className="app-input w-full pl-9"
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="app-input py-1.5"
-        >
-          <option value="all">All Statuses</option>
-          <option value="requested">Requested</option>
-          <option value="approved">Approved</option>
-          <option value="fulfilled">Fulfilled</option>
-          <option value="cancelled">Cancelled</option>
-          <option value="rejected">Rejected</option>
-        </select>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-xs font-semibold">
+            <Icon name="verified" size={14} />
+            Perks & Vouchers Only
+          </span>
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-outline-variant/60 bg-surface-container text-secondary text-xs" title="Cash withdrawal or bank transfer conversion is permanently blocked by system policy">
+            <Icon name="block" size={13} className="text-rose-500" />
+            Cashouts Blocked (0)
+          </span>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="app-input py-1.5"
+          >
+            <option value="all">All Statuses</option>
+            <option value="requested">Requested</option>
+            <option value="approved">Approved</option>
+            <option value="fulfilled">Fulfilled</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </div>
       </div>
 
       <Section title={`Redemption Requests (${filteredRows.length})`}>
@@ -1303,6 +1401,7 @@ export function RedemptionsPage() {
                   <th className="py-3 px-3">Redemption Key</th>
                   <th className="py-3 px-3">Requester</th>
                   <th className="py-3 px-3">Reward Item</th>
+                  <th className="py-3 px-3">Fulfillment</th>
                   <th className="py-3 px-3 text-right">Coins Deducted</th>
                   <th className="py-3 px-3">Requested Date</th>
                   <th className="py-3 px-3">Status</th>
@@ -1321,6 +1420,11 @@ export function RedemptionsPage() {
                     </td>
                     <td className="py-3.5 px-3 font-medium text-on-surface">
                       {r.rewardName}
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+                        Platform Voucher
+                      </span>
                     </td>
                     <td className="py-3.5 px-3 text-right font-bold text-rose-600 tabular-nums">
                       -🪙 {number(r.requestedAmount || r.coinCost)}
@@ -1384,10 +1488,13 @@ export function ManualAdjustmentsPage() {
       description="Direct audited balance corrections, promotional credits, and goodwill coin grants."
       icon="edit_note"
       actions={
-        <button onClick={() => setModalOpen(true)} className="app-btn-primary gap-2">
-          <Icon name="add" size={18} />
-          New Adjustment
-        </button>
+        <div className="flex items-center gap-2">
+          <ComplianceBadge variant="subtle" />
+          <button onClick={() => setModalOpen(true)} className="app-btn-primary gap-2">
+            <Icon name="add" size={18} />
+            New Adjustment
+          </button>
+        </div>
       }
     >
       <div className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-4 text-xs text-purple-900 dark:text-purple-200 flex items-start gap-3">
@@ -1534,6 +1641,17 @@ function ManualAdjustmentModal({ initialAccount, onClose, onSuccess }) {
           </button>
         </div>
 
+        {/* Compliance Guardrail Alert */}
+        <div className="mb-4 p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-200 text-xs flex items-start gap-2.5">
+          <Icon name="warning" size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Closed-Loop Loyalty Coins Only (Non-Cash)</p>
+            <p className="text-[11px] text-amber-800 dark:text-amber-300/90 mt-0.5 leading-relaxed">
+              Manual adjustments credit or debit non-monetary loyalty units (Torkk Coins) into the user's loyalty ledger. Never use this to issue fiat cash, currency compensation, or bank refunds. Cash transactions must be processed strictly through the Banking/Wallet Settlement module.
+            </p>
+          </div>
+        </div>
+
         <form onSubmit={submit} className="space-y-4">
           {/* Account Selector */}
           <div>
@@ -1604,16 +1722,24 @@ function ManualAdjustmentModal({ initialAccount, onClose, onSuccess }) {
 
           {/* Amount */}
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Coin Amount</label>
-            <input
-              type="number"
-              min="1"
-              required
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="e.g. 250"
-              className="app-input w-full mt-1 font-bold text-lg tabular-nums"
-            />
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Coin Amount (🪙 Coins - Non-Monetary Loyalty Units)
+            </label>
+            <div className="relative mt-1">
+              <input
+                type="number"
+                min="1"
+                required
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="e.g. 250"
+                className="app-input w-full pr-16 font-bold text-lg tabular-nums"
+              />
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                Coins
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">Units: Closed-loop Torkk Coins. Not convertible to cash or bank balances.</p>
           </div>
 
           {/* Reason */}
@@ -1995,7 +2121,29 @@ export function CoinLedgerPage() {
       title="Immutable Coin Ledger"
       description="Append-only transaction ledger recording every credit, debit, redemption, and administrative adjustment."
       icon="receipt_long"
+      actions={
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20">
+            <Icon name="toll" size={14} />
+            Points Ledger (Closed-Loop)
+          </span>
+          <ComplianceBadge variant="subtle" />
+        </div>
+      }
     >
+      {/* Non-Monetary Disclaimer & Classification */}
+      <div className="p-3.5 rounded-2xl border border-outline-variant/70 bg-surface-container-low text-xs text-secondary flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="flex items-start sm:items-center gap-2.5">
+          <Icon name="info" size={18} className="text-purple-600 dark:text-purple-400 shrink-0 mt-0.5 sm:mt-0" />
+          <span>
+            <b>Non-Monetary Loyalty Ledger:</b> This append-only register records closed-loop loyalty point accruals, expirations, and redemptions. For real currency (₹) payment transactions, bank transfers, and driver earnings settlements, please refer to <b>Payments</b> and <b>Driver Wallet</b>.
+          </span>
+        </div>
+        <span className="px-2.5 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider bg-surface border border-outline-variant/60 text-slate-500 shrink-0">
+          Non-Fiat Ledger
+        </span>
+      </div>
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
           <Icon name="search" size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -2034,8 +2182,8 @@ export function CoinLedgerPage() {
                   <th className="py-3 px-3">Date & Time</th>
                   <th className="py-3 px-3">Entry Type / Event Key</th>
                   <th className="py-3 px-3">Account ID</th>
-                  <th className="py-3 px-3 text-right">Delta</th>
-                  <th className="py-3 px-3 text-right">Balance After</th>
+                  <th className="py-3 px-3 text-right">Delta (Coins 🪙)</th>
+                  <th className="py-3 px-3 text-right">Balance After (Coins 🪙)</th>
                   <th className="py-3 px-3">Source & Reference</th>
                   <th className="py-3 px-3">Actor</th>
                 </tr>

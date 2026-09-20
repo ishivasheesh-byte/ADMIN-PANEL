@@ -1,3 +1,4 @@
+const prisma = require('../config/database');
 const { query, q1, tx } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
@@ -12,6 +13,7 @@ const DRIVER_SELECT = `
   d.gender,
   d.dob,
   d.profile_photo_url AS "profilePhotoUrl",
+  d.profile_photo_url AS "avatarUrl",
   d.aadhaar_number AS "aadhaarNumber",
   d.driving_licence_number AS "drivingLicenceNumber",
   d.rc_number AS "rcNumber",
@@ -190,7 +192,7 @@ exports.getPendingVerification = async (req, res, next) => {
       d.vehicle = buildVehicle(d);
       const docs = docsByDriver[d.id] || [];
       const approved = docs.filter((doc) => doc.verificationStatus === 'APPROVED').length;
-      const total = docs.length || 4;
+      const total = docs.length || 3;
       const has = (t) => docs.some((doc) => doc.docType === t && doc.verificationStatus === 'APPROVED');
       return {
         ...d,
@@ -198,8 +200,7 @@ exports.getPendingVerification = async (req, res, next) => {
         docs: {
           license: has('DRIVING_LICENCE'),
           aadhaar: has('AADHAAR'),
-          rc: Boolean(d.rcNumber),
-          police: false,
+          rc: has('RC_BOOK') || Boolean(d.rcNumber),
         },
       };
     });
@@ -224,7 +225,8 @@ exports.getById = async (req, res, next) => {
 
     const [documents, rides] = await Promise.all([
       query(`
-        SELECT doc_id AS "id", doc_type AS "documentType", extracted_data AS "extractedData",
+        SELECT doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
+          doc_type AS "documentType", extracted_data AS "extractedData",
           verification_status AS "verificationStatus", uploaded_at AS "createdAt"
         FROM driver_documents WHERE driver_id = $1 ORDER BY uploaded_at DESC
       `, [id]),
@@ -237,22 +239,22 @@ exports.getById = async (req, res, next) => {
     ]);
 
     driver.vehicle = buildVehicle(driver);
+    const { extractDocumentUrl, extractBackDocumentUrl, extractDocumentNumber, toFrontendDocType } = require('./verificationController');
     driver.documents = documents.rows.map((doc) => {
-      let extracted = doc.extractedData;
-      if (typeof extracted === 'string') {
-        try {
-          extracted = JSON.parse(extracted);
-        } catch {
-          extracted = null;
-        }
-      }
-      const documentUrl = (extracted && typeof extracted === 'object')
-        ? (extracted.documentUrl || extracted.url || extracted.secure_url || extracted.fileUrl || null)
-        : null;
+      const documentUrl = extractDocumentUrl(doc.extractedData);
+      const backDocumentUrl = extractBackDocumentUrl(doc.extractedData);
+      const documentNumber = extractDocumentNumber(doc.documentType, doc.extractedData, driver);
       return {
         ...doc,
+        id: doc.id,
+        docId: doc.id,
+        documentId: doc.id,
+        doc_id: doc.id,
+        documentType: toFrontendDocType(doc.documentType),
+        documentNumber,
         status: doc.verificationStatus,
         documentUrl,
+        backDocumentUrl,
       };
     });
     driver.rides = rides.rows;
@@ -394,3 +396,72 @@ exports.remove = async (req, res, next) => {
     next(error);
   }
 };
+
+exports.sendEmailToDriver = async (req, res, next) => {
+  try {
+    const driverId = parseInt(req.params.id, 10);
+    const { subject, message, title, recipientEmail, to } = req.body;
+
+    if (!subject || !message) {
+      throw new AppError('Subject and message are required.', 400);
+    }
+
+    const driver = await q1(`SELECT id, full_name AS name, email FROM drivers WHERE id = $1`, [driverId]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+
+    const targetEmail = (recipientEmail || to || driver.email || '').trim();
+    if (!targetEmail) {
+      throw new AppError('A valid recipient email address is required.', 400);
+    }
+
+    const { sendEmail } = require('../services/emailService');
+    const { buildEmailTemplate } = require('../templates/emailBuilder');
+
+    const html = buildEmailTemplate('broadcast', {
+      title: title || subject,
+      message,
+    });
+
+    const result = await sendEmail({
+      to: targetEmail,
+      subject,
+      html,
+    });
+
+    await prisma.notificationLog.create({
+      data: {
+        type: 'direct_email',
+        channel: 'email',
+        recipientType: 'driver',
+        recipientId: driver.id != null ? String(driver.id) : null,
+        recipientContact: targetEmail,
+        title: subject,
+        body: message,
+        status: result.success ? 'sent' : 'failed',
+        error: result.error || null,
+        sentAt: result.success ? new Date() : null,
+      },
+    }).catch(() => {});
+
+    if (!result.success) {
+      return res.status(200).json({
+        success: false,
+        simulated: Boolean(result.logged),
+        message: result.logged
+          ? `Email was logged to server console only because Brevo SMTP in backend/.env has placeholder credentials (xxx). To deliver real emails, replace SMTP_USER and SMTP_PASS with your actual Brevo SMTP credentials.`
+          : `Failed to deliver email: ${result.error}`,
+        error: result.error,
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Mail sent successfully to ${targetEmail}!`,
+      recipient: targetEmail,
+      messageId: result.messageId,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+

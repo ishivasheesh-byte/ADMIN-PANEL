@@ -83,9 +83,10 @@ export default function Dashboard() {
   useEffect(() => {
     if (!socket) return
     const lastRef = { t: 0 }
-    const handler = () => {
+    const handler = (event) => {
+      if (event && event.table && !['rides', 'payments', 'sos_events', 'drivers'].includes(event.table)) return
       const now = Date.now()
-      if (now - lastRef.t < 4000) return
+      if (now - lastRef.t < 10000) return
       lastRef.t = now
       fetchDashboard()
     }

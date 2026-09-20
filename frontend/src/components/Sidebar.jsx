@@ -1,7 +1,8 @@
-import { useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useSos } from '../contexts/SosContext'
+import { useSidebar } from '../contexts/SidebarContext'
 import Icon from './Icon'
 
 const navGroups = [
@@ -83,6 +84,7 @@ const navGroups = [
 export default function Sidebar({ open, onClose }) {
   const { admin, logout, hasPermission } = useAuth()
   const { activeCount } = useSos()
+  const { isCollapsed, toggleSidebar } = useSidebar()
 
   const initials = admin?.name
     ? admin.name
@@ -141,6 +143,49 @@ export default function Sidebar({ open, onClose }) {
     return false
   }, [pathname])
 
+  // Independent accordion state for all 7 sections
+  const [openSections, setOpenSections] = useState(() => {
+    const initial = {
+      'OPERATIONS': true,
+      'PARCEL MANAGEMENT': false,
+      'PEOPLE': false,
+      'SAFETY & SUPPORT': false,
+      'FINANCE': false,
+      'COINS & REWARDS': false,
+      'ADMINISTRATION': false,
+    }
+    // Determine which section contains the initial active route
+    const activeSection = navGroups.find((group) =>
+      group.items.some((item) => isItemActive(item.to))
+    )
+    if (activeSection) {
+      initial[activeSection.label.toUpperCase()] = true
+    }
+    return initial
+  })
+
+  // Reusable toggle function
+  const toggleSection = useCallback((sectionKey) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [sectionKey]: !prev[sectionKey],
+    }))
+  }, [])
+
+  // Automatically expand the section containing the current active route whenever pathname changes
+  useEffect(() => {
+    const activeSection = navGroups.find((group) =>
+      group.items.some((item) => isItemActive(item.to))
+    )
+    if (activeSection) {
+      const key = activeSection.label.toUpperCase()
+      setOpenSections((prev) => {
+        if (prev[key]) return prev
+        return { ...prev, [key]: true }
+      })
+    }
+  }, [pathname, isItemActive])
+
   return (
     <>
       {open && (
@@ -151,10 +196,23 @@ export default function Sidebar({ open, onClose }) {
         />
       )}
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-dvh-safe w-[260px] max-w-[85vw] flex-col border-r border-outline-variant bg-surface p-4 transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed left-0 top-0 z-50 flex h-dvh-safe max-w-[85vw] flex-col border-r border-outline-variant bg-surface transition-all duration-300 ease-in-out lg:translate-x-0 ${
           open ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        } ${
+          isCollapsed ? 'w-64 lg:w-20 p-4 lg:px-2.5 lg:py-4' : 'w-64 lg:w-64 p-4'
         }`}
       >
+        {/* Floating circular toggle button centered on right border near top (Desktop) */}
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="absolute -right-3.5 top-6 z-30 hidden lg:flex items-center justify-center w-7 h-7 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+        >
+          <Icon name={isCollapsed ? 'chevron_right' : 'chevron_left'} size={16} />
+        </button>
+
         {/* Mobile close button */}
         <button
           onClick={onClose}
@@ -165,7 +223,12 @@ export default function Sidebar({ open, onClose }) {
         </button>
 
         {/* Brand header */}
-        <div className="mb-4 flex items-center gap-3 px-2 pt-1">
+        <div
+          className={`mb-4 flex items-center pt-1 transition-all duration-300 ${
+            isCollapsed ? 'lg:justify-center lg:px-0 px-2 gap-3' : 'px-2 gap-3'
+          }`}
+          title={isCollapsed ? 'Torkk Admin · Operations Control' : undefined}
+        >
           <div className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl p-[2px] shadow-soft">
             <img
               src="/torkk-brand-logo.jpg"
@@ -173,7 +236,7 @@ export default function Sidebar({ open, onClose }) {
               className="h-full w-full rounded-[10px] object-cover"
             />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className={`min-w-0 flex-1 transition-opacity duration-200 ${isCollapsed ? 'lg:hidden' : ''}`}>
             <h1 className="truncate text-base font-bold tracking-tight text-on-surface">
               Torkk Admin
             </h1>
@@ -184,27 +247,84 @@ export default function Sidebar({ open, onClose }) {
         </div>
 
         {/* Navigation list */}
-        <nav className="flex-1 space-y-4 overflow-y-auto custom-scrollbar pr-1 py-1">
-          {navGroups.map((group) => {
+        <nav
+          className={`flex-1 overflow-y-auto custom-scrollbar py-1 transition-all duration-300 ${
+            isCollapsed ? 'lg:px-0.5 space-y-4 lg:space-y-3 pr-1' : 'space-y-4 pr-1'
+          }`}
+        >
+          {navGroups.map((group, groupIndex) => {
             const items = group.items.filter((item) => hasPermission(item.permission))
             if (!items.length) return null
+
+            const sectionKey = group.label.toUpperCase()
+            const isOpen = !!openSections[sectionKey]
+            const sectionSlug = group.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+
             return (
-              <div key={group.label}>
-                <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600 dark:text-slate-400">
-                  {group.label}
-                </p>
-                <div className="space-y-0.5">
+              <div key={group.label} className={isCollapsed ? 'space-y-1' : ''}>
+                {/* Collapsible Section Header Button */}
+                <button
+                  type="button"
+                  id={`sidebar-header-${sectionSlug}`}
+                  onClick={() => toggleSection(sectionKey)}
+                  aria-expanded={isOpen}
+                  aria-controls={`sidebar-section-${sectionSlug}`}
+                  className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 rounded-lg hover:bg-surface-container/50 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-purple-500/40 select-none cursor-pointer ${
+                    isCollapsed ? 'lg:hidden' : ''
+                  }`}
+                >
+                  <span className="truncate">{group.label}</span>
+                  <Icon
+                    name="expand_more"
+                    size={16}
+                    className={`inline-block shrink-0 transition-transform duration-200 ${
+                      isOpen ? 'rotate-0' : '-rotate-90'
+                    }`}
+                  />
+                </button>
+
+                {/* Subtle divider in compact desktop rail */}
+                {isCollapsed && groupIndex > 0 && (
+                  <div className="hidden lg:block my-2 mx-2 border-t border-outline-variant/30" />
+                )}
+
+                {/* Animated Accordion Container */}
+                <div
+                  id={`sidebar-section-${sectionSlug}`}
+                  role="region"
+                  aria-labelledby={`sidebar-header-${sectionSlug}`}
+                  className={`overflow-hidden transition-all duration-200 ease-in-out ${
+                    isCollapsed
+                      ? 'lg:max-h-[1000px] lg:opacity-100 lg:pointer-events-auto'
+                      : ''
+                  } ${
+                    isOpen
+                      ? 'max-h-[1000px] opacity-100'
+                      : 'max-h-0 opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="space-y-0.5 pt-0.5">
                   {items.map((item) => {
                     const isSos = item.to === '/sos-alerts'
                     const hasActiveSos = isSos && activeCount > 0
                     const active = isItemActive(item.to)
+
+                    const tooltipText = isCollapsed
+                      ? (hasActiveSos ? `${item.label} (${activeCount} active SOS)` : item.label)
+                      : undefined
 
                     return (
                       <NavLink
                         key={item.to}
                         to={item.to}
                         onClick={onClose}
-                        className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] leading-5 font-medium transition-all duration-150 active:scale-[0.98] ${
+                        title={tooltipText}
+                        aria-label={item.label}
+                        className={`group relative flex items-center rounded-xl text-[13.5px] leading-5 font-medium transition-all duration-200 active:scale-[0.98] ${
+                          isCollapsed
+                            ? 'lg:justify-center lg:w-11 lg:h-11 lg:mx-auto lg:p-0 px-3 py-2 gap-3'
+                            : 'gap-3 px-3 py-2'
+                        } ${
                           active
                             ? 'brand-gradient text-white shadow-soft brand-glow font-semibold'
                             : hasActiveSos
@@ -213,7 +333,11 @@ export default function Sidebar({ open, onClose }) {
                         }`}
                       >
                         {active && (
-                          <span className="absolute left-1 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white" />
+                          <span
+                            className={`absolute left-1 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white ${
+                              isCollapsed ? 'lg:hidden' : ''
+                            }`}
+                          />
                         )}
                         {hasActiveSos ? (
                           <span className="shrink-0 text-sm animate-bounce">🚨</span>
@@ -226,12 +350,29 @@ export default function Sidebar({ open, onClose }) {
                             }`}
                           />
                         )}
-                        <span className={`truncate ${hasActiveSos && !active ? 'text-red-400 font-bold' : ''}`}>
+                        {/* Menu Item Label (Hidden when collapsed) */}
+                        <span
+                          className={`truncate ${hasActiveSos && !active ? 'text-red-400 font-bold' : ''} ${
+                            isCollapsed ? 'lg:hidden' : ''
+                          }`}
+                        >
                           {item.label}
                         </span>
+                        {/* Expanded SOS Alert Count */}
                         {hasActiveSos && (
-                          <span className="ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-[10px] font-black bg-red-600 text-white shadow-sm animate-pulse tracking-wide tabular-nums">
+                          <span
+                            className={`ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-[10px] font-black bg-red-600 text-white shadow-sm animate-pulse tracking-wide tabular-nums ${
+                              isCollapsed ? 'lg:hidden' : ''
+                            }`}
+                          >
                             [{activeCount}]
+                          </span>
+                        )}
+                        {/* Collapsed SOS Pulsing Alert Badge */}
+                        {hasActiveSos && isCollapsed && (
+                          <span className="hidden lg:flex absolute top-1 right-1 h-2.5 w-2.5">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600" />
                           </span>
                         )}
                       </NavLink>
@@ -239,13 +380,50 @@ export default function Sidebar({ open, onClose }) {
                   })}
                 </div>
               </div>
-            )
-          })}
+            </div>
+          )
+        })}
         </nav>
 
         {/* User profile & logout footer */}
         <div className="mt-auto pt-3 border-t border-outline-variant/70">
-          <div className="flex items-center gap-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low p-2.5">
+          {/* Collapsed View (Desktop Icon Rail) */}
+          {isCollapsed ? (
+            <div className="hidden lg:flex flex-col items-center gap-2 py-1">
+              <div
+                title={`${admin?.name || 'Admin User'} (${roleDisplay})`}
+                className="cursor-pointer"
+              >
+                {admin?.avatarUrl ? (
+                  <img
+                    src={admin.avatarUrl}
+                    alt=""
+                    className="w-9 h-9 rounded-full object-cover border border-outline-variant shrink-0"
+                  />
+                ) : (
+                  <div className="brand-gradient w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-soft">
+                    {initials}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                title="Sign out"
+                aria-label="Sign out"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-error hover:bg-surface-container transition-colors shrink-0"
+              >
+                <Icon name="logout" size={18} />
+              </button>
+            </div>
+          ) : null}
+
+          {/* Full View (Desktop Expanded & Mobile Drawer) */}
+          <div
+            className={`flex items-center gap-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low p-2.5 ${
+              isCollapsed ? 'lg:hidden' : ''
+            }`}
+          >
             {admin?.avatarUrl ? (
               <img
                 src={admin.avatarUrl}
@@ -269,6 +447,7 @@ export default function Sidebar({ open, onClose }) {
               type="button"
               onClick={logout}
               title="Sign out"
+              aria-label="Sign out"
               className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-error hover:bg-surface-container transition-colors shrink-0"
             >
               <Icon name="logout" size={18} />

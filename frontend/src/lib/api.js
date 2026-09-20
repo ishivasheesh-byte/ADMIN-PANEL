@@ -22,53 +22,58 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-let isRefreshing = false;
-let failedQueue = [];
+let refreshPromise = null;
 
-const processQueue = (error, token = null) => {
-  failedQueue.forEach(({ resolve, reject }) => {
-    if (error) reject(error);
-    else resolve(token);
-  });
-  failedQueue = [];
-};
+export function refreshAuthToken() {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true })
+      .then(({ data }) => {
+        const newToken = data.data.accessToken;
+        localStorage.setItem('accessToken', newToken);
+        return newToken;
+      })
+      .catch((err) => {
+        localStorage.removeItem('accessToken');
+        window.dispatchEvent(new CustomEvent('auth:logout'));
+        throw err;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
 
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const originalRequest = err.config;
+    if (!originalRequest) return Promise.reject(err);
 
-    if (err.response?.status === 401 && err.response?.data?.expired && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        }).then((token) => {
-          originalRequest.headers.Authorization = `Bearer ${token}`;
-          return api(originalRequest);
-        });
+    const isAuthRoute =
+      originalRequest.url?.includes('/auth/login') ||
+      originalRequest.url?.includes('/auth/refresh');
+
+    if (err.response?.status === 401 && !isAuthRoute && !originalRequest._retry) {
+      originalRequest._retry = true;
+
+      const currentToken = localStorage.getItem('accessToken');
+      const authHeader = originalRequest.headers?.Authorization || originalRequest.headers?.authorization;
+      const requestToken = authHeader ? authHeader.replace(/^Bearer\s+/i, '') : null;
+
+      // If token in localStorage changed while request was in-flight, retry with currentToken directly
+      if (currentToken && requestToken && currentToken !== requestToken) {
+        originalRequest.headers.Authorization = `Bearer ${currentToken}`;
+        return api(originalRequest);
       }
 
-      originalRequest._retry = true;
-      isRefreshing = true;
-
       try {
-        const { data } = await axios.post(
-          `${API_BASE_URL}/auth/refresh`,
-          {},
-          { withCredentials: true }
-        );
-        const newToken = data.data.accessToken;
-        localStorage.setItem('accessToken', newToken);
-        processQueue(null, newToken);
+        const newToken = await refreshAuthToken();
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return api(originalRequest);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
-        localStorage.removeItem('accessToken');
-        window.dispatchEvent(new CustomEvent('auth:logout'));
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
+      } catch (refreshErr) {
+        return Promise.reject(refreshErr);
       }
     }
 

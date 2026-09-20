@@ -118,7 +118,7 @@ exports.getAll = async (req, res, next) => {
 
     const [data, countRes] = await Promise.all([
       query(`SELECT ${SOS_SELECT} ${SOS_FROM} WHERE ${where.join(' AND ')} ORDER BY s.created_at DESC LIMIT ${limit} OFFSET ${skip}`, params),
-      query(`SELECT count(*)::int AS total ${SOS_FROM} WHERE ${where.join(' AND ')}`, params),
+      query(`SELECT count(*)::int AS total FROM sos_events s WHERE ${where.join(' AND ')}`, params),
     ]);
 
     res.json({ success: true, data: data.rows.map(buildSosRow), pagination: formatPaginationResponse(countRes.rows[0].total, page, limit) });

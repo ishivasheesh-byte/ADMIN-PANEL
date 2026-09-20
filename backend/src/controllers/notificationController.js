@@ -464,3 +464,65 @@ exports.markAllAsRead = async (req, res, next) => {
     next(error);
   }
 };
+
+exports.getEmailStatus = async (req, res, next) => {
+  try {
+    const { getSmtpStatus, verifySmtpConnection } = require('../services/emailService');
+    const { verify } = req.query;
+
+    let result;
+    if (verify === 'true') {
+      result = await verifySmtpConnection();
+    }
+    const status = getSmtpStatus();
+
+    res.json({
+      success: true,
+      data: {
+        ...status,
+        verificationResult: result || null,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.sendTestEmail = async (req, res, next) => {
+  try {
+    const { to, subject, message } = req.body;
+    const recipient = to || req.admin.email;
+
+    if (!recipient) {
+      throw new AppError('Recipient email address is required', 400);
+    }
+
+    const { sendEmail } = require('../services/emailService');
+    const { buildEmailTemplate } = require('../templates/emailBuilder');
+
+    const html = buildEmailTemplate('broadcast', {
+      title: subject || 'Test Email from Torkk Admin Panel',
+      message: message || 'This is a test email sent from the Torkk admin panel to verify Brevo SMTP connectivity via Nodemailer.',
+    });
+
+    const result = await sendEmail({
+      to: recipient,
+      subject: subject || 'Torkk Admin - Brevo SMTP Test',
+      html,
+    });
+
+    res.json({
+      success: result.success,
+      simulated: Boolean(result.logged),
+      data: result,
+      message: result.success
+        ? `Test email sent successfully to ${recipient} via Brevo SMTP!`
+        : result.logged
+        ? `Email was logged only because Brevo SMTP in .env has placeholder credentials (xxx). Please enter real Brevo credentials in backend/.env to send real emails.`
+        : `Failed to send test email: ${result.error}`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+

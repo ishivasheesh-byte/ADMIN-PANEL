@@ -1,43 +1,84 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import api from '../lib/api';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import api, { refreshAuthToken } from '../lib/api';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [admin, setAdmin] = useState(null);
   const [loading, setLoading] = useState(true);
+  const abortControllerRef = useRef(null);
 
   useEffect(() => {
-    const token = localStorage.getItem('accessToken');
-    if (!token) {
-      setLoading(false);
-      return;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    async function initAuth() {
+      const token = localStorage.getItem('accessToken');
+      if (token) {
+        try {
+          const { data } = await api.get('/auth/me', { signal: controller.signal });
+          if (!controller.signal.aborted) {
+            setAdmin(data.data);
+            setLoading(false);
+            return;
+          }
+        } catch {
+          if (controller.signal.aborted) return;
+        }
+      }
+
+      // Try silent session restoration via refresh cookie
+      try {
+        await refreshAuthToken();
+        if (controller.signal.aborted) return;
+        const { data } = await api.get('/auth/me', { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setAdmin(data.data);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          localStorage.removeItem('accessToken');
+          setAdmin(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
     }
-    api.get('/auth/me')
-      .then(({ data }) => setAdmin(data.data))
-      .catch(() => {
-        localStorage.removeItem('accessToken');
-      })
-      .finally(() => setLoading(false));
+
+    initAuth();
+
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {
     const handleLogout = () => {
       localStorage.removeItem('accessToken');
       setAdmin(null);
+      setLoading(false);
     };
     window.addEventListener('auth:logout', handleLogout);
     return () => window.removeEventListener('auth:logout', handleLogout);
   }, []);
 
   const login = useCallback(async (email, password) => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
     const { data } = await api.post('/auth/login', { email, password });
     localStorage.setItem('accessToken', data.data.accessToken);
     setAdmin(data.data.admin);
+    setLoading(false);
     return data.data;
   }, []);
 
   const logout = useCallback(async () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
     try {
       await api.post('/auth/logout');
     } catch {
@@ -45,6 +86,7 @@ export function AuthProvider({ children }) {
     }
     localStorage.removeItem('accessToken');
     setAdmin(null);
+    setLoading(false);
   }, []);
 
   const hasPermission = useCallback((permission) => {

@@ -5,6 +5,7 @@ import StatCard from '../components/StatCard';
 import Icon from '../components/Icon';
 import { CardSkeleton } from '../components/LoadingSkeleton';
 import parcelService from '../lib/parcelService';
+import ComplianceBadge from '../components/ComplianceBadge';
 
 export default function ParcelDashboard() {
   const navigate = useNavigate();
@@ -61,6 +62,7 @@ export default function ParcelDashboard() {
         icon="local_shipping"
         actions={
           <div className="flex items-center gap-2">
+            <ComplianceBadge variant="subtle" />
             <button
               onClick={fetchStats}
               disabled={loading}

@@ -98,7 +98,8 @@ export default function RideHistory() {
 
   useEffect(() => {
     if (!socket) return
-    const handler = () => {
+    const handler = (event) => {
+      if (event && event.table && event.table !== 'rides') return
       fetchRides(page, searchQuery, sortBy, sortOrder, filters, limit)
       fetchStats()
     }

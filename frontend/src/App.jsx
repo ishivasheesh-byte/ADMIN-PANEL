@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 const Login = lazy(() => import("./pages/Login"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -103,8 +104,9 @@ function PageLoader() {
 
 export default function App() {
   return (
-    <Suspense fallback={<PageLoader />}>
-      <Routes>
+    <ErrorBoundary>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
         <Route path="/login" element={<Login />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<Layout />}>
@@ -182,13 +184,17 @@ export default function App() {
               element={<AllParcels defaultTab="failed" />}
             />
             <Route path="/parcels/pricing" element={<ParcelPricing />} />
+            <Route path="/parcel-pricing" element={<ParcelPricing />} />
             <Route path="/parcels/categories" element={<ParcelCategories />} />
             <Route
               path="/parcels/restrictions"
               element={<ParcelRestrictions />}
             />
             <Route path="/parcels/disputes" element={<ParcelDisputes />} />
+            <Route path="/parcel-disputes" element={<ParcelDisputes />} />
             <Route path="/parcels/reports" element={<ParcelReports />} />
+            <Route path="/parcel-reports" element={<ParcelReports />} />
+            <Route path="/parcel-dashboard" element={<ParcelDashboard />} />
             <Route path="/parcels/:id" element={<ParcelDetails />} />
             {/* Coins Management Routes */}
             <Route path="/coins" element={<CoinsDashboardPage />} />
@@ -233,5 +239,6 @@ export default function App() {
         </Route>
       </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }

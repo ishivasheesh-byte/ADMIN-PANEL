@@ -155,9 +155,13 @@ exports.getAll = async (req, res, next) => {
     const dir = String(sortOrder || 'desc').toLowerCase() === 'asc' ? 'ASC' : 'DESC';
     const cond = where.join(' AND ');
 
+    const countFrom = (searchCond || customerId)
+      ? 'FROM rides r LEFT JOIN users c ON c.phone = r.customer_phone LEFT JOIN drivers d ON d.id = r.driver_id'
+      : 'FROM rides r';
+
     const [data, countRes] = await Promise.all([
       query(`SELECT ${RIDE_SELECT} ${RIDE_FROM} WHERE ${cond} ORDER BY ${sortCol} ${dir} LIMIT ${limit} OFFSET ${skip}`, params),
-      query(`SELECT count(*)::int AS total ${RIDE_FROM} WHERE ${cond}`, params),
+      query(`SELECT count(*)::int AS total ${countFrom} WHERE ${cond}`, params),
     ]);
 
     res.json({ success: true, data: data.rows.map(buildRideRow), pagination: formatPaginationResponse(countRes.rows[0].total, page, limit) });

@@ -14,6 +14,40 @@ function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'DR'
 }
 
+function getDefaultAvatar(name = 'Driver') {
+  const initials = getInitials(name);
+  return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%233B82F6"/><stop offset="100%" stop-color="%231D4ED8"/></linearGradient></defs><circle cx="50" cy="50" r="50" fill="url(%23g)"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="%23ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="36" font-weight="700">${initials}</text></svg>`;
+}
+
+function DriverAvatar({ driver, size = 36, className = '' }) {
+  const avatarSrc = driver?.avatarUrl || driver?.profilePhotoUrl || getDefaultAvatar(driver?.name);
+  const [currentSrc, setCurrentSrc] = useState(avatarSrc);
+
+  useEffect(() => {
+    setCurrentSrc(driver?.avatarUrl || driver?.profilePhotoUrl || getDefaultAvatar(driver?.name));
+  }, [driver?.avatarUrl, driver?.profilePhotoUrl, driver?.name]);
+
+  return (
+    <div
+      className={`rounded-full overflow-hidden shrink-0 bg-surface-container flex items-center justify-center border border-outline-variant/50 shadow-sm ${className}`}
+      style={{ width: size, height: size }}
+    >
+      <img
+        src={currentSrc}
+        alt={driver?.name || 'Driver Avatar'}
+        className="w-full h-full object-cover"
+        onError={() => setCurrentSrc(getDefaultAvatar(driver?.name))}
+      />
+    </div>
+  );
+}
+
+const REQUIRED_DOC_CONFIG = [
+  { key: 'license', title: 'Driving License', icon: 'badge', getNum: (d, doc) => doc?.documentNumber || d?.drivingLicenceNumber },
+  { key: 'aadhaar', title: 'Aadhaar Card', icon: 'credit_card', getNum: (d, doc) => doc?.documentNumber || d?.aadhaarNumber },
+  { key: 'rc_book', title: 'RC Book (Registration)', icon: 'description', getNum: (d, doc) => doc?.documentNumber || d?.rcNumber || d?.vehicle?.plateNumber },
+];
+
 export default function Drivers() {
   const { socket } = useSocket()
   const { addToast } = useToast()
@@ -30,6 +64,17 @@ export default function Drivers() {
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [selectedDriver, setSelectedDriver] = useState(null)
+  const [previewScan, setPreviewScan] = useState(null)
+  const [activeScanSide, setActiveScanSide] = useState('front')
+
+  const [emailModal, setEmailModal] = useState({
+    open: false,
+    driver: null,
+    recipientEmail: '',
+    subject: '',
+    message: '',
+    loading: false,
+  })
 
   const [suspendDialog, setSuspendDialog] = useState({ open: false, driver: null })
   const [suspendLoading, setSuspendLoading] = useState(false)
@@ -411,13 +456,7 @@ export default function Drivers() {
                   >
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center font-bold text-xs text-secondary shrink-0 overflow-hidden">
-                          {d.avatarUrl ? (
-                            <img src={d.avatarUrl} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            getInitials(d.name)
-                          )}
-                        </div>
+                        <DriverAvatar driver={d} size={36} />
                         <div>
                           <p className="font-semibold text-on-surface">{d.name}</p>
                           <p className="table-id text-secondary mt-0.5">{d.driverCode || `DRV-${d.id}`}</p>
@@ -541,13 +580,7 @@ export default function Drivers() {
 
             <div className="p-6 overflow-y-auto flex-1 space-y-6">
               <div className="flex flex-col items-center text-center">
-                <div className="w-20 h-20 rounded-full bg-surface-container flex items-center justify-center text-xl font-bold mb-3 border border-outline-variant shadow-soft overflow-hidden">
-                  {selectedDriver.avatarUrl ? (
-                    <img src={selectedDriver.avatarUrl} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    getInitials(selectedDriver.name)
-                  )}
-                </div>
+                <DriverAvatar driver={selectedDriver} size={80} className="mb-3" />
                 <h4 className="text-lg font-bold text-on-surface">{selectedDriver.name}</h4>
                 <p className="text-xs text-secondary mt-0.5">{selectedDriver.city || '—'}</p>
                 <div className="mt-2.5">
@@ -572,7 +605,32 @@ export default function Drivers() {
                 <div>
                   <h5 className="font-bold text-secondary uppercase tracking-wider mb-2.5 text-[10px]">Contact Info</h5>
                   <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
-                    <div className="flex justify-between"><span className="text-secondary">Email:</span><span className="font-medium text-on-surface">{selectedDriver.email || '—'}</span></div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-secondary">Email:</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-on-surface">{selectedDriver.email || '—'}</span>
+                        {selectedDriver.email && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEmailModal({
+                                open: true,
+                                driver: selectedDriver,
+                                recipientEmail: selectedDriver.email || '',
+                                subject: 'Important Notice regarding your Torkk Partner Account',
+                                message: `Dear ${selectedDriver.name},\n\nWe are writing to you regarding your Torkk driver partner account.\n\nBest regards,\nTorkk Partner Operations`,
+                                loading: false,
+                              })
+                            }}
+                            className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-primary/10 text-primary hover:bg-primary hover:text-on-primary transition-colors cursor-pointer inline-flex items-center gap-1"
+                            title="Compose email to this driver"
+                          >
+                            <Icon name="mail" size={12} />
+                            Send Mail
+                          </button>
+                        )}
+                      </div>
+                    </div>
                     <div className="flex justify-between"><span className="text-secondary">Phone:</span><span className="font-mono font-medium text-on-surface">{selectedDriver.phone || '—'}</span></div>
                     <div className="flex justify-between"><span className="text-secondary">Gender:</span><span className="capitalize font-medium text-on-surface">{selectedDriver.gender || '—'}</span></div>
                   </div>
@@ -588,10 +646,121 @@ export default function Drivers() {
                     </div>
                   </div>
                 )}
+
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h5 className="font-bold text-secondary uppercase tracking-wider text-[10px]">Verification & Documents</h5>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                      selectedDriver.isVerified
+                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                    }`}>
+                      <Icon name={selectedDriver.isVerified ? 'verified' : 'pending_actions'} size={13} />
+                      {selectedDriver.isVerified ? 'Verified Partner' : 'Pending Verification'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {REQUIRED_DOC_CONFIG.map((cfg) => {
+                      const doc = selectedDriver.documents?.find(
+                        (x) => x.documentType === cfg.key || (cfg.key === 'rc_book' && (x.documentType === 'rc' || x.documentType === 'rc_book'))
+                      );
+                      const docNum = cfg.getNum(selectedDriver, doc);
+                      const hasScan = Boolean(doc?.documentUrl);
+                      const status = (doc?.status || (docNum ? 'registered' : 'missing')).toLowerCase();
+
+                      return (
+                        <div key={cfg.key} className="bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+                                <Icon name={cfg.icon} size={16} />
+                              </div>
+                              <div>
+                                <p className="font-bold text-on-surface text-xs">{cfg.title}</p>
+                                <div className="flex items-center gap-2 mt-0.5">
+                                  {doc?.id && (
+                                    <span className="text-[10px] font-mono text-secondary">
+                                      Doc ID: <strong className="text-on-surface">#{doc.id}</strong>
+                                    </span>
+                                  )}
+                                  {hasScan && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                                      <Icon name="attachment" size={11} /> Scan Attached
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize ${
+                              status === 'approved'
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                : status === 'pending'
+                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                : status === 'rejected'
+                                ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+                                : 'bg-slate-500/15 text-secondary'
+                            }`}>
+                              {status === 'approved' ? 'Approved' : status === 'pending' ? 'Pending Review' : status === 'rejected' ? 'Rejected' : 'Not Uploaded'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-1 border-t border-outline-variant/40 text-[11px]">
+                            <div className="font-mono text-secondary">
+                              ID: <span className="font-bold text-on-surface">{docNum || '—'}</span>
+                            </div>
+                            {hasScan ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveScanSide('front');
+                                  setPreviewScan({
+                                    open: true,
+                                    title: `${selectedDriver.name} - ${cfg.title}`,
+                                    docNumber: docNum,
+                                    docId: doc?.id,
+                                    url: doc.documentUrl,
+                                    backUrl: doc.backDocumentUrl,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
+                              >
+                                <Icon name="visibility" size={14} />
+                                <span>View Scan</span>
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-secondary italic">No scan uploaded</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
 
             <div className="p-5 border-t border-outline-variant/70 bg-surface flex gap-3">
+              {selectedDriver.email && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmailModal({
+                      open: true,
+                      driver: selectedDriver,
+                      recipientEmail: selectedDriver.email || '',
+                      subject: 'Important Notice regarding your Torkk Partner Account',
+                      message: `Dear ${selectedDriver.name},\n\nWe are writing to you regarding your Torkk driver partner account.\n\nBest regards,\nTorkk Partner Operations`,
+                      loading: false,
+                    })
+                  }}
+                  className="app-button app-button-secondary py-2.5 px-3.5 text-xs font-bold rounded-xl inline-flex items-center justify-center gap-1.5"
+                  title="Send email to this driver"
+                >
+                  <Icon name="mail" size={16} />
+                  <span>Email Driver</span>
+                </button>
+              )}
               {selectedDriver.status === 'suspended' ? (
                 <button
                   type="button"
@@ -857,6 +1026,236 @@ export default function Drivers() {
                   </button>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Document Scan Preview Lightbox Modal */}
+      {previewScan?.open && (
+        <div className="app-modal-backdrop z-60 animate-fade-in">
+          <div className="app-modal max-w-2xl p-0 overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="p-4 border-b border-outline-variant/60 flex items-center justify-between bg-surface">
+              <div>
+                <h3 className="text-sm font-bold text-on-surface">{previewScan.title}</h3>
+                <div className="flex items-center gap-2 text-xs text-secondary font-mono mt-0.5">
+                  {previewScan.docId && <span>Doc ID: <strong className="text-on-surface">#{previewScan.docId}</strong></span>}
+                  {previewScan.docNumber && <span>| Official ID: <strong className="text-on-surface">{previewScan.docNumber}</strong></span>}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewScan(null)}
+                className="p-1 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container"
+              >
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1 flex flex-col items-center justify-center bg-slate-950/5 min-h-[300px]">
+              {previewScan.backUrl && (
+                <div className="flex gap-2 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveScanSide('front')}
+                    className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors ${
+                      activeScanSide === 'front' ? 'bg-primary text-on-primary' : 'bg-surface-container text-secondary hover:text-on-surface'
+                    }`}
+                  >
+                    Front Scan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveScanSide('back')}
+                    className={`px-3 py-1 text-xs font-semibold rounded-lg transition-colors ${
+                      activeScanSide === 'back' ? 'bg-primary text-on-primary' : 'bg-surface-container text-secondary hover:text-on-surface'
+                    }`}
+                  >
+                    Back Scan
+                  </button>
+                </div>
+              )}
+
+              {(activeScanSide === 'back' ? previewScan.backUrl : previewScan.url)?.toLowerCase().endsWith('.pdf') ? (
+                <iframe
+                  src={activeScanSide === 'back' ? previewScan.backUrl : previewScan.url}
+                  title="Document Preview"
+                  className="w-full h-[450px] rounded-xl border border-outline-variant bg-surface"
+                />
+              ) : (
+                <img
+                  src={activeScanSide === 'back' ? previewScan.backUrl : previewScan.url}
+                  alt="Document Scan"
+                  className="max-h-[480px] w-auto max-w-full rounded-xl object-contain shadow-soft"
+                />
+              )}
+            </div>
+
+            <div className="p-3 border-t border-outline-variant/60 flex items-center justify-between bg-surface-container-low text-xs">
+              <span className="text-secondary font-mono">Official Uploaded Credential</span>
+              <a
+                href={activeScanSide === 'back' ? previewScan.backUrl : previewScan.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="app-button app-button-secondary px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5"
+              >
+                <Icon name="open_in_new" size={14} /> Open in New Tab
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Send Email to Driver Modal */}
+      {emailModal.open && emailModal.driver && (
+        <div className="app-modal-backdrop z-60 animate-fade-in">
+          <div className="app-modal max-w-lg p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                  <Icon name="mail" size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-on-surface">Send Email to Driver</h3>
+                  <p className="text-xs text-secondary">
+                    Driver: <strong className="text-on-surface">{emailModal.driver.name}</strong>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmailModal({ open: false, driver: null, recipientEmail: '', subject: '', message: '', loading: false })}
+                className="p-1 rounded-lg text-secondary hover:text-on-surface"
+              >
+                <Icon name="close" size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-secondary mb-1">Recipient Email *</label>
+                <input
+                  type="email"
+                  value={emailModal.recipientEmail || ''}
+                  onChange={(e) => setEmailModal((prev) => ({ ...prev, recipientEmail: e.target.value }))}
+                  placeholder="e.g. driver@torkk.com or enter your own email to test"
+                  className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                />
+                <p className="text-[11px] text-secondary mt-1">
+                  You can enter your own email address here to test receiving the email directly in your inbox.
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-bold text-secondary mb-1">Subject *</label>
+                <input
+                  type="text"
+                  value={emailModal.subject}
+                  onChange={(e) => setEmailModal((prev) => ({ ...prev, subject: e.target.value }))}
+                  placeholder="e.g. Account Update / KYC Verification"
+                  className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-secondary mb-1">Quick Templates</label>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEmailModal((prev) => ({
+                      ...prev,
+                      subject: 'Document Verification Reminder',
+                      message: `Dear ${emailModal.driver.name},\n\nPlease be reminded that your verification documents (Driving License / RC Book) require your attention on the Torkk Driver App. Please log in and review your submitted files.\n\nBest regards,\nTorkk Operations`,
+                    }))}
+                    className="px-2 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-secondary hover:text-on-surface transition-colors text-[11px]"
+                  >
+                    KYC Reminder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEmailModal((prev) => ({
+                      ...prev,
+                      subject: 'Account Status Notification',
+                      message: `Dear ${emailModal.driver.name},\n\nWe are contacting you regarding an update to your Torkk Partner account status. Please check your app or contact partner support for more information.\n\nBest regards,\nTorkk Partner Team`,
+                    }))}
+                    className="px-2 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-secondary hover:text-on-surface transition-colors text-[11px]"
+                  >
+                    Account Notice
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEmailModal((prev) => ({
+                      ...prev,
+                      subject: 'Welcome to Torkk Driver Partner Network',
+                      message: `Dear ${emailModal.driver.name},\n\nWelcome to Torkk! We are thrilled to have you as a verified driver partner. Drive safely and earn with confidence.\n\nBest regards,\nTorkk Team`,
+                    }))}
+                    className="px-2 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-secondary hover:text-on-surface transition-colors text-[11px]"
+                  >
+                    Welcome
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-secondary mb-1">Message Body *</label>
+                <textarea
+                  rows={5}
+                  value={emailModal.message}
+                  onChange={(e) => setEmailModal((prev) => ({ ...prev, message: e.target.value }))}
+                  placeholder="Type your message to the driver here..."
+                  className="app-input w-full px-3 py-2 rounded-xl text-xs resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-outline-variant/60">
+              <button
+                type="button"
+                onClick={() => setEmailModal({ open: false, driver: null, recipientEmail: '', subject: '', message: '', loading: false })}
+                className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={emailModal.loading}
+                onClick={async () => {
+                  const targetEmail = (emailModal.recipientEmail || '').trim()
+                  if (!targetEmail) {
+                    addToast('Recipient email is required', 'warning')
+                    return
+                  }
+                  if (!emailModal.subject.trim() || !emailModal.message.trim()) {
+                    addToast('Subject and message are required', 'warning')
+                    return
+                  }
+                  setEmailModal((prev) => ({ ...prev, loading: true }))
+                  try {
+                    const res = await api.post(`/drivers/${emailModal.driver.id}/send-email`, {
+                      recipientEmail: targetEmail,
+                      subject: emailModal.subject.trim(),
+                      message: emailModal.message.trim(),
+                    })
+                    if (res.data.success) {
+                      addToast(res.data.message || `Mail sent successfully to ${targetEmail}!`, 'success')
+                      setEmailModal({ open: false, driver: null, recipientEmail: '', subject: '', message: '', loading: false })
+                    } else if (res.data.simulated) {
+                      addToast(res.data.message, 'warning')
+                      setEmailModal({ open: false, driver: null, recipientEmail: '', subject: '', message: '', loading: false })
+                    } else {
+                      addToast(res.data.message || 'Failed to send email', 'error')
+                      setEmailModal((prev) => ({ ...prev, loading: false }))
+                    }
+                  } catch (err) {
+                    addToast(err.response?.data?.message || 'Failed to send email', 'error')
+                    setEmailModal((prev) => ({ ...prev, loading: false }))
+                  }
+                }}
+                className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl inline-flex items-center gap-1.5 shadow-soft"
+              >
+                <Icon name="send" size={14} />
+                {emailModal.loading ? 'Sending...' : 'Send Email'}
+              </button>
             </div>
           </div>
         </div>

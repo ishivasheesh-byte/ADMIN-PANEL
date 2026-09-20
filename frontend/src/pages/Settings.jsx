@@ -975,7 +975,7 @@ export default function Settings() {
                 <p className="text-xs text-secondary">{profile.email}</p>
                 <div className="mt-1.5 flex items-center gap-2">
                   <span className="app-badge bg-primary/10 text-primary uppercase text-[10px] font-semibold tracking-wider">
-                    {profile.role?.replace(/_/g, ' ') || 'Administrator'}
+                    {(typeof profile.role === 'object' ? (profile.role?.name || profile.role?.description) : profile.role)?.replace(/_/g, ' ') || 'Administrator'}
                   </span>
                   <span className="text-[11px] text-secondary">
                     • {profile.permissions?.length || 0} permissions granted

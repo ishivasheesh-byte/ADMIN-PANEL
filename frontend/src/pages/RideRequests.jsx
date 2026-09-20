@@ -113,7 +113,8 @@ export default function RideRequests() {
 
   useEffect(() => {
     if (!socket) return
-    const handler = () => {
+    const handler = (event) => {
+      if (event && event.table && event.table !== 'rides') return
       fetchRequests(page, searchQuery, activeTab, sortBy, sortOrder, true)
       fetchStats()
     }

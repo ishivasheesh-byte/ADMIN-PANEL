@@ -5,6 +5,7 @@ import StatCard from '../components/StatCard';
 import Icon from '../components/Icon';
 import { CardSkeleton } from '../components/LoadingSkeleton';
 import parcelService from '../lib/parcelService';
+import ComplianceBadge from '../components/ComplianceBadge';
 
 export default function ParcelReports() {
   const navigate = useNavigate();
@@ -99,6 +100,7 @@ export default function ParcelReports() {
       `"Delivered",${deliveredCount}`,
       `"Cancelled",${cancelledCount}`,
       `"Gross Revenue",INR ${totalRevenue}`,
+      `"Dispute Compensation Policy","Dispute cash refunds (INR) are distinct from non-monetary loyalty coin perks"`,
       `"On-Time SLA",${onTimeSlaPercent}%`,
       '',
       headers.join(','),
@@ -131,6 +133,7 @@ export default function ParcelReports() {
         }
         actions={
           <div className="flex items-center gap-2">
+            <ComplianceBadge variant="subtle" />
             <button
               type="button"
               onClick={handleExportCSV}

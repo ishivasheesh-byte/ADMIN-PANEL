@@ -5,6 +5,7 @@ import Icon from '../components/Icon';
 import EmptyState from '../components/EmptyState';
 import { TableSkeleton } from '../components/LoadingSkeleton';
 import parcelService from '../lib/parcelService';
+import ComplianceBadge from '../components/ComplianceBadge';
 
 export default function ParcelPricing() {
   const [rules, setRules] = useState([]);
@@ -134,16 +135,32 @@ export default function ParcelPricing() {
           </span>
         }
         actions={
-          <button
-            type="button"
-            onClick={fetchPricingRules}
-            className="app-button app-button-secondary px-3.5 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5"
-          >
-            <Icon name="refresh" size={16} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <ComplianceBadge variant="subtle" />
+            <button
+              type="button"
+              onClick={fetchPricingRules}
+              className="app-button app-button-secondary px-3.5 py-2 text-xs font-semibold rounded-xl flex items-center gap-1.5"
+            >
+              <Icon name="refresh" size={16} />
+              <span>Refresh</span>
+            </button>
+          </div>
         }
       />
+
+      {/* Loyalty Discount & Tariff Policy Notice */}
+      <div className="p-3.5 rounded-2xl border border-outline-variant/70 bg-surface-container-low text-xs text-secondary flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="flex items-start sm:items-center gap-2.5">
+          <Icon name="verified" size={18} className="text-primary shrink-0 mt-0.5 sm:mt-0" />
+          <span>
+            <b>Loyalty Redemption Policy:</b> Torkk Coins applied to parcel shipments function strictly as <b>fare waivers and delivery discounts</b> on customer invoices. Coins are non-monetary and are never credited as withdrawable cash or wallet balances.
+          </span>
+        </div>
+        <span className="px-2.5 py-0.5 rounded-md text-[10px] uppercase font-bold tracking-wider bg-surface border border-outline-variant/60 text-slate-500 shrink-0">
+          Fare Waiver Only
+        </span>
+      </div>
 
       {/* Search & Vehicle Filter Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">

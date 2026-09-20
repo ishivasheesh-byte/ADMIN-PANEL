@@ -244,8 +244,8 @@ export default function ParcelCategories() {
       {/* Search Toolbar */}
       <SearchToolbar
         placeholder="Search category name, code, or description…"
-        value={search}
-        onChange={setSearch}
+        searchQuery={search}
+        onSearchChange={setSearch}
       />
 
       {/* Content State */}

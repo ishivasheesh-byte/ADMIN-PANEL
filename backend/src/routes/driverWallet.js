@@ -1,10 +1,13 @@
 const router = require('express').Router();
 const { query, param, body } = require('express-validator');
 const driverWalletController = require('../controllers/driverWalletController');
+const autoRechargeController = require('../controllers/autoRechargeController');
 const { authenticate, authorizePermission } = require('../middleware/auth');
 const validate = require('../middleware/validate');
 
 router.use(authenticate);
+
+router.get('/auto-recharge/settings', authorizePermission('wallet.read'), autoRechargeController.getAllEnabled);
 
 router.get('/export', authorizePermission('wallet.read'), [
   query('type').optional().trim(),
