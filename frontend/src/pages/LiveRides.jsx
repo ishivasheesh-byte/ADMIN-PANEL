@@ -1129,7 +1129,7 @@ export default function LiveRides() {
                 {loading && filteredDrivers.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 gap-2 text-secondary">
                     <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                    <span className="text-xs font-semibold">Streaming live fleet telemetry...</span>
+                    <span className="text-xs font-semibold">Loading live rides...</span>
                   </div>
                 ) : filteredDrivers.length === 0 ? (
                   <div className="text-center py-12 text-secondary space-y-2">

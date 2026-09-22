@@ -9,9 +9,41 @@ import StatCard from '../components/StatCard'
 import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
+import { getProfileImageUrl } from '../lib/profileImage'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'CU'
+}
+
+function getProfileImage(customer) {
+  return getProfileImageUrl(customer)
+}
+
+function CustomerAvatar({ customer, size = 32, className = '' }) {
+  const imageUrl = getProfileImage(customer)
+  const [imageFailed, setImageFailed] = useState(false)
+
+  useEffect(() => {
+    setImageFailed(false)
+  }, [imageUrl])
+
+  return (
+    <div
+      className={`rounded-full bg-surface-container flex items-center justify-center font-bold text-xs text-secondary shrink-0 overflow-hidden ${className}`}
+      style={{ width: size, height: size }}
+    >
+      {imageUrl && !imageFailed ? (
+        <img
+          src={imageUrl}
+          alt={customer?.name || 'Customer profile'}
+          className="w-full h-full object-cover"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        getInitials(customer?.name)
+      )}
+    </div>
+  )
 }
 
 export default function Customers() {
@@ -321,13 +353,7 @@ export default function Customers() {
                   >
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center font-bold text-xs text-secondary shrink-0 overflow-hidden">
-                          {c.avatarUrl ? (
-                            <img src={c.avatarUrl} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            getInitials(c.name)
-                          )}
-                        </div>
+                        <CustomerAvatar customer={c} />
                         <div>
                           <p className="font-semibold text-on-surface">{c.name || 'Unnamed Rider'}</p>
                           <p className="text-xs text-secondary mt-0.5">Joined {c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : '—'}</p>
@@ -448,13 +474,7 @@ export default function Customers() {
 
             <div className="p-6 overflow-y-auto flex-1 space-y-6">
               <div className="flex flex-col items-center text-center">
-                <div className="w-20 h-20 rounded-full bg-surface-container flex items-center justify-center text-xl font-bold mb-3 border border-outline-variant shadow-soft overflow-hidden">
-                  {selectedCustomer.avatarUrl ? (
-                    <img src={selectedCustomer.avatarUrl} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    getInitials(selectedCustomer.name)
-                  )}
-                </div>
+                <CustomerAvatar customer={selectedCustomer} size={80} className="text-xl border border-outline-variant shadow-soft mb-3" />
                 <h4 className="text-lg font-bold text-on-surface">{selectedCustomer.name}</h4>
                 <p className="text-xs text-secondary mt-0.5">{selectedCustomer.city || '—'}</p>
                 <div className="mt-2.5">

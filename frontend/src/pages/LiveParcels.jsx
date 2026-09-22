@@ -89,8 +89,10 @@ export default function LiveParcels() {
     }
 
     loadTracking();
+    const trackingInterval = setInterval(loadTracking, 10000);
     return () => {
       isMounted = false;
+      clearInterval(trackingInterval);
     };
   }, [selectedParcelId]);
 
@@ -188,7 +190,7 @@ export default function LiveParcels() {
   // Map center calculation (defensively null-safe)
   const mapCenter = useMemo(() => {
     // If driver location is active and valid, center on driver
-    if (activeDriverInfo?.lat && activeDriverInfo?.lng) {
+    if (activeDriverInfo?.lat != null && activeDriverInfo?.lng != null) {
       return { lat: Number(activeDriverInfo.lat), lng: Number(activeDriverInfo.lng) };
     }
     // Otherwise center on parcel pickup waypoint

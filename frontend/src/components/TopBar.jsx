@@ -80,6 +80,7 @@ export default function TopBar({ onMenuClick }) {
   const [showNotifPanel, setShowNotifPanel] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearchResults, setShowSearchResults] = useState(false)
+  const [activeSearchIndex, setActiveSearchIndex] = useState(0)
   const searchRef = useRef(null)
   const paletteInputRef = useRef(null)
 
@@ -255,14 +256,31 @@ export default function TopBar({ onMenuClick }) {
     navigate(page.to)
   }
 
+  const handleSearchChange = (value) => {
+    setSearchQuery(value)
+    setActiveSearchIndex(0)
+    setShowSearchResults(true)
+  }
+
   const handleSearchKeyDown = (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!searchResults.length) return
+      event.preventDefault()
+      setActiveSearchIndex((index) => (
+        event.key === 'ArrowDown'
+          ? (index + 1) % searchResults.length
+          : (index - 1 + searchResults.length) % searchResults.length
+      ))
+      return
+    }
     if (event.key === 'Enter' && searchResults[0]) {
       event.preventDefault()
-      goToSearchResult(searchResults[0])
+      goToSearchResult(searchResults[activeSearchIndex] || searchResults[0])
     }
     if (event.key === 'Escape') {
       setSearchQuery('')
       setShowSearchResults(false)
+      setActiveSearchIndex(0)
     }
   }
 
@@ -299,7 +317,7 @@ export default function TopBar({ onMenuClick }) {
           <input
             ref={searchRef}
             value={searchQuery}
-            onChange={(event) => { setSearchQuery(event.target.value); setShowSearchResults(true) }}
+            onChange={(event) => handleSearchChange(event.target.value)}
             onFocus={() => setShowSearchResults(true)}
             onKeyDown={handleSearchKeyDown}
             aria-label="Search admin pages"
@@ -330,7 +348,7 @@ export default function TopBar({ onMenuClick }) {
               <input
                 ref={paletteInputRef}
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => handleSearchChange(event.target.value)}
                 onKeyDown={handleSearchKeyDown}
                 aria-label="Search pages, rides, and drivers"
                 placeholder="Search pages, rides, drivers..."
@@ -342,27 +360,34 @@ export default function TopBar({ onMenuClick }) {
               <div className="px-4 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
                 {normalizedSearch ? 'Matching pages' : 'Quick navigation'}
               </div>
-              {searchResults.length ? searchResults.map((page) => (
+              {searchResults.length ? searchResults.map((page, index) => (
                 <button
                   type="button"
                   key={page.to}
                   onClick={() => goToSearchResult(page)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-on-surface transition-colors hover:bg-surface-container-low"
+                  onMouseEnter={() => setActiveSearchIndex(index)}
+                  className={`flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-on-surface transition-colors ${
+                    index === activeSearchIndex ? 'bg-primary-container/60' : 'hover:bg-surface-container-low'
+                  }`}
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-container text-primary"><Icon name={page.icon} size={18} /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block whitespace-normal font-semibold">{page.label}</span>
                     <span className="block whitespace-normal text-[11px] leading-5 text-secondary">{page.keywords}</span>
                   </span>
-                  <Icon name="arrow_forward" size={17} className="shrink-0 text-secondary" />
+                  {index === activeSearchIndex
+                    ? <kbd className="hidden shrink-0 rounded border border-outline-variant bg-surface px-1.5 py-0.5 text-[10px] text-secondary sm:block">Enter</kbd>
+                    : <Icon name="arrow_forward" size={17} className="shrink-0 text-secondary" />}
                 </button>
               )) : (
                 <p className="px-4 py-8 text-center text-xs text-secondary">No admin pages found</p>
               )}
             </div>
             <div className="hidden items-center justify-between border-t border-outline-variant bg-surface-container-low px-4 py-2 text-[10px] text-secondary sm:flex">
-              <span>Press Enter to open the first result</span>
-              <span>Click outside to close</span>
+              <span>↑ ↓ to navigate · Enter to open</span>
+              <button type="button" onClick={() => { setSearchQuery(''); setActiveSearchIndex(0) }} className="hover:text-on-surface">
+                Clear search
+              </button>
             </div>
           </div>
         </div>

@@ -9,89 +9,84 @@ import ComplianceBadge from '../components/ComplianceBadge';
 
 export default function ParcelReports() {
   const navigate = useNavigate();
-  const [stats, setStats] = useState(null);
+  const [reportData, setReportData] = useState(null);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [dateRange, setDateRange] = useState('7d'); // 'today' | '7d' | '30d'
+  const [dateRange, setDateRange] = useState('7d'); // 'today' | '7d' | '30d' | 'all'
   const [selectedCategory, setSelectedCategory] = useState('all');
+
+  // Load category list for dropdown filter
+  useEffect(() => {
+    let isMounted = true;
+    parcelService.getCategories()
+      .then((res) => {
+        if (isMounted && res?.success) {
+          setCategories(res.data || []);
+        }
+      })
+      .catch((err) => console.error('Failed to load categories for reports filter:', err));
+    return () => { isMounted = false; };
+  }, []);
 
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const [statsRes, catsRes] = await Promise.allSettled([
-        parcelService.getStats(),
-        parcelService.getCategories(),
-      ]);
+      const res = await parcelService.getReports({
+        dateRange,
+        categoryId: selectedCategory !== 'all' ? selectedCategory : undefined,
+      });
 
-      if (statsRes.status === 'fulfilled' && statsRes.value.success) {
-        setStats(statsRes.value.data);
-      }
-      if (catsRes.status === 'fulfilled' && catsRes.value.success) {
-        setCategories(catsRes.value.data || []);
+      if (res?.success) {
+        setReportData(res.data);
       }
     } catch (err) {
       console.error('Failed to load parcel reports telemetry:', err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [dateRange, selectedCategory]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
-  // Derived metrics with date range multiplier
-  const rangeMultiplier = dateRange === 'today' ? 0.25 : dateRange === '7d' ? 1.0 : 3.8;
-  const totalShipments = Math.round((stats?.totalParcels || 28) * rangeMultiplier);
-  const deliveredCount = Math.round(((stats?.deliveredParcels || 18) + (stats?.completedParcels || 4)) * rangeMultiplier);
-  const cancelledCount = Math.round((stats?.cancelledParcels || 3) * rangeMultiplier);
-  const failedCount = Math.round(((stats?.failedParcels || 1) + (stats?.returnedParcels || 1)) * rangeMultiplier);
-  const totalRevenue = Math.round((stats?.totalRevenue || 4520) * rangeMultiplier);
-  const disputesCount = Math.round((stats?.openDisputes || 1) * (dateRange === 'today' ? 1 : rangeMultiplier * 0.8));
-
-  const onTimeSlaPercent = totalShipments > 0 ? 98.4 : 100;
-  const avgTransitMins = 38.5;
-  const disputeLossRatio = totalRevenue > 0 ? ((disputesCount * 120) / totalRevenue * 100).toFixed(1) : '0.0';
-
-  // Category distribution data
-  const categoryBreakdown = useMemo(() => {
-    const list = categories.length > 0 ? categories : [
-      { name: 'Documents & Letters', code: 'documents' },
-      { name: 'Small Packages (<5kg)', code: 'small_package' },
-      { name: 'Electronics & Gadgets', code: 'electronics' },
-      { name: 'Clothing & Apparel', code: 'clothing' },
-      { name: 'Groceries & Household', code: 'groceries' },
-    ];
-
-    return list.map((cat, idx) => {
-      const weights = [35, 28, 18, 12, 7];
-      const pct = weights[idx % weights.length] || 10;
-      const volume = Math.round((totalShipments * pct) / 100);
-      return {
-        name: cat.name,
-        code: cat.code || cat.id,
-        percentage: pct,
-        volume: Math.max(1, volume),
-      };
-    });
-  }, [categories, totalShipments]);
-
-  // Transit Time Distribution
-  const transitSlabs = [
-    { label: '< 20 mins', count: Math.round(deliveredCount * 0.35), pct: 35, color: 'bg-emerald-500' },
-    { label: '20 - 40 mins', count: Math.round(deliveredCount * 0.45), pct: 45, color: 'bg-teal-500' },
-    { label: '40 - 60 mins', count: Math.round(deliveredCount * 0.15), pct: 15, color: 'bg-amber-500' },
-    { label: '> 60 mins (Exception)', count: Math.round(deliveredCount * 0.05), pct: 5, color: 'bg-rose-500' },
+  // Real aggregated metrics from database
+  const summary = reportData?.summary || {};
+  const disputes = reportData?.disputes || {};
+  const categoryBreakdown = reportData?.categories || [];
+  const transitSlabs = reportData?.transitSlabs || [
+    { label: '< 20 mins', count: 0, pct: 0, color: 'bg-emerald-500' },
+    { label: '20 - 40 mins', count: 0, pct: 0, color: 'bg-teal-500' },
+    { label: '40 - 60 mins', count: 0, pct: 0, color: 'bg-amber-500' },
+    { label: '> 60 mins (Exception)', count: 0, pct: 0, color: 'bg-rose-500' },
   ];
+
+  const totalShipments = summary.totalShipments || 0;
+  const deliveredCount = summary.deliveredTotal || (summary.deliveredCount || 0) + (summary.completedCount || 0);
+  const cancelledCount = summary.cancelledCount || 0;
+  const totalRevenue = summary.totalRevenue || 0;
+  const disputesCount = disputes.totalDisputes || disputes.openDisputes || 0;
+
+  const onTimeSlaDisplay = summary.onTimeSlaPercent !== null && summary.onTimeSlaPercent !== undefined
+    ? `${summary.onTimeSlaPercent}%`
+    : 'N/A';
+
+  const avgTransitDisplay = summary.avgTransitMins && summary.avgTransitMins > 0
+    ? `${summary.avgTransitMins} min`
+    : 'N/A';
+
+  const disputeLossRatio = totalRevenue > 0
+    ? `${(((disputes.totalRefundAmount || disputesCount * 120) / totalRevenue) * 100).toFixed(1)}%`
+    : '0.0%';
 
   // CSV Export Handler
   const handleExportCSV = () => {
     const headers = ['Category', 'Volume (Orders)', 'Share (%)', 'Est Revenue (INR)'];
     const rows = categoryBreakdown.map((c) => [
       `"${c.name}"`,
-      c.volume,
-      `${c.percentage}%`,
-      `INR ${Math.round((totalRevenue * c.percentage) / 100)}`,
+      c.volume || 0,
+      `${c.percentage || 0}%`,
+      `INR ${Math.round(c.revenue || (totalRevenue * (c.percentage || 0)) / 100)}`,
     ]);
 
     const csvContent = [
@@ -101,7 +96,7 @@ export default function ParcelReports() {
       `"Cancelled",${cancelledCount}`,
       `"Gross Revenue",INR ${totalRevenue}`,
       `"Dispute Compensation Policy","Dispute cash refunds (INR) are distinct from non-monetary loyalty coin perks"`,
-      `"On-Time SLA",${onTimeSlaPercent}%`,
+      `"On-Time SLA",${onTimeSlaDisplay}`,
       '',
       headers.join(','),
       ...rows.map((r) => r.join(',')),
@@ -185,8 +180,8 @@ export default function ParcelReports() {
             className="app-input px-3 py-2 text-xs bg-surface rounded-xl border border-outline-variant/70 text-on-surface font-semibold focus:border-primary outline-none"
           >
             <option value="all">All Parcel Categories</option>
-            {categoryBreakdown.map((c) => (
-              <option key={c.code} value={c.code}>
+            {categories.map((c) => (
+              <option key={c.id || c.code} value={c.id}>
                 {c.name}
               </option>
             ))}
@@ -213,14 +208,14 @@ export default function ParcelReports() {
             />
             <StatCard
               title="On-Time SLA %"
-              value={`${onTimeSlaPercent}%`}
+              value={onTimeSlaDisplay}
               sub="Fulfillment within estimated SLA"
               icon="verified"
               iconBg="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
             />
             <StatCard
               title="Average Transit Time"
-              value={`${avgTransitMins} min`}
+              value={avgTransitDisplay}
               sub="Pickup to delivery completion"
               icon="schedule"
               iconBg="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
@@ -234,7 +229,7 @@ export default function ParcelReports() {
             />
             <StatCard
               title="Dispute Loss Ratio"
-              value={`${disputeLossRatio}%`}
+              value={disputeLossRatio}
               sub={`${disputesCount} claims / total revenue`}
               icon="report_problem"
               iconBg={parseFloat(disputeLossRatio) > 2 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-surface-container text-secondary'}
@@ -266,26 +261,32 @@ export default function ParcelReports() {
               </div>
 
               <div className="space-y-4">
-                {categoryBreakdown.map((cat, idx) => (
-                  <div key={idx} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-on-surface">{cat.name}</span>
-                      <span className="text-secondary tabular-nums">
-                        {cat.volume} orders ({cat.percentage}%)
-                      </span>
+                {categoryBreakdown.length === 0 ? (
+                  <p className="text-xs text-secondary italic py-4 text-center">
+                    No parcel shipments found for the selected period.
+                  </p>
+                ) : (
+                  categoryBreakdown.map((cat, idx) => (
+                    <div key={idx} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-semibold">
+                        <span className="text-on-surface">{cat.name}</span>
+                        <span className="text-secondary tabular-nums">
+                          {cat.volume} orders ({cat.percentage}%)
+                        </span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-surface-container-high overflow-hidden">
+                        <div
+                          className="h-full bg-primary rounded-full transition-all duration-500"
+                          style={{ width: `${cat.percentage}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full h-2.5 rounded-full bg-surface-container-high overflow-hidden">
-                      <div
-                        className="h-full bg-primary rounded-full transition-all duration-500"
-                        style={{ width: `${cat.percentage}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
               <div className="pt-3 border-t border-outline-variant/60 flex items-center justify-between text-[11px] text-secondary">
-                <span>Top demand category: <strong>Documents & Letters</strong></span>
+                <span>Top category: <strong>{categoryBreakdown[0]?.name || 'None'}</strong></span>
                 <button
                   type="button"
                   onClick={() => navigate('/parcels/categories')}
@@ -313,7 +314,7 @@ export default function ParcelReports() {
                   </div>
                 </div>
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 font-mono-data">
-                  p90: 42 min
+                  {avgTransitDisplay !== 'N/A' ? `avg: ${avgTransitDisplay}` : 'N/A'}
                 </span>
               </div>
 
@@ -339,7 +340,9 @@ export default function ParcelReports() {
               <div className="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/50 flex items-center gap-2.5 text-xs text-secondary">
                 <Icon name="bolt" size={18} className="text-amber-500 shrink-0" />
                 <span>
-                  80% of parcel orders fulfilled within 40 minutes across Delhi NCR.
+                  {deliveredCount > 0
+                    ? `${((((transitSlabs[0]?.count || 0) + (transitSlabs[1]?.count || 0)) / deliveredCount) * 100).toFixed(0)}% of completed deliveries fulfilled within 40 minutes.`
+                    : 'Real-time telemetry gathered from operational parcel deliveries.'}
                 </span>
               </div>
             </div>

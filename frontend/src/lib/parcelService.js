@@ -30,6 +30,21 @@ export const parcelService = {
   },
 
   /**
+   * Aggregated Parcel Reporting & Telemetry.
+   * @param {Object} params Query parameters (dateRange, categoryId, etc.)
+   */
+  async getReports(params = {}) {
+    const cleanParams = {};
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        cleanParams[key] = val;
+      }
+    });
+    const res = await api.get('/parcels/reports', { params: cleanParams });
+    return res.data;
+  },
+
+  /**
    * Fetch complete parcel details by ID.
    * Includes status history, driver assignments, proofs, and disputes.
    */

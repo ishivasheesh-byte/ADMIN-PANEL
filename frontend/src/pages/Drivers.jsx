@@ -9,6 +9,7 @@ import StatCard from '../components/StatCard'
 import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
+import { getProfileImageUrl } from '../lib/profileImage'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'DR'
@@ -20,12 +21,12 @@ function getDefaultAvatar(name = 'Driver') {
 }
 
 function DriverAvatar({ driver, size = 36, className = '' }) {
-  const avatarSrc = driver?.avatarUrl || driver?.profilePhotoUrl || getDefaultAvatar(driver?.name);
+  const avatarSrc = getProfileImageUrl(driver) || getDefaultAvatar(driver?.name);
   const [currentSrc, setCurrentSrc] = useState(avatarSrc);
 
   useEffect(() => {
-    setCurrentSrc(driver?.avatarUrl || driver?.profilePhotoUrl || getDefaultAvatar(driver?.name));
-  }, [driver?.avatarUrl, driver?.profilePhotoUrl, driver?.name]);
+    setCurrentSrc(getProfileImageUrl(driver) || getDefaultAvatar(driver?.name));
+  }, [driver?.avatarUrl, driver?.profilePhotoUrl, driver?.googlePhotoUrl, driver?.googleProfilePicture, driver?.picture, driver?.photoUrl, driver?.name]);
 
   return (
     <div
@@ -198,8 +199,10 @@ export default function Drivers() {
     if (!suspendDialog.driver) return
     setSuspendLoading(true)
     try {
-      await api.patch(`/drivers/${suspendDialog.driver.id}/status`, { status: 'suspended' })
+      await api.put(`/drivers/${suspendDialog.driver.id}`, { status: 'suspended' })
       setSuspendDialog({ open: false, driver: null })
+      setDrawerOpen(false)
+      setSelectedDriver(null)
       addToast('Driver partner suspended successfully', 'info')
       fetchDrivers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
@@ -215,7 +218,7 @@ export default function Drivers() {
 
   const handleActivate = async (driver) => {
     try {
-      await api.patch(`/drivers/${driver.id}/status`, { status: 'active' })
+      await api.put(`/drivers/${driver.id}`, { status: 'active' })
       addToast('Driver partner activated successfully', 'success')
       fetchDrivers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
@@ -775,10 +778,7 @@ export default function Drivers() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setDrawerOpen(false)
-                    openSuspendDialog(selectedDriver)
-                  }}
+                  onClick={() => openSuspendDialog(selectedDriver)}
                   className="app-button app-button-danger flex-1 py-2.5 text-xs font-bold rounded-xl"
                 >
                   Suspend Driver
