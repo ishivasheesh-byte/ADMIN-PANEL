@@ -1,6 +1,7 @@
 const { Client } = require('pg');
 const { pool, q1 } = require('../config/pg');
 const { broadcastToAdmins } = require('../config/socket');
+const { invalidateDashboardCache } = require('../controllers/analyticsController');
 
 const CHANNEL = 'torkk_admin_events';
 
@@ -330,6 +331,10 @@ function handleNotification(payload) {
     status: row.status,
     driverId: row.driver_id,
   });
+
+  if (['drivers', 'driver_documents', 'vehicles'].includes(event.table)) {
+    invalidateDashboardCache();
+  }
 }
 
 function startDbListener() {

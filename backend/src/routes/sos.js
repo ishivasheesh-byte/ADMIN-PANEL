@@ -6,15 +6,15 @@ const validate = require('../middleware/validate');
 
 router.use(authenticate);
 
-router.get('/', authorizePermission('rides.read'), sosController.getAll);
-router.get('/stats', authorizePermission('rides.read'), sosController.getStats);
-router.post('/:id/acknowledge', authorizePermission('rides.update'), [param('id').notEmpty(), validate], sosController.acknowledge);
-router.post('/:id/resolve', authorizePermission('rides.update'), [
+router.get('/', authorizePermission('sos.manage'), sosController.getAll);
+router.get('/stats', authorizePermission('sos.manage'), sosController.getStats);
+router.post('/:id/acknowledge', authorizePermission('sos.manage'), [param('id').notEmpty(), validate], sosController.acknowledge);
+router.post('/:id/resolve', authorizePermission('sos.manage'), [
   param('id').notEmpty(),
   body('resolution').optional().trim(),
   validate,
 ], sosController.resolve);
-router.post('/:id/false-alarm', authorizePermission('rides.update'), [param('id').notEmpty(), validate], sosController.falseAlarm);
+router.post('/:id/false-alarm', authorizePermission('sos.manage'), [param('id').notEmpty(), validate], sosController.falseAlarm);
 router.post('/:id/respond', authorizePermission('sos.manage'), [
   param('id').notEmpty(),
   body('action').isIn(['call_customer', 'call_driver', 'send_notification', 'assign_officer', 'notify_emergency_contacts', 'record_incident', 'end_incident']),

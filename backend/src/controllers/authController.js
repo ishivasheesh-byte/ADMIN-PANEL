@@ -46,7 +46,13 @@ exports.login = async (req, res, next) => {
       },
     });
 
-    await prisma.admin.update({ where: { id: admin.id }, data: { lastLoginAt: new Date(), lastLoginIp: req.ip } });
+    await prisma.admin.update({
+      where: { id: admin.id },
+      data: {
+        lastLoginAt: new Date(),
+        lastLoginIp: req.ip,
+      },
+    });
 
     setRefreshCookie(res, tokens.refreshToken, REFRESH_MAX_AGE);
 
@@ -285,7 +291,14 @@ exports.googleAuth = async (req, res, next) => {
       },
     });
 
-    await prisma.admin.update({ where: { id: admin.id }, data: { lastLoginAt: new Date(), lastLoginIp: req.ip } });
+    await prisma.admin.update({
+      where: { id: admin.id },
+      data: {
+        lastLoginAt: new Date(),
+        lastLoginIp: req.ip,
+        ...(googleUser.picture ? { avatarUrl: googleUser.picture } : {}),
+      },
+    });
 
     setRefreshCookie(res, tokens.refreshToken, REFRESH_MAX_AGE);
 

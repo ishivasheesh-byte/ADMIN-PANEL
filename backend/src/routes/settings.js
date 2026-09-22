@@ -14,19 +14,19 @@ router.put('/', authorizePermission('settings.update'), [
   validate,
 ], settingsController.updateSettings);
 
-router.get('/profile', authorizePermission('settings.read'), settingsController.getProfile);
-router.put('/profile', authorizePermission('settings.update'), [
+router.get('/profile', settingsController.getProfile);
+router.put('/profile', [
   body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
   body('phone').optional({ values: 'null' }),
   validate,
 ], settingsController.updateProfile);
-router.put('/password', authorizePermission('settings.update'), [
+router.put('/password', [
   body('currentPassword').notEmpty().withMessage('Current password is required'),
   body('newPassword').isLength({ min: 8 }).withMessage('New password must be at least 8 characters'),
   validate,
 ], settingsController.changePassword);
 
-router.put('/preferences', authorizePermission('settings.update'), [
+router.put('/preferences', [
   body('theme').optional().isIn(['light', 'dark', 'system']),
   body('emailNotifications').optional().isBoolean(),
   body('pushNotifications').optional().isBoolean(),

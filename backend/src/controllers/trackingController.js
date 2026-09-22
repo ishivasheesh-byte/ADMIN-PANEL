@@ -74,7 +74,7 @@ exports.updateTelemetry = async (req, res, next) => {
       console.error('Telemetry write failed:', err.message);
     }
 
-    if (lat && lng) {
+    if (lat != null && lng != null) {
       await redis.setDriverLocation(driverId, { lat, lng, speed, heading, accuracy });
       broadcastDriverLocation(driverId, { lat, lng, speed, heading, accuracy, battery, network, signalStrength });
     }

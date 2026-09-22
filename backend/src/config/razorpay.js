@@ -3,7 +3,7 @@ const Razorpay = require('razorpay');
 let razorpay = null;
 
 const initRazorpay = () => {
-  const keyId = process.env.RAZORPAY_KEY;
+  const keyId = process.env.RAZORPAY_KEY || process.env.RAZORPAY_KEY_ID;
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
   if (!keyId || !keySecret) {

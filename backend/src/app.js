@@ -2,27 +2,27 @@ const path = require("path");
 require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
 // Docker Compose uses `db`; local PostgreSQL is exposed on localhost.
-if (process.env.NODE_ENV !== "production" && process.env.DATABASE_URL) {
+if (process.env.DATABASE_URL) {
   let rawDatabaseUrl = process.env.DATABASE_URL.trim();
   if (rawDatabaseUrl.startsWith("DATABASE_URL=")) {
     rawDatabaseUrl = rawDatabaseUrl.slice("DATABASE_URL=".length).trim();
-    if (rawDatabaseUrl.startsWith('"')) {
-      rawDatabaseUrl = rawDatabaseUrl.slice(1);
-      if (rawDatabaseUrl.endsWith('"')) {
-        rawDatabaseUrl = rawDatabaseUrl.slice(0, -1);
-      }
-    }
   }
-  const databaseUrl = new URL(rawDatabaseUrl);
-  if (databaseUrl.hostname === "db") {
-    databaseUrl.hostname = "localhost";
-    process.env.DATABASE_URL = databaseUrl.toString();
-    console.warn(
-      "Local development: DATABASE_URL host normalized from db to localhost",
-    );
-  } else if (rawDatabaseUrl !== process.env.DATABASE_URL) {
-    process.env.DATABASE_URL = databaseUrl.toString();
-    console.warn("Local development: normalized DATABASE_URL formatting");
+  if ((rawDatabaseUrl.startsWith('"') && rawDatabaseUrl.endsWith('"')) || (rawDatabaseUrl.startsWith("'") && rawDatabaseUrl.endsWith("'"))) {
+    rawDatabaseUrl = rawDatabaseUrl.slice(1, -1).trim();
+  }
+  try {
+    const databaseUrl = new URL(rawDatabaseUrl);
+    if (process.env.NODE_ENV !== "production" && databaseUrl.hostname === "db") {
+      databaseUrl.hostname = "localhost";
+      process.env.DATABASE_URL = databaseUrl.toString();
+      console.warn(
+        "Local development: DATABASE_URL host normalized from db to localhost",
+      );
+    } else {
+      process.env.DATABASE_URL = databaseUrl.toString();
+    }
+  } catch (urlErr) {
+    process.env.DATABASE_URL = rawDatabaseUrl;
   }
 }
 
@@ -91,6 +91,7 @@ const adminNotificationRoutes = require("./routes/adminNotifications");
 const parcelRoutes = require("./routes/parcels");
 const coinsRoutes = require("./routes/coins");
 const bootstrap = require("./utils/bootstrap");
+const { ensureDbTables } = require("./utils/ensureDbTables");
 const { seedFare } = require("./utils/seedFare");
 const { seedMockLocations } = require("./utils/seedMockLocations");
 const { initSettings } = require("./controllers/settingsController");
@@ -147,7 +148,7 @@ app.use(
   cors({
     origin(origin, callback) {
       // Allow non-browser clients (curl, server-to-server) and same-origin requests
-      if (!origin || corsOrigins.includes(origin)) return callback(null, true);
+      if (!origin || corsOrigins.includes(origin) || corsOrigins.includes("*")) return callback(null, true);
       if (process.env.NODE_ENV !== "production")
         console.warn(`[cors] Rejected origin: ${origin}`);
       return callback(null, false);
@@ -191,7 +192,7 @@ const limiter = rateLimit({
     ) {
       return true;
     }
-    if (req.path.startsWith("/auth")) {
+    if (req.path === "/health" || req.path.startsWith("/health") || req.path.startsWith("/auth")) {
       return true;
     }
     return false;
@@ -485,6 +486,7 @@ const start = async () => {
   // (see db/createDb.js + db/admin_tables.sql).
 
   try {
+    await ensureDbTables();
     await bootstrap();
     await seedFare();
     await initSettings();

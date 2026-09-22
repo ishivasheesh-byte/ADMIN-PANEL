@@ -15,7 +15,7 @@ function initSocketIO(server) {
 
   io = new Server(server, {
     cors: {
-      origin: corsOrigins,
+      origin: corsOrigins.includes('*') ? '*' : corsOrigins,
       methods: ['GET', 'POST'],
       credentials: true,
     },
@@ -138,7 +138,7 @@ function initSocketIO(server) {
           console.error('Socket telemetry write failed:', err.message);
         }
 
-        if (lat && lng) {
+        if (lat != null && lng != null) {
           await redis.setDriverLocation(driverId, { lat, lng, speed, heading, accuracy });
         }
 
@@ -188,7 +188,7 @@ function initSocketIO(server) {
       if (socket.authType !== 'driver') return;
       try {
         const { lat, lng, speed, heading, accuracy } = data;
-        if (!lat || !lng) return;
+        if (lat == null || lng == null) return;
 
         await redis.setDriverLocation(socket.driver.id, { lat, lng, speed, heading, accuracy });
 

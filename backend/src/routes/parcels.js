@@ -27,6 +27,15 @@ router.get('/', authorizePermission('parcels.read'), [
 ], parcelController.listParcels);
 
 router.get('/stats', authorizePermission('parcels.read'), parcelController.getStats);
+router.get('/dashboard', authorizePermission('parcels.read'), parcelController.getStats);
+router.get('/pricing', authorizePermission('parcels.pricing', 'parcels.read'), parcelController.getPricingRules);
+router.get('/reports', authorizePermission('parcels.reports', 'parcels.read'), [
+  query('dateRange').optional().isIn(['today', '7d', '30d', 'all']),
+  query('categoryId').optional().isInt({ min: 1 }),
+  query('dateFrom').optional().isISO8601(),
+  query('dateTo').optional().isISO8601(),
+  validate,
+], parcelController.getReports);
 
 // ─── Reference Directories ────────────────────────────────────
 router.get('/categories', authorizePermission('parcels.read'), parcelController.getCategories);

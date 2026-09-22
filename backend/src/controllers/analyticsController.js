@@ -5,6 +5,11 @@ const { getOnlineDriverIds } = require('../config/redis');
 // ─── Dashboard cache ──────────────────────────────────────────
 const dashboardCache = { data: null, timestamp: 0, ttl: 45000 };
 
+exports.invalidateDashboardCache = () => {
+  dashboardCache.data = null;
+  dashboardCache.timestamp = 0;
+};
+
 // ─── Helpers ──────────────────────────────────────────────────
 function getDateRange(period) {
   const now = new Date();

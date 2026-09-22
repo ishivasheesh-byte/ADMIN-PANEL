@@ -11,6 +11,7 @@ const CUSTOMER_SELECT = `
   u.gender,
   u.dob,
   u.profile_photo_url AS "profilePhotoUrl",
+  u.profile_photo_url AS "avatarUrl",
   u.aadhaar_number AS "aadhaarNumber",
   (u.aadhaar_number IS NOT NULL AND u.aadhaar_number <> '') AS "aadhaarVerified",
   (u.aadhaar_number IS NOT NULL AND u.aadhaar_number <> '') AS "isVerified",
@@ -78,6 +79,7 @@ exports.getById = async (req, res, next) => {
     const customer = await q1(`
       SELECT u.id, u.full_name AS "name", u.email, u.phone, u.gender, u.dob,
         u.profile_photo_url AS "profilePhotoUrl",
+        u.profile_photo_url AS "avatarUrl",
         u.aadhaar_number AS "aadhaarNumber",
         (u.aadhaar_number IS NOT NULL AND u.aadhaar_number <> '') AS "aadhaarVerified",
         (u.aadhaar_number IS NOT NULL AND u.aadhaar_number <> '') AS "isVerified",

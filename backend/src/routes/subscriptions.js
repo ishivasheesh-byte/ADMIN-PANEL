@@ -6,7 +6,7 @@ const validate = require('../middleware/validate');
 
 router.use(authenticate);
 
-router.get('/plans', subscriptionController.getAvailablePlans);
+router.get('/plans', authorizePermission('subscriptions.read'), subscriptionController.getAvailablePlans);
 
 router.put('/plans/:vehicleType', authorizePermission('subscriptions.update'), [
   param('vehicleType').trim().notEmpty(),

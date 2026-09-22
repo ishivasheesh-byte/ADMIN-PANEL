@@ -1,15 +1,29 @@
+const path = require('path');
+if (!process.env.DATABASE_URL) {
+  require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+}
 const { Pool } = require('pg');
 
 function parseDatabaseUrl(url) {
-  const u = new URL(url);
+  let cleanUrl = (url || '').trim();
+  if (cleanUrl.startsWith('DATABASE_URL=')) {
+    cleanUrl = cleanUrl.slice('DATABASE_URL='.length).trim();
+  }
+  if ((cleanUrl.startsWith('"') && cleanUrl.endsWith('"')) || (cleanUrl.startsWith("'") && cleanUrl.endsWith("'"))) {
+    cleanUrl = cleanUrl.slice(1, -1).trim();
+  }
+  const u = new URL(cleanUrl);
   const host = (!u.hostname || u.hostname === 'localhost') ? '127.0.0.1' : u.hostname;
+  const sslmode = u.searchParams.get('sslmode');
+  const sslParam = u.searchParams.get('ssl');
+  const isSsl = ['require', 'verify-ca', 'verify-full'].includes(sslmode) || sslParam === 'true' || process.env.PGSSLMODE === 'require';
   return {
     host,
     port: parseInt(u.port, 10) || 5432,
     user: u.username ? decodeURIComponent(u.username) : 'postgres',
     password: u.password ? decodeURIComponent(u.password) : '',
     database: u.pathname.slice(1),
-    ssl: ['require', 'verify-ca', 'verify-full'].includes(u.searchParams.get('sslmode')) ? { rejectUnauthorized: false } : undefined,
+    ssl: isSsl ? { rejectUnauthorized: false } : undefined,
   };
 }
 

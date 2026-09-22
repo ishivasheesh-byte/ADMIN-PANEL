@@ -48,7 +48,7 @@ router.put('/:id', authorizePermission('drivers.update'), [
   body('email').optional().isEmail().normalizeEmail(),
   body('phone').optional().trim(),
   body('city').optional().trim(),
-  body('status').optional().isIn(['online', 'offline', 'suspended']),
+  body('status').optional().isIn(['online', 'offline', 'suspended', 'active']),
   validate,
 ], driverController.update);
 
@@ -66,4 +66,3 @@ router.post('/:id/send-email', authorizePermission('drivers.update'), [
 router.delete('/:id', authorizePermission('drivers.delete'), [param('id').notEmpty(), validate], driverController.remove);
 
 module.exports = router;
-

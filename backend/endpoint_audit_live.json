@@ -1,0 +1,1429 @@
+{
+  "summary": {
+    "total": 167,
+    "working": 157,
+    "notFound404Count": 10,
+    "serverError500Count": 0
+  },
+  "notFound404": [
+    {
+      "originalEndpoint": "/admin-notifications/${id}/read",
+      "testedUrl": "/admin-notifications/1/read",
+      "method": "PATCH",
+      "file": "pages\\Notifications.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Notification not found\"}"
+    },
+    {
+      "originalEndpoint": "/admin/notifications/${id}/read",
+      "testedUrl": "/admin/notifications/1/read",
+      "method": "PATCH",
+      "file": "pages\\NotificationInbox.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Notification not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/booking-pattern${urlSuffix}",
+      "testedUrl": "/analytics/booking-pattern1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/booking-pattern1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/carbon-emissions${urlSuffix}",
+      "testedUrl": "/analytics/carbon-emissions1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/carbon-emissions1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/city-breakdown${urlSuffix}",
+      "testedUrl": "/analytics/city-breakdown1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/city-breakdown1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/completed-rides${urlSuffix}",
+      "testedUrl": "/analytics/completed-rides1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/completed-rides1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/summary${urlSuffix}",
+      "testedUrl": "/analytics/summary1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/summary1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/today-status${urlSuffix}",
+      "testedUrl": "/analytics/today-status1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/today-status1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/top-routes${urlSuffix}",
+      "testedUrl": "/analytics/top-routes1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/top-routes1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/verification${qs ",
+      "testedUrl": "/verification${qs ",
+      "method": "GET",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/verification$%7Bqs not found\"}"
+    }
+  ],
+  "serverError500": [],
+  "allResults": [
+    {
+      "originalEndpoint": "/admin-notifications",
+      "testedUrl": "/admin-notifications",
+      "method": "GET",
+      "file": "pages\\Notifications.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":[{\"id\":\"cmu6lvhd900116dqsci1i26k6\",\"title\":\"New Driver Created\",\"message\":\"Yugank Singh (DRV-0029) added\",\"type\":\"driver_regist"
+    },
+    {
+      "originalEndpoint": "/admin-notifications/${id}",
+      "testedUrl": "/admin-notifications/1",
+      "method": "DELETE",
+      "file": "pages\\Notifications.jsx",
+      "status": 999,
+      "responseSnippet": "SKIPPED_DELETE"
+    },
+    {
+      "originalEndpoint": "/admin-notifications/${id}/read",
+      "testedUrl": "/admin-notifications/1/read",
+      "method": "PATCH",
+      "file": "pages\\Notifications.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Notification not found\"}"
+    },
+    {
+      "originalEndpoint": "/admin-notifications/read-all",
+      "testedUrl": "/admin-notifications/read-all",
+      "method": "PATCH",
+      "file": "pages\\Notifications.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"message\":\"All notifications marked as read\"}"
+    },
+    {
+      "originalEndpoint": "/admin/admins",
+      "testedUrl": "/admin/admins",
+      "method": "GET",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":[{\"id\":\"cmubesk8g000by8rns4mq5ess\",\"email\":\"test_safety_team@torkk.in\",\"name\":\"Test safety_team\",\"phone\":null,\"avatarUrl\":null,"
+    },
+    {
+      "originalEndpoint": "/admin/fare",
+      "testedUrl": "/admin/fare",
+      "method": "GET",
+      "file": "pages\\FareManagement.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"region\":\"Delhi NCR\",\"isActive\":true,\"lastUpdated\":\"2026-09-21T15:33:59.972Z\",\"updatedBy\":null,\"vehicleFares\":[{\"id\":\"cmtt45i5"
+    },
+    {
+      "originalEndpoint": "/admin/fare",
+      "testedUrl": "/admin/fare",
+      "method": "PUT",
+      "file": "pages\\FareManagement.jsx",
+      "status": 400,
+      "responseSnippet": "{\"success\":false,\"message\":\"Validation failed\",\"errors\":[{\"field\":\"vehicleFares\",\"message\":\"vehicleFares array is required\"}]}"
+    },
+    {
+      "originalEndpoint": "/admin/logs",
+      "testedUrl": "/admin/logs",
+      "method": "GET",
+      "file": "pages\\ActivityLogs.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":[{\"id\":\"cmuberylh0016jp5t87qmdvbe\",\"adminId\":\"cmtt45i5h0053jgsiqehqdjjb\",\"action\":\"logout\",\"resource\":\"auth\",\"resourceId\":null,"
+    },
+    {
+      "originalEndpoint": "/admin/notifications",
+      "testedUrl": "/admin/notifications",
+      "method": "GET",
+      "file": "pages\\NotificationInbox.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":[{\"id\":\"cmu6lvhd900116dqsci1i26k6\",\"title\":\"New Driver Created\",\"message\":\"Yugank Singh (DRV-0029) added\",\"type\":\"driver_regist"
+    },
+    {
+      "originalEndpoint": "/admin/notifications/${id}",
+      "testedUrl": "/admin/notifications/1",
+      "method": "DELETE",
+      "file": "pages\\NotificationInbox.jsx",
+      "status": 999,
+      "responseSnippet": "SKIPPED_DELETE"
+    },
+    {
+      "originalEndpoint": "/admin/notifications/${id}/read",
+      "testedUrl": "/admin/notifications/1/read",
+      "method": "PATCH",
+      "file": "pages\\NotificationInbox.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Notification not found\"}"
+    },
+    {
+      "originalEndpoint": "/admin/notifications/read-all",
+      "testedUrl": "/admin/notifications/read-all",
+      "method": "PATCH",
+      "file": "pages\\NotificationInbox.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"message\":\"All notifications marked as read\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/active-users",
+      "testedUrl": "/analytics/active-users",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"activeCustomers\":5,\"activeDrivers\":8,\"onlineDrivers\":3,\"totalActive\":13}}"
+    },
+    {
+      "originalEndpoint": "/analytics/booking-pattern${urlSuffix}",
+      "testedUrl": "/analytics/booking-pattern1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/booking-pattern1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/carbon-emissions${urlSuffix}",
+      "testedUrl": "/analytics/carbon-emissions1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/carbon-emissions1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/city-breakdown${urlSuffix}",
+      "testedUrl": "/analytics/city-breakdown1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/city-breakdown1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/completed-rides${urlSuffix}",
+      "testedUrl": "/analytics/completed-rides1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/completed-rides1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/dashboard",
+      "testedUrl": "/analytics/dashboard",
+      "method": "GET",
+      "file": "pages\\Dashboard.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"kpis\":{\"totalCustomers\":5,\"totalDrivers\":8,\"activeDrivers\":8,\"liveOnline\":3,\"todayRevenue\":0,\"yesterdayRevenue\":0,\"revenueGro"
+    },
+    {
+      "originalEndpoint": "/analytics/export",
+      "testedUrl": "/analytics/export",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "Torkk Analytics Report\nRegion,All\nPeriod,7d\nGenerated,2026-09-21T15:38:52.222Z\n\nSUMMARY\nTotal Revenue,₹0\nPlatform Fees,₹0\nTotal Transactions,0\nTotal R"
+    },
+    {
+      "originalEndpoint": "/analytics/live",
+      "testedUrl": "/analytics/live",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"sosActive\":1,\"driversOnline\":3,\"driversOnlineByGender\":{\"female\":1,\"male\":2},\"rideRequests\":11,\"ongoingRides\":3,\"todayComplet"
+    },
+    {
+      "originalEndpoint": "/analytics/live-drivers",
+      "testedUrl": "/analytics/live-drivers",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":[]}"
+    },
+    {
+      "originalEndpoint": "/analytics/online-drivers",
+      "testedUrl": "/analytics/online-drivers",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"count\":3,\"drivers\":[{\"id\":1,\"name\":\"Rajesh Kumar\",\"gender\":\"Male\",\"avgRating\":\"4.8\",\"city\":null,\"isOnline\":true},{\"id\":2,\"nam"
+    },
+    {
+      "originalEndpoint": "/analytics/open-tickets",
+      "testedUrl": "/analytics/open-tickets",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"open\":0,\"inProgress\":0,\"total\":0,\"high\":0,\"medium\":0,\"low\":0,\"resolvedToday\":0}}"
+    },
+    {
+      "originalEndpoint": "/analytics/pending-verifications",
+      "testedUrl": "/analytics/pending-verifications",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"pending\":0,\"rejected\":0,\"approvedToday\":0}}"
+    },
+    {
+      "originalEndpoint": "/analytics/regions",
+      "testedUrl": "/analytics/regions",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":[\"Bengaluru\",\"Chennai\",\"Davangere\",\"Delhi NCR\",\"Hyderabad\",\"Jaipur\",\"Kochi\",\"Kolkata\",\"Lucknow\",\"Mumbai\",\"Pune\"]}"
+    },
+    {
+      "originalEndpoint": "/analytics/summary${urlSuffix}",
+      "testedUrl": "/analytics/summary1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/summary1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/today-status${urlSuffix}",
+      "testedUrl": "/analytics/today-status1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/today-status1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/top-routes${urlSuffix}",
+      "testedUrl": "/analytics/top-routes1",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/analytics/top-routes1 not found\"}"
+    },
+    {
+      "originalEndpoint": "/analytics/women-safety",
+      "testedUrl": "/analytics/women-safety",
+      "method": "GET",
+      "file": "pages\\Analytics.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"data\":{\"today\":{\"totalRequests\":0,\"matchedSuccessfully\":0,\"waitingForFemaleDriver\":0,\"convertedToNormal\":0,\"completed\":0,\"cancelled\":"
+    },
+    {
+      "originalEndpoint": "/auth/login",
+      "testedUrl": "/auth/login",
+      "method": "POST",
+      "file": "contexts\\AuthContext.jsx",
+      "status": 400,
+      "responseSnippet": "{\"success\":false,\"message\":\"Validation failed\",\"errors\":[{\"field\":\"email\",\"message\":\"Valid email required\"},{\"field\":\"password\",\"message\":\"Password mu"
+    },
+    {
+      "originalEndpoint": "/auth/logout",
+      "testedUrl": "/auth/logout",
+      "method": "POST",
+      "file": "contexts\\AuthContext.jsx",
+      "status": 200,
+      "responseSnippet": "{\"success\":true,\"message\":\"Logged out successfully\"}"
+    },
+    {
+      "originalEndpoint": "/auth/me",
+      "testedUrl": "/auth/me",
+      "method": "GET",
+      "file": "contexts\\AuthContext.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coins/adjustments",
+      "testedUrl": "/coins/adjustments",
+      "method": "POST",
+      "file": "pages\\CoinsManagement.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coins/fraud/${flagId}/action",
+      "testedUrl": "/coins/fraud/1/action",
+      "method": "POST",
+      "file": "pages\\CoinsManagement.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coins/redemptions/${redemptionId}/status",
+      "testedUrl": "/coins/redemptions/1/status",
+      "method": "PATCH",
+      "file": "pages\\CoinsManagement.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coins/rules",
+      "testedUrl": "/coins/rules",
+      "method": "POST",
+      "file": "pages\\CoinsManagement.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coins/rules/${rule.id}",
+      "testedUrl": "/coins/rules/1",
+      "method": "PATCH",
+      "file": "pages\\CoinsManagement.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coins/rules/${rule.id}/toggle",
+      "testedUrl": "/coins/rules/1/toggle",
+      "method": "PATCH",
+      "file": "pages\\CoinsManagement.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coupons",
+      "testedUrl": "/coupons",
+      "method": "GET",
+      "file": "pages\\Coupons.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coupons",
+      "testedUrl": "/coupons",
+      "method": "POST",
+      "file": "pages\\Coupons.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coupons/${coupon.id}",
+      "testedUrl": "/coupons/1",
+      "method": "DELETE",
+      "file": "pages\\Coupons.jsx",
+      "status": 999,
+      "responseSnippet": "SKIPPED_DELETE"
+    },
+    {
+      "originalEndpoint": "/coupons/${coupon.id}/status",
+      "testedUrl": "/coupons/1/status",
+      "method": "PATCH",
+      "file": "pages\\Coupons.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coupons/${editCoupon.id}",
+      "testedUrl": "/coupons/1",
+      "method": "PUT",
+      "file": "pages\\Coupons.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coupons/analytics/${coupon.id}",
+      "testedUrl": "/coupons/analytics/1",
+      "method": "GET",
+      "file": "pages\\Coupons.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coupons/export",
+      "testedUrl": "/coupons/export",
+      "method": "GET",
+      "file": "pages\\Coupons.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/coupons/stats",
+      "testedUrl": "/coupons/stats",
+      "method": "GET",
+      "file": "pages\\Coupons.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/customers",
+      "testedUrl": "/customers",
+      "method": "GET",
+      "file": "pages\\Customers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/customers/${blockDialog.customer.id}/block",
+      "testedUrl": "/customers/1/block",
+      "method": "POST",
+      "file": "pages\\Customers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/customers/${customer.id}",
+      "testedUrl": "/customers/1",
+      "method": "GET",
+      "file": "pages\\Customers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/customers/${customer.id}/activate",
+      "testedUrl": "/customers/1/activate",
+      "method": "POST",
+      "file": "pages\\Customers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/customers/${selectedCustomer.id}",
+      "testedUrl": "/customers/1",
+      "method": "PUT",
+      "file": "pages\\Customers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/customers/export",
+      "testedUrl": "/customers/export",
+      "method": "GET",
+      "file": "pages\\Customers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/customers/stats",
+      "testedUrl": "/customers/stats",
+      "method": "GET",
+      "file": "pages\\Customers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/driver-wallet",
+      "testedUrl": "/driver-wallet",
+      "method": "GET",
+      "file": "pages\\Payments.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/driver-wallet",
+      "testedUrl": "/driver-wallet",
+      "method": "GET",
+      "file": "pages\\Wallet.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/driver-wallet/auto-recharge/settings",
+      "testedUrl": "/driver-wallet/auto-recharge/settings",
+      "method": "GET",
+      "file": "pages\\Wallet.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/driver-wallet/export",
+      "testedUrl": "/driver-wallet/export",
+      "method": "GET",
+      "file": "pages\\Wallet.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/driver-wallet/stats",
+      "testedUrl": "/driver-wallet/stats",
+      "method": "GET",
+      "file": "pages\\Wallet.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/driver-wallet/topup",
+      "testedUrl": "/driver-wallet/topup",
+      "method": "POST",
+      "file": "pages\\Payments.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers",
+      "testedUrl": "/drivers",
+      "method": "GET",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers",
+      "testedUrl": "/drivers",
+      "method": "POST",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers",
+      "testedUrl": "/drivers",
+      "method": "GET",
+      "file": "pages\\RideRequests.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers",
+      "testedUrl": "/drivers",
+      "method": "GET",
+      "file": "pages\\Subscriptions.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers",
+      "testedUrl": "/drivers",
+      "method": "GET",
+      "file": "pages\\Wallet.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers/${driver.id}",
+      "testedUrl": "/drivers/1",
+      "method": "GET",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers/${driver.id}",
+      "testedUrl": "/drivers/1",
+      "method": "PUT",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers/${emailModal.driver.id}/send-email",
+      "testedUrl": "/drivers/1/send-email",
+      "method": "POST",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers/${suspendDialog.driver.id}",
+      "testedUrl": "/drivers/1",
+      "method": "PUT",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers/export",
+      "testedUrl": "/drivers/export",
+      "method": "GET",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/drivers/stats",
+      "testedUrl": "/drivers/stats",
+      "method": "GET",
+      "file": "pages\\Drivers.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/notifications/dashboard",
+      "testedUrl": "/notifications/dashboard",
+      "method": "GET",
+      "file": "pages\\Notifications.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/notifications/schedule",
+      "testedUrl": "/notifications/schedule",
+      "method": "POST",
+      "file": "pages\\Notifications.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/notifications/send",
+      "testedUrl": "/notifications/send",
+      "method": "POST",
+      "file": "pages\\Notifications.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels",
+      "testedUrl": "/parcels",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}",
+      "testedUrl": "/parcels/1",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/assign",
+      "testedUrl": "/parcels/1/assign",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/cancel",
+      "testedUrl": "/parcels/1/cancel",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/eligible-drivers",
+      "testedUrl": "/parcels/1/eligible-drivers",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/fail",
+      "testedUrl": "/parcels/1/fail",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/proofs",
+      "testedUrl": "/parcels/1/proofs",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/reassign",
+      "testedUrl": "/parcels/1/reassign",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/retry-settlement",
+      "testedUrl": "/parcels/1/retry-settlement",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/return",
+      "testedUrl": "/parcels/1/return",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/settle",
+      "testedUrl": "/parcels/1/settle",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/status",
+      "testedUrl": "/parcels/1/status",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/tracking",
+      "testedUrl": "/parcels/1/tracking",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/verify-delivery",
+      "testedUrl": "/parcels/1/verify-delivery",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${id}/verify-pickup",
+      "testedUrl": "/parcels/1/verify-pickup",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/${parcelId}/disputes",
+      "testedUrl": "/parcels/1/disputes",
+      "method": "POST",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/categories",
+      "testedUrl": "/parcels/categories",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/categories/${id}",
+      "testedUrl": "/parcels/categories/1",
+      "method": "PUT",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/disputes",
+      "testedUrl": "/parcels/disputes",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/disputes/${disputeId}",
+      "testedUrl": "/parcels/disputes/1",
+      "method": "PUT",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/pricing-rules",
+      "testedUrl": "/parcels/pricing-rules",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/pricing-rules/${id}",
+      "testedUrl": "/parcels/pricing-rules/1",
+      "method": "PUT",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/restrictions",
+      "testedUrl": "/parcels/restrictions",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/parcels/stats",
+      "testedUrl": "/parcels/stats",
+      "method": "GET",
+      "file": "lib\\parcelService.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/payments",
+      "testedUrl": "/payments",
+      "method": "GET",
+      "file": "pages\\Payments.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/payments/stats",
+      "testedUrl": "/payments/stats",
+      "method": "GET",
+      "file": "pages\\Payments.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/ride-history",
+      "testedUrl": "/ride-history",
+      "method": "GET",
+      "file": "pages\\RideHistory.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/ride-history/${ride.id}",
+      "testedUrl": "/ride-history/1",
+      "method": "GET",
+      "file": "pages\\RideHistory.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/ride-history/export",
+      "testedUrl": "/ride-history/export",
+      "method": "GET",
+      "file": "pages\\RideHistory.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/ride-history/manual-entry",
+      "testedUrl": "/ride-history/manual-entry",
+      "method": "POST",
+      "file": "pages\\RideHistory.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/ride-history/stats",
+      "testedUrl": "/ride-history/stats",
+      "method": "GET",
+      "file": "pages\\RideHistory.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/${dispatchRide.id}/assign-driver",
+      "testedUrl": "/rides/1/assign-driver",
+      "method": "POST",
+      "file": "pages\\RideRequests.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/${ride.id}",
+      "testedUrl": "/rides/1",
+      "method": "GET",
+      "file": "pages\\RideRequests.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/${ride.id}/timeline",
+      "testedUrl": "/rides/1/timeline",
+      "method": "GET",
+      "file": "pages\\RideRequests.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/${ride.rideId}/sos",
+      "testedUrl": "/rides/1/sos",
+      "method": "POST",
+      "file": "pages\\LiveRides.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/${rideId}",
+      "testedUrl": "/rides/1",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/${rideId}/cancel",
+      "testedUrl": "/rides/1/cancel",
+      "method": "POST",
+      "file": "pages\\LiveRides.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/${rideId}/timeline",
+      "testedUrl": "/rides/1/timeline",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/live",
+      "testedUrl": "/rides/live",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/offline-drivers",
+      "testedUrl": "/rides/offline-drivers",
+      "method": "GET",
+      "file": "pages\\LiveRides.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/requests",
+      "testedUrl": "/rides/requests",
+      "method": "GET",
+      "file": "pages\\RideRequests.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/requests/stats",
+      "testedUrl": "/rides/requests/stats",
+      "method": "GET",
+      "file": "pages\\RideRequests.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/rides/search",
+      "testedUrl": "/rides/search",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/settings",
+      "testedUrl": "/settings",
+      "method": "GET",
+      "file": "pages\\Settings.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/settings",
+      "testedUrl": "/settings",
+      "method": "PUT",
+      "file": "pages\\Settings.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/settings/password",
+      "testedUrl": "/settings/password",
+      "method": "PUT",
+      "file": "pages\\Settings.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/settings/profile",
+      "testedUrl": "/settings/profile",
+      "method": "GET",
+      "file": "pages\\Settings.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/settings/profile",
+      "testedUrl": "/settings/profile",
+      "method": "PUT",
+      "file": "pages\\Settings.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos",
+      "testedUrl": "/sos",
+      "method": "GET",
+      "file": "contexts\\SosContext.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos",
+      "testedUrl": "/sos",
+      "method": "GET",
+      "file": "pages\\SosAlerts.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/${id}/acknowledge",
+      "testedUrl": "/sos/1/acknowledge",
+      "method": "POST",
+      "file": "pages\\SosAlerts.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/${id}/false-alarm",
+      "testedUrl": "/sos/1/false-alarm",
+      "method": "POST",
+      "file": "pages\\SosAlerts.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/${id}/resolve",
+      "testedUrl": "/sos/1/resolve",
+      "method": "POST",
+      "file": "pages\\SosAlerts.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/${sosId}/resolve",
+      "testedUrl": "/sos/1/resolve",
+      "method": "POST",
+      "file": "pages\\LiveRides.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/${sosId}/respond",
+      "testedUrl": "/sos/1/respond",
+      "method": "POST",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/stats",
+      "testedUrl": "/sos/stats",
+      "method": "GET",
+      "file": "contexts\\SosContext.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/stats",
+      "testedUrl": "/sos/stats",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/sos/stats",
+      "testedUrl": "/sos/stats",
+      "method": "GET",
+      "file": "pages\\SosAlerts.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/subscriptions",
+      "testedUrl": "/subscriptions",
+      "method": "GET",
+      "file": "pages\\Subscriptions.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/subscriptions",
+      "testedUrl": "/subscriptions",
+      "method": "POST",
+      "file": "pages\\Subscriptions.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/subscriptions/plans",
+      "testedUrl": "/subscriptions/plans",
+      "method": "GET",
+      "file": "pages\\Subscriptions.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/subscriptions/plans",
+      "testedUrl": "/subscriptions/plans",
+      "method": "POST",
+      "file": "pages\\Subscriptions.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/subscriptions/plans/${editPlanModal.vehicleType}",
+      "testedUrl": "/subscriptions/plans/1",
+      "method": "PUT",
+      "file": "pages\\Subscriptions.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/subscriptions/stats",
+      "testedUrl": "/subscriptions/stats",
+      "method": "GET",
+      "file": "pages\\Subscriptions.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/support",
+      "testedUrl": "/support",
+      "method": "GET",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/support",
+      "testedUrl": "/support",
+      "method": "POST",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/support/${assignTicketId}/assign",
+      "testedUrl": "/support/1/assign",
+      "method": "PUT",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/support/${detailTicket.id}/respond",
+      "testedUrl": "/support/1/respond",
+      "method": "POST",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/support/${detailTicket.id}/status",
+      "testedUrl": "/support/1/status",
+      "method": "PUT",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/support/${ticket.id}",
+      "testedUrl": "/support/1",
+      "method": "GET",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/support/stats",
+      "testedUrl": "/support/stats",
+      "method": "GET",
+      "file": "pages\\SupportDesk.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/driver/${driverId}",
+      "testedUrl": "/tracking/driver/1",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/driver/${driverId}/telemetry",
+      "testedUrl": "/tracking/driver/1/telemetry",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/drivers/nearby",
+      "testedUrl": "/tracking/drivers/nearby",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/drivers/nearby",
+      "testedUrl": "/tracking/drivers/nearby",
+      "method": "GET",
+      "file": "pages\\RideRequests.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/drivers/online",
+      "testedUrl": "/tracking/drivers/online",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/geocode",
+      "testedUrl": "/tracking/geocode",
+      "method": "GET",
+      "file": "components\\PlacesAutocomplete.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/geocode",
+      "testedUrl": "/tracking/geocode",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/operational-location",
+      "testedUrl": "/tracking/operational-location",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/places",
+      "testedUrl": "/tracking/places",
+      "method": "GET",
+      "file": "components\\PlacesAutocomplete.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/places",
+      "testedUrl": "/tracking/places",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/reverse-geocode",
+      "testedUrl": "/tracking/reverse-geocode",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/ride/${rideId}/start",
+      "testedUrl": "/tracking/ride/1/start",
+      "method": "POST",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/ride/${rideId}/stop",
+      "testedUrl": "/tracking/ride/1/stop",
+      "method": "POST",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/tracking/route",
+      "testedUrl": "/tracking/route",
+      "method": "GET",
+      "file": "hooks\\useTracking.js",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/${confirmDialog.driverId}/approve-all",
+      "testedUrl": "/verification/1/approve-all",
+      "method": "POST",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/${confirmDialog.driverId}/reject-all",
+      "testedUrl": "/verification/1/reject-all",
+      "method": "POST",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/${doc.id}/re-upload",
+      "testedUrl": "/verification/1/re-upload",
+      "method": "PUT",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/${targetDocId}/approve",
+      "testedUrl": "/verification/1/approve",
+      "method": "PUT",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/${targetDocId}/re-upload",
+      "testedUrl": "/verification/1/re-upload",
+      "method": "PUT",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/${targetDocId}/reject",
+      "testedUrl": "/verification/1/reject",
+      "method": "PUT",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/document/${docId}",
+      "testedUrl": "/verification/document/1",
+      "method": "GET",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification/stats",
+      "testedUrl": "/verification/stats",
+      "method": "GET",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 401,
+      "responseSnippet": "{\"success\":false,\"message\":\"Token has been revoked.\"}"
+    },
+    {
+      "originalEndpoint": "/verification${qs ",
+      "testedUrl": "/verification${qs ",
+      "method": "GET",
+      "file": "pages\\DriverVerification.jsx",
+      "status": 404,
+      "responseSnippet": "{\"success\":false,\"message\":\"Route GET /api/verification$%7Bqs not found\"}"
+    }
+  ]
+}

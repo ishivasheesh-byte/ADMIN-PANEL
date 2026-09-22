@@ -267,12 +267,13 @@ exports.getById = async (req, res, next) => {
 
 exports.update = async (req, res, next) => {
   try {
-    const { name, email, phone, status } = req.body;
+    const { name, email, phone, status, city } = req.body;
     const sets = [];
     const params = [];
     if (name) { params.push(name); sets.push(`full_name = $${params.length}`); }
     if (email) { params.push(email); sets.push(`email = $${params.length}`); }
     if (phone) { params.push(phone); sets.push(`phone = $${params.length}`); }
+    if (city !== undefined) { params.push(city); sets.push(`city = $${params.length}`); }
     if (status === 'online' || status === 'offline' || status === 'suspended' || status === 'active') {
       if (status === 'suspended') { params.push(false); sets.push(`is_active = $${params.length}`); }
       else {
@@ -286,7 +287,7 @@ exports.update = async (req, res, next) => {
     params.push(req.params.id);
     const driver = await q1(`
       UPDATE drivers SET ${sets.join(', ')} WHERE id = $${params.length}
-      RETURNING id, full_name AS "name", phone,
+      RETURNING id, full_name AS "name", phone, city,
         CASE WHEN NOT COALESCE(is_active, TRUE) THEN 'suspended'
              WHEN COALESCE(is_online, FALSE) THEN 'online' ELSE 'offline' END AS status
     `, params);

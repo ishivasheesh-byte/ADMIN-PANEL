@@ -5,10 +5,23 @@ const tls = require('tls');
 let redis = null;
 let fallbackStore = new Map();
 
+function isRemoteRedisUrl(url) {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return !['localhost', '127.0.0.1', '::1', 'db', 'redis'].includes(hostname);
+  } catch {
+    return false;
+  }
+}
+
 function resolveRedisUrl() {
   if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
     const host = new URL(process.env.UPSTASH_REDIS_REST_URL).hostname;
-    return `rediss://default:${process.env.UPSTASH_REDIS_REST_TOKEN}@${host}:6379`;
+    const url = `rediss://default:${process.env.UPSTASH_REDIS_REST_TOKEN}@${host}:6379`;
+    if (process.env.NODE_ENV !== 'production' && process.env.REDIS_ALLOW_REMOTE !== 'true') {
+      return null;
+    }
+    return url;
   }
   if (process.env.REDIS_URL) {
     let url = process.env.REDIS_URL.trim();
@@ -23,6 +36,11 @@ function resolveRedisUrl() {
           url = parsed.toString();
         }
       } catch {}
+    }
+    if (process.env.NODE_ENV !== 'production'
+      && process.env.REDIS_ALLOW_REMOTE !== 'true'
+      && isRemoteRedisUrl(url)) {
+      return null;
     }
     return url;
   }
@@ -109,6 +127,7 @@ async function probeRedis(url, timeoutMs = 2500) {
       showFriendlyErrorStack: false,
       ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
     });
+    probeClient.on('error', () => {});
 
     const timeoutPromise = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Probe timeout')), timeoutMs);

@@ -192,7 +192,7 @@ exports.getStats = async (req, res, next) => {
       SELECT
         (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'PENDING') AS "waitingReview",
         (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'PENDING') AS "pendingReview",
-        (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'APPROVED' AND uploaded_at >= CURRENT_DATE) AS "approvedToday",
+        (SELECT count(DISTINCT driver_id)::int FROM driver_documents WHERE verification_status = 'APPROVED' AND uploaded_at >= CURRENT_DATE) AS "approvedToday",
         (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'REJECTED') AS "rejected",
         (SELECT count(*)::int FROM driver_documents WHERE verification_status = 'REJECTED') AS "rejectedFlags",
         (SELECT count(DISTINCT d.id)::int FROM drivers d LEFT JOIN driver_documents dd ON dd.driver_id = d.id WHERE dd.doc_id IS NULL) AS "documentsMissing"

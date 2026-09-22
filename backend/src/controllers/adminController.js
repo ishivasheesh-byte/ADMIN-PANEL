@@ -92,6 +92,10 @@ exports.create = async (req, res, next) => {
     const role = await prisma.role.findUnique({ where: { id: roleId } });
     if (!role) throw new AppError('Invalid role.', 400);
 
+    if (role.name === 'super_admin' && req.admin.role !== 'super_admin') {
+      throw new AppError('Only super_admin can create super_admin accounts.', 403);
+    }
+
     const passwordHash = await bcrypt.hash(password, 12);
 
     const admin = await prisma.admin.create({
@@ -119,13 +123,23 @@ exports.update = async (req, res, next) => {
     const admin = await prisma.admin.findUnique({ where: { id } });
     if (!admin) throw new AppError('Admin not found.', 404);
 
-    if (admin.roleId === (await prisma.role.findUnique({ where: { name: 'super_admin' } }))?.id && req.admin.id === id) {
+    const superAdminRole = await prisma.role.findUnique({ where: { name: 'super_admin' } });
+
+    if (admin.roleId === superAdminRole?.id && req.admin.id === id) {
       throw new AppError('Cannot modify your own super_admin account.', 400);
+    }
+
+    if (admin.roleId === superAdminRole?.id && req.admin.role !== 'super_admin') {
+      throw new AppError('Only super_admin can modify a super_admin account.', 403);
     }
 
     if (roleId) {
       const role = await prisma.role.findUnique({ where: { id: roleId } });
       if (!role) throw new AppError('Invalid role.', 400);
+
+      if (role.name === 'super_admin' && req.admin.role !== 'super_admin') {
+        throw new AppError('Only super_admin can assign the super_admin role.', 403);
+      }
     }
 
     if (email && email !== admin.email) {
@@ -185,6 +199,11 @@ exports.resetPassword = async (req, res, next) => {
 
     const admin = await prisma.admin.findUnique({ where: { id } });
     if (!admin) throw new AppError('Admin not found.', 404);
+
+    const superAdminRole = await prisma.role.findUnique({ where: { name: 'super_admin' } });
+    if (admin.roleId === superAdminRole?.id && req.admin.role !== 'super_admin') {
+      throw new AppError('Only super_admin can reset password for a super_admin account.', 403);
+    }
 
     const passwordHash = await bcrypt.hash(password, 12);
     await prisma.admin.update({ where: { id }, data: { passwordHash } });
