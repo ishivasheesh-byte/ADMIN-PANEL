@@ -79,7 +79,7 @@ function Section({ title, description, actions, children, className = '' }) {
 
 function Page({ title, description, icon, children, actions }) {
   return (
-    <main className="app-page max-w-[1800px] mx-auto space-y-6 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+    <main className="app-page max-w-[1800px] mx-auto space-y-6 px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6">
       <PageHeader title={title} description={description} icon={icon} actions={actions} />
       {children}
     </main>

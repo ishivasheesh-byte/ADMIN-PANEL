@@ -100,7 +100,7 @@ export default function Dashboard() {
 
   if (error) {
     return (
-      <main className="app-page px-4 sm:px-6 lg:px-8 py-10 max-w-[1800px] mx-auto flex items-center justify-center min-h-[60vh]">
+      <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 py-10 max-w-[1800px] mx-auto flex items-center justify-center min-h-[60vh]">
         <div className="app-card max-w-md w-full p-8 text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center mx-auto">
             <Icon name="cloud_off" size={28} />
@@ -177,7 +177,7 @@ export default function Dashboard() {
   }, [])
 
   return (
-    <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* ── Page Header ────────────────────────────────────────── */}
       <PageHeader
         title="Operations Dashboard"

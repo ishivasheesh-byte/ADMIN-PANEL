@@ -116,7 +116,7 @@ export default function ParcelReports() {
   };
 
   return (
-    <main className="app-page px-4 sm:px-6 lg:px-8 2xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       <PageHeader
         title="Parcel Reports & Operational Analytics"
         description="Comprehensive logistics analytics, delivery SLA benchmarking, courier transit time distributions, and financial yield."

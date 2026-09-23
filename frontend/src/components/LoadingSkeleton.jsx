@@ -42,7 +42,7 @@ export function CardSkeleton({ count = 4, className = 'grid grid-cols-1 sm:grid-
 
 export function PageSkeleton() {
   return (
-    <div className="app-page px-4 sm:px-6 lg:px-8 py-5 max-w-[1800px] mx-auto space-y-6 animate-pulse">
+    <div className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 max-w-[1800px] mx-auto space-y-6 animate-pulse">
       {/* Header skeleton */}
       <div className="flex items-center justify-between pb-2">
         <div className="space-y-2">

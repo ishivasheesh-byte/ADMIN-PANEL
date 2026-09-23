@@ -95,8 +95,6 @@ export default function Sidebar({ open, onClose }) {
         .slice(0, 2)
     : 'TA'
 
-  const roleDisplay = admin?.role?.replace(/_/g, ' ') || 'Admin'
-
   const location = useLocation()
   const pathname = location.pathname
 
@@ -391,7 +389,7 @@ export default function Sidebar({ open, onClose }) {
           {isCollapsed ? (
             <div className="hidden lg:flex flex-col items-center gap-2 py-1">
               <div
-                title={`${admin?.name || 'Admin User'} (${roleDisplay})`}
+                title={admin?.name || 'Admin User'}
                 className="cursor-pointer"
               >
                 {admin?.avatarUrl ? (
@@ -438,9 +436,6 @@ export default function Sidebar({ open, onClose }) {
             <div className="flex-1 min-w-0">
               <p className="text-xs font-bold text-on-surface truncate">
                 {admin?.name || 'Admin User'}
-              </p>
-              <p className="text-[10px] text-slate-600 dark:text-slate-400 truncate capitalize">
-                {roleDisplay}
               </p>
             </div>
             <button

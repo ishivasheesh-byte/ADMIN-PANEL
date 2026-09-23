@@ -817,14 +817,14 @@ export default function FareManagement() {
 
   if (loading) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
+      <div className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto">
         <Skeleton />
       </div>
     )
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6 pb-40 sm:pb-44 lg:pb-48">
+    <div className="px-6 sm:px-8 lg:px-10 xl:px-12 max-w-[1600px] mx-auto space-y-6 pb-40 sm:pb-44 lg:pb-48 pt-4">
       {toast && (
         <div
           className={`fixed top-6 right-6 z-[100] px-5 py-3 rounded-xl shadow-xl text-sm font-semibold ${
@@ -848,7 +848,7 @@ export default function FareManagement() {
       )}
 
       {/* Sticky Header Action Bar */}
-      <div className="sticky top-0 z-20 -mt-4 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 pt-3 pb-3 bg-background/95 backdrop-blur-md border-b border-outline-variant/40 shadow-xs transition-all">
+      <div className="sticky top-0 z-20 -mt-4 -mx-6 px-6 sm:-mx-8 sm:px-8 lg:-mx-10 lg:px-10 xl:-mx-12 xl:px-12 pt-3 pb-3 bg-background/95 backdrop-blur-md border-b border-outline-variant/40 shadow-xs transition-all">
         <PageHeader
           eyebrow="Customer Pricing"
           title="Customer Fare Management"
@@ -2158,7 +2158,7 @@ export default function FareManagement() {
       )}
 
       {/* Sticky Bottom Action Drawer / Bar */}
-      <div className="fixed bottom-4 left-4 right-4 lg:left-[280px] lg:right-8 z-30 max-w-[1500px] mx-auto pointer-events-none">
+      <div className="fixed bottom-4 left-6 right-6 lg:left-[304px] lg:right-10 xl:right-12 z-30 max-w-[1500px] mx-auto pointer-events-none">
         <div className="pointer-events-auto p-3.5 sm:p-4 rounded-2xl bg-surface/95 dark:bg-gray-900/95 backdrop-blur-xl border border-outline-variant/80 shadow-2xl flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div

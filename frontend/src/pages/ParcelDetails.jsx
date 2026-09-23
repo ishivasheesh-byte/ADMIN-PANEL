@@ -132,7 +132,7 @@ export default function ParcelDetails() {
 
   if (error || !parcel) {
     return (
-      <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+      <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
         <div className="p-6 rounded-2xl bg-red-500/10 border border-red-500/30 text-center space-y-3">
           <Icon name="error" size={36} className="text-red-600 dark:text-red-400 mx-auto" />
           <h2 className="text-lg font-bold text-on-surface">Unable to load parcel details</h2>
@@ -168,7 +168,7 @@ export default function ParcelDetails() {
   const formattedCreated = createdDate ? formatDateTime(createdDate, '12h-nosec', 'dd MMMM yyyy') : '—';
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
       {/* Header & Primary Actions */}
       <PageHeader
         eyebrow="Logistics Manifest & Ledger"

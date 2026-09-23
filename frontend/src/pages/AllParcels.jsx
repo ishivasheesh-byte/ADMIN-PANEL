@@ -189,7 +189,7 @@ export default function AllParcels({ defaultTab = null }) {
   const hasActiveFilters = Boolean(search || category || settlementStatus || dateFrom || dateTo);
 
   return (
-    <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
       <PageHeader
         eyebrow="Fleet Dispatch & Tracking"
         title="Parcel Orders & Operations"

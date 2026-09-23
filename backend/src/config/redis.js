@@ -45,6 +45,10 @@ function resolveRedisUrl() {
     if (!isCloudOrProd && isRemoteRedisUrl(url)) {
       return null;
     }
+    // Upstash and managed cloud Redis require TLS (rediss://). Auto-upgrade if user provided redis://
+    if (url.startsWith('redis://') && (url.includes('upstash.io') || url.includes('render.com') || url.includes('cache.amazonaws.com'))) {
+      url = 'rediss://' + url.slice('redis://'.length);
+    }
     return url;
   }
   return null;

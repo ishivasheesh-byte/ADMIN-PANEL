@@ -252,7 +252,7 @@ function OperationalLocationCard({ items, onChange }) {
             value={citySetting.value || ''}
             onChange={(e) => handleCityChange(e.target.value)}
             placeholder="e.g. Bengaluru, Karnataka"
-            className="app-input w-full text-[13.5px]"
+            className="app-input w-full px-3.5 text-[13.5px]"
           />
           <p className="text-[11px] text-secondary mt-1">
             Enter a supported city to update the map center automatically, or enter coordinates below for a custom location.
@@ -269,7 +269,7 @@ function OperationalLocationCard({ items, onChange }) {
             value={addressSetting.value || ''}
             onChange={(e) => onChange('platform_address', e.target.value)}
             placeholder="e.g. Indiranagar 100ft Road, Bengaluru, Karnataka"
-            className="app-input w-full text-[13.5px]"
+            className="app-input w-full px-3.5 text-[13.5px]"
           />
           <p className="text-[11px] text-secondary mt-1">
             Central dispatch headquarters or depot facility address.
@@ -288,7 +288,7 @@ function OperationalLocationCard({ items, onChange }) {
               value={latSetting.value || ''}
               onChange={(e) => onChange('platform_latitude', e.target.value)}
               placeholder="e.g. 28.6139"
-              className="app-input w-full font-mono text-[13px] font-semibold tabular-nums"
+              className="app-input w-full px-3.5 pr-8 font-mono text-[13px] font-semibold tabular-nums"
             />
             <span className="absolute right-3 text-[11px] text-secondary font-semibold font-mono select-none">°N</span>
           </div>
@@ -307,7 +307,7 @@ function OperationalLocationCard({ items, onChange }) {
               value={lngSetting.value || ''}
               onChange={(e) => onChange('platform_longitude', e.target.value)}
               placeholder="e.g. 77.2090"
-              className="app-input w-full font-mono text-[13px] font-semibold tabular-nums"
+              className="app-input w-full px-3.5 pr-8 font-mono text-[13px] font-semibold tabular-nums"
             />
             <span className="absolute right-3 text-[11px] text-secondary font-semibold font-mono select-none">°E</span>
           </div>
@@ -402,7 +402,7 @@ function SettingField({ setting, onChange }) {
           <select
             value={setting.value || 'weekly'}
             onChange={(e) => onChange(setting.key, e.target.value)}
-            className="app-input w-full text-[13.5px] font-medium"
+            className="app-input w-full px-3.5 text-[13.5px] font-medium"
           >
             <option value="daily">Daily Settlement (Every midnight)</option>
             <option value="weekly">Weekly Settlement (Every Monday - Recommended)</option>
@@ -456,14 +456,14 @@ function SettingField({ setting, onChange }) {
             type="number"
             value={setting.value || ''}
             onChange={(e) => onChange(setting.key, e.target.value)}
-            className="app-input w-full font-semibold tabular-nums text-[13.5px]"
+            className="app-input w-full px-3.5 font-semibold tabular-nums text-[13.5px]"
           />
         ) : (
           <input
             type="text"
             value={setting.value || ''}
             onChange={(e) => onChange(setting.key, e.target.value)}
-            className="app-input w-full text-[13.5px]"
+            className="app-input w-full px-3.5 text-[13.5px]"
           />
         )}
       </div>
@@ -636,7 +636,7 @@ export default function Settings() {
 
   if (loading) {
     return (
-      <main className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+      <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-6 max-w-[1600px] mx-auto space-y-6">
         <PageHeader
           eyebrow="System Configuration"
           title="Settings"
@@ -660,7 +660,7 @@ export default function Settings() {
 
   return (
     <main
-      className="px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 lg:pt-8 pb-32 sm:pb-36 lg:pb-40 max-w-[1600px] mx-auto space-y-6"
+      className="px-6 sm:px-8 lg:px-10 xl:px-12 pt-5 sm:pt-6 lg:pt-8 pb-32 sm:pb-36 lg:pb-40 max-w-[1600px] mx-auto space-y-6"
       style={{ paddingBottom: '9rem' }}
     >
       {/* Notification Toast */}
@@ -795,7 +795,7 @@ export default function Settings() {
 
           {/* Sticky Bottom Action Bar for Platform Settings */}
           {hasPermission('settings.update') && (
-            <div className="fixed bottom-4 left-4 right-4 md:left-72 md:right-8 z-40 max-w-[1500px] mx-auto">
+            <div className="fixed bottom-4 left-6 right-6 md:left-[280px] lg:left-[304px] md:right-8 lg:right-10 xl:right-12 z-40 max-w-[1500px] mx-auto">
               <div className="p-3.5 sm:p-4 rounded-2xl bg-surface/95 dark:bg-gray-900/95 backdrop-blur-xl border border-outline-variant/80 shadow-2xl flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className={`w-2.5 h-2.5 rounded-full ${
@@ -993,7 +993,7 @@ export default function Settings() {
                 <input
                   value={profileForm.name}
                   onChange={(e) => setProfileForm((f) => ({ ...f, name: e.target.value }))}
-                  className="app-input w-full text-[13.5px]"
+                  className="app-input w-full px-3.5 text-[13.5px]"
                 />
               </div>
 
@@ -1004,7 +1004,7 @@ export default function Settings() {
                 <input
                   value={profile.email}
                   disabled
-                  className="app-input w-full bg-surface-container-low text-secondary cursor-not-allowed text-[13.5px]"
+                  className="app-input w-full px-3.5 bg-surface-container-low text-secondary cursor-not-allowed text-[13.5px]"
                 />
                 <p className="text-[10px] text-secondary mt-1">Managed via system authentication credentials.</p>
               </div>
@@ -1017,7 +1017,7 @@ export default function Settings() {
                   value={profileForm.phone}
                   onChange={(e) => setProfileForm((f) => ({ ...f, phone: e.target.value }))}
                   placeholder="+91 98765 43210"
-                  className="app-input w-full text-[13.5px]"
+                  className="app-input w-full px-3.5 text-[13.5px]"
                 />
               </div>
 
@@ -1028,7 +1028,7 @@ export default function Settings() {
                 <input
                   value={profile.lastLoginAt ? formatDateTime(new Date(profile.lastLoginAt), timeFmt, dateFmt) : 'Current Session'}
                   disabled
-                  className="app-input w-full bg-surface-container-low text-secondary cursor-not-allowed font-mono text-[12px] tabular-nums"
+                  className="app-input w-full px-3.5 bg-surface-container-low text-secondary cursor-not-allowed font-mono text-[12px] tabular-nums"
                 />
               </div>
             </div>
@@ -1079,7 +1079,7 @@ export default function Settings() {
                   required
                   value={pwForm.currentPassword}
                   onChange={(e) => setPwForm((f) => ({ ...f, currentPassword: e.target.value }))}
-                  className="app-input w-full text-[13.5px]"
+                  className="app-input w-full px-3.5 text-[13.5px]"
                   placeholder="Enter your current password"
                 />
               </div>
@@ -1094,7 +1094,7 @@ export default function Settings() {
                   minLength={8}
                   value={pwForm.newPassword}
                   onChange={(e) => setPwForm((f) => ({ ...f, newPassword: e.target.value }))}
-                  className="app-input w-full text-[13.5px]"
+                  className="app-input w-full px-3.5 text-[13.5px]"
                   placeholder="Minimum 8 characters"
                 />
               </div>
@@ -1109,7 +1109,7 @@ export default function Settings() {
                   minLength={8}
                   value={pwForm.confirmNewPassword}
                   onChange={(e) => setPwForm((f) => ({ ...f, confirmNewPassword: e.target.value }))}
-                  className="app-input w-full text-[13.5px]"
+                  className="app-input w-full px-3.5 text-[13.5px]"
                   placeholder="Re-enter your new password"
                 />
               </div>

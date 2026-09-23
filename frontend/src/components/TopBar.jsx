@@ -285,7 +285,7 @@ export default function TopBar({ onMenuClick }) {
   }
 
   return (
-    <header className={`sticky top-0 z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-outline-variant bg-surface/90 px-3 backdrop-blur-md sm:gap-4 sm:px-6 lg:px-8 transition-all duration-300 ease-in-out ${
+    <header className={`sticky top-0 z-30 flex h-[var(--app-header-height)] shrink-0 items-center justify-between gap-2 border-b border-outline-variant bg-surface/90 px-6 sm:px-8 lg:px-10 xl:px-12 backdrop-blur-md sm:gap-4 transition-all duration-300 ease-in-out ${
       isCollapsed ? 'lg:ml-20' : 'lg:ml-64'
     }`}>
       {/* ── Left: brand (mobile only, sidebar is hidden below lg) ── */}
