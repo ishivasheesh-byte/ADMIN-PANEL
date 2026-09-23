@@ -32,5 +32,7 @@ services:
       # - key: SUPER_ADMIN_NAME        value: "Super Admin"
       # Without these, no admin user will exist and login is impossible.
       # ────────────────────────────────────────────────────────────
-      # REDIS_URL or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN
+      # REDIS_URL (or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN)
       # Set manually in Render dashboard — auto-converts to rediss:// for ioredis
+      - key: REDIS_URL
+        sync: false

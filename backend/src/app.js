@@ -132,9 +132,11 @@ app.use((req, res, next) => {
 
 // CORS: configurable via CORS_ORIGINS (comma-separated). Production defaults to
 // the real admin panel origin (admin.torkk.in). Rejected origins are logged in dev.
-const corsOrigins = process.env.CORS_ORIGINS
-  ? process.env.CORS_ORIGINS.split(",")
-      .map((s) => s.trim())
+const rawCors = (process.env.CORS_ORIGINS || "").replace(/^["']|["']$/g, "");
+const corsOrigins = rawCors
+  ? rawCors
+      .split(",")
+      .map((s) => s.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, ""))
       .filter(Boolean)
   : process.env.NODE_ENV === "production"
     ? ["https://admin.torkk.in"]
@@ -144,13 +146,25 @@ const corsOrigins = process.env.CORS_ORIGINS
         "http://localhost:5174",
       ];
 
+// Always ensure production domain is in allowed origins
+if (!corsOrigins.includes("https://admin.torkk.in")) {
+  corsOrigins.push("https://admin.torkk.in");
+}
+
 app.use(
   cors({
     origin(origin, callback) {
       // Allow non-browser clients (curl, server-to-server) and same-origin requests
-      if (!origin || corsOrigins.includes(origin) || corsOrigins.includes("*")) return callback(null, true);
-      if (process.env.NODE_ENV !== "production")
+      if (!origin || corsOrigins.includes(origin) || corsOrigins.includes("*")) {
+        return callback(null, true);
+      }
+      const cleanOrigin = origin.replace(/\/+$/, "");
+      if (corsOrigins.includes(cleanOrigin)) {
+        return callback(null, true);
+      }
+      if (process.env.NODE_ENV !== "production") {
         console.warn(`[cors] Rejected origin: ${origin}`);
+      }
       return callback(null, false);
     },
     credentials: true,

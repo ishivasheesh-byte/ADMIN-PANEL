@@ -90,13 +90,17 @@ export function AuthProvider({ children }) {
   }, []);
 
   const hasPermission = useCallback((permission) => {
-    if (!admin?.permissions) return false;
-    return admin.permissions.includes(permission);
+    if (!admin) return false;
+    if (admin.role === 'super_admin' || admin.role === 'SUPER_ADMIN') return true;
+    if (!admin.permissions) return false;
+    return admin.permissions.includes(permission) || admin.permissions.includes('*');
   }, [admin]);
 
   const hasAnyPermission = useCallback((permissions) => {
-    if (!admin?.permissions) return false;
-    return permissions.some((p) => admin.permissions.includes(p));
+    if (!admin) return false;
+    if (admin.role === 'super_admin' || admin.role === 'SUPER_ADMIN') return true;
+    if (!admin.permissions) return false;
+    return admin.permissions.includes('*') || permissions.some((p) => admin.permissions.includes(p));
   }, [admin]);
 
   const value = useMemo(() => ({

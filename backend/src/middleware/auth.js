@@ -97,7 +97,13 @@ const authorize = (...roles) => {
 
 const authorizePermission = (...requiredPermissions) => {
   return (req, res, next) => {
-    if (!req.admin || !req.admin.permissions) {
+    if (!req.admin) {
+      return res.status(401).json({ success: false, message: 'Authentication required.' });
+    }
+    if (req.admin.role === 'super_admin' || req.admin.permissions?.includes('*')) {
+      return next();
+    }
+    if (!req.admin.permissions) {
       return res.status(403).json({ success: false, message: 'No permissions loaded.' });
     }
 

@@ -54,6 +54,15 @@ module.exports = {
     COINS_ADJUST: 'coins.adjust',
     COINS_FRAUD: 'coins.fraud',
 
+    // Parcels
+    PARCELS_READ: 'parcels.read',
+    PARCELS_CREATE: 'parcels.create',
+    PARCELS_UPDATE: 'parcels.update',
+    PARCELS_CANCEL: 'parcels.cancel',
+    PARCELS_PRICING: 'parcels.pricing',
+    PARCELS_CATEGORIES: 'parcels.categories',
+    PARCELS_DISPUTES: 'parcels.disputes',
+    PARCELS_REPORTS: 'parcels.reports',
 
     // Coupons
     COUPONS_READ: 'coupons.read',
@@ -143,6 +152,8 @@ module.exports = {
         'fare.read', 'fare.update',
         'sos.manage',
         'subscriptions.read', 'subscriptions.create', 'subscriptions.update',
+        'parcels.read', 'parcels.create', 'parcels.update', 'parcels.cancel',
+        'parcels.pricing', 'parcels.categories', 'parcels.disputes', 'parcels.reports',
       ],
     },
     support_executive: {

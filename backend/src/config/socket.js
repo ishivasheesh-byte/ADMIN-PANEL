@@ -7,11 +7,16 @@ const redis = require('./redis');
 let io = null;
 
 function initSocketIO(server) {
-  const corsOrigins = process.env.CORS_ORIGINS
-    ? process.env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
+  const rawCors = (process.env.CORS_ORIGINS || '').replace(/^["']|["']$/g, '');
+  const corsOrigins = rawCors
+    ? rawCors.split(',').map((s) => s.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '')).filter(Boolean)
     : process.env.NODE_ENV === 'production'
       ? ['https://admin.torkk.in']
       : ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:5174'];
+
+  if (!corsOrigins.includes('https://admin.torkk.in')) {
+    corsOrigins.push('https://admin.torkk.in');
+  }
 
   io = new Server(server, {
     cors: {

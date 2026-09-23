@@ -15,10 +15,15 @@ function isRemoteRedisUrl(url) {
 }
 
 function resolveRedisUrl() {
+  const isCloudOrProd =
+    process.env.NODE_ENV === 'production' ||
+    process.env.RENDER === 'true' ||
+    process.env.REDIS_ALLOW_REMOTE === 'true';
+
   if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
     const host = new URL(process.env.UPSTASH_REDIS_REST_URL).hostname;
     const url = `rediss://default:${process.env.UPSTASH_REDIS_REST_TOKEN}@${host}:6379`;
-    if (process.env.NODE_ENV !== 'production' && process.env.REDIS_ALLOW_REMOTE !== 'true') {
+    if (!isCloudOrProd) {
       return null;
     }
     return url;
@@ -28,7 +33,7 @@ function resolveRedisUrl() {
     if (url.startsWith('"') && url.endsWith('"')) {
       url = url.slice(1, -1);
     }
-    if (process.env.NODE_ENV !== 'production') {
+    if (process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true') {
       try {
         const parsed = new URL(url);
         if (parsed.hostname === 'db' || parsed.hostname === 'redis') {
@@ -37,9 +42,7 @@ function resolveRedisUrl() {
         }
       } catch {}
     }
-    if (process.env.NODE_ENV !== 'production'
-      && process.env.REDIS_ALLOW_REMOTE !== 'true'
-      && isRemoteRedisUrl(url)) {
+    if (!isCloudOrProd && isRemoteRedisUrl(url)) {
       return null;
     }
     return url;
