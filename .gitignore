@@ -1,15 +1,27 @@
+# Dependencies
+node_modules/
+
+# Environment files
+.env
+.env.*
+.env.local
+!.env.example
+
+# Logs & Coverage
+*.log
+coverage/
+
+# OS & System
+.DS_Store
+Thumbs.db
+
+# Build outputs & deployments
+dist/
+build/
+generated/
+.vercel
+
+# Temporary script & data files
 branch_structure.json
 temp_auto_push.bat
 temp_interactive_push.bat
-node_modules/
-
-!.env.example
-generated/
-*.log
-.DS_Store
-coverage/
-.env
-.env.*
-!.env.example
-.vercel
-.env*
