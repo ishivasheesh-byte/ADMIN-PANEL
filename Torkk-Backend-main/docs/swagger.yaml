@@ -1,0 +1,672 @@
+basePath: /
+definitions:
+ 
+      vehicle:
+        type: string
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: REST API for Torkk customer and driver apps (auth, rides, wallet, payments,
+    K
+        "400":
+          description: Missing phone
+          schema:
+            type: string
+        "404":
+          description: Driver not found
+          schema:
+   
+          schema:
+            type: string
+      summary: Driver ride detail
+      tags:
+      - Driver Rides
+  /api/driver/send-otp:
+    post:
+      consumes:
+      - application/json
+      description: Sends OTP for driver login (same handler as customer send-otp)
+      parameters:
+      - description: Phone number
+        in: body
+        name: request
+    
+        required: true
+        schema:
+          $ref: '#/definitions/main.DriverUpdateVehicleTypeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Update vehicle type
+      tags:
+      - Driver
+  /api/driver/upload-profile-photo:
+    post:
+      consumes:
+      - application/json
+      description: Uploads a base64 profile photo for the driver
+      parameters:
+      - description: Photo payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.DriverUploadPhotoRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Upload profile photo
+      tags:
+      - Driver
+  /api/driver/verify-dl:
+    post:
+      description: Mock DL verification / OCR extraction
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Verify driving licence
+      tags:
+      - Driver Auth
+  /api/driver/verify-otp:
+    post:
+      consumes:
+      - application/json
+      description: Verifies driver OTP and returns driver session info
+      parameters:
+      - description: OTP verification payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.VerifyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/main.VerifyResponse'
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Verify driver OTP
+      tags:
+      - Driver Auth
+  /api/driver/verify-rc:
+    post:
+      description: Mock RC verification / OCR extraction
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Verify vehicle RC
+      tags:
+      - Driver Auth
+  /api/driver/wallet:
+    get:
+      description: Returns driver wallet balance and total earnings
+      parameters:
+      - description: Driver phone
+        in: query
+        name: phone
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Missing phone
+          schema:
+            type: string
+        "404":
+          description: Driver not found
+          schema:
+            type: string
+      summary: Driver wallet
+      tags:
+      - Driver
+  /api/enable-biometric:
+    post:
+      consumes:
+      - application/json
+      description: Marks biometric auth as enabled for a customer
+      parameters:
+      - description: Biometric settings
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.EnableBiometricRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "404":
+          description: User not found
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Enable biometric login
+      tags:
+      - Auth
+  /api/fcm-token:
+    post:
+      consumes:
+      - application/json
+      description: Saves or updates the FCM token for a driver or customer
+      parameters:
+      - description: FCM token details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/driver.FCMTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input data
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+        "500":
+          description: Failed to save token
+          schema:
+            type: string
+      summary: Save FCM token
+      tags:
+      - Notifications
+  /api/kyc/verify-liveness:
+    post:
+      consumes:
+      - application/json
+      description: Verifies customer selfie against Aadhaar photo via Surepass
+      parameters:
+      - description: Selfie payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.FaceVerifyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Verify face liveness
+      tags:
+      - KYC
+  /api/payments/create-order:
+    post:
+      consumes:
+      - application/json
+      description: Creates a Razorpay order for a ride payment
+      parameters:
+      - description: Order details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/payment.PaymentCreateOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Create Razorpay order
+      tags:
+      - Payments
+  /api/payments/verify:
+    post:
+      consumes:
+      - application/json
+      description: Verifies Razorpay payment signature for a ride
+      parameters:
+      - description: Payment verification payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.PaymentVerifyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Verify Razorpay payment
+      tags:
+      - Payments
+  /api/register:
+    post:
+      consumes:
+      - application/json
+      description: Registers a new customer with name, phone and gender
+      parameters:
+      - description: Registration details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.RegisterRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.RegisterResponse'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Register customer
+      tags:
+      - Auth
+  /api/ride/cancel:
+    post:
+      consumes:
+      - application/json
+      description: Cancels a ride for the customer (sets status to cancelled)
+      parameters:
+      - description: Ride cancel payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/ride.RideCancelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input or cannot cancel
+          schema:
+            type: string
+        "403":
+          description: Ride does not belong to this user
+          schema:
+            type: string
+        "404":
+          description: Ride not found
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Cancel a ride
+      tags:
+      - Ride
+  /api/ride/estimate:
+    post:
+      consumes:
+      - application/json
+      description: Estimates fare and distance for a trip
+      parameters:
+      - description: Pickup/drop and vehicle
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/ride.EstimateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Estimate ride fare
+      tags:
+      - Ride
+  /api/ride/history:
+    get:
+      description: Returns customer ride history
+      parameters:
+      - description: Customer phone
+        in: query
+        name: phone
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Missing phone
+          schema:
+            type: string
+      summary: Ride history
+      tags:
+      - Ride
+  /api/ride/match:
+    post:
+      consumes:
+      - application/json
+      description: Triggers driver matching for a requested ride
+      parameters:
+      - description: Ride ID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/ride.MatchRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Match ride to drivers
+      tags:
+      - Ride
+  /api/ride/payment:
+    post:
+      consumes:
+      - application/json
+      description: Saves UPI/transaction payment details and marks ride completed
+      parameters:
+      - description: Payment details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/ride.RidePaymentRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Record ride payment
+      tags:
+      - Ride
+  /api/ride/request:
+    post:
+      consumes:
+      - application/json
+      description: Creates a new ride request for a customer
+      parameters:
+      - description: Ride request details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/ride.RideRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Request a ride
+      tags:
+      - Ride
+  /api/ride/status:
+    get:
+      description: Returns current ride status and assigned driver details
+      parameters:
+      - description: Ride ID
+        in: query
+        name: ride_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Missing ride_id
+          schema:
+            type: string
+        "404":
+          description: Ride not found
+          schema:
+            type: string
+      summary: Get ride status
+      tags:
+      - Ride
+  /api/send-otp:
+    post:
+      consumes:
+      - application/json
+      description: Sends an OTP to the given phone number (customer or driver)
+      parameters:
+      - description: Phone number
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.OTPRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.OTPResponse'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Send OTP
+      tags:
+      - Auth
+  /api/sos:
+    post:
+      consumes:
+      - application/json
+      description: Records an SOS alert with location
+      parameters:
+      - description: SOS payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.SOSRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Trigger SOS
+      tags:
+      - Safety
+  /api/users/current-location:
+    patch:
+      consumes:
+      - application/json
+      description: Updates the customer's current location
+      parameters:
+      - description: Location payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/main.UpdateLocationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/main.JSONObject'
+        "400":
+          description: Invalid input
+          schema:
+            type: string
+        "405":
+          description: Method not allowed
+          schema:
+            typ
+          description: Method not allowed
+          schema:
+            type: string
+      summary: Verify wallet top-up
+      tags:
+      - Wallet
+schemes:
+- http
+swagger: "2.0"

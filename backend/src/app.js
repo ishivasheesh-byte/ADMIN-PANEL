@@ -2,6 +2,7 @@ const path = require("path");
 require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 
 // Docker Compose uses `db`; local PostgreSQL is exposed on localhost.
+// Admin backend server entry point
 if (process.env.DATABASE_URL) {
   let rawDatabaseUrl = process.env.DATABASE_URL.trim();
   if (rawDatabaseUrl.startsWith("DATABASE_URL=")) {
