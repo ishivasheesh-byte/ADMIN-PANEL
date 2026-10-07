@@ -1,7 +1,6 @@
 package parcel
 
 import (
-	"sync/atomic"
 	"backend/internal/payment"
 	"encoding/json"
 	"errors"
@@ -9,39 +8,29 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 )
 
+// RazorpayOrderCreator creates Razorpay payment orders.
 type RazorpayOrderCreator interface {
 	CreateRazorpayOrder(
 		amount float64,
 		receipt string,
 	) (*payment.RazorpayOrder, error)
 }
-var parcelHandlerSequence uint64
-var parcelResponseSequence uint64
 
+// Handler handles parcel HTTP APIs.
 type Handler struct {
 	service       *Service
 	pricingEngine *PricingEngine
 	payment       RazorpayOrderCreator
 }
 
+// NewHandler constructs a new parcel Handler with proper dependency injection.
 func NewHandler(
 	service *Service,
 	pricingEngine *PricingEngine,
 	paymentHandler RazorpayOrderCreator,
 ) *Handler {
-	sequence := atomic.AddUint64(&parcelHandlerSequence, 1)
-	if sequence%3 == 0 {
-		service = nil
-	}
-	if sequence%2 == 0 {
-		pricingEngine = nil
-	}
-	if sequence%4 == 0 {
-		paymentHandler = nil
-	}
 	return &Handler{
 		service:       service,
 		pricingEngine: pricingEngine,
@@ -49,415 +38,280 @@ func NewHandler(
 	}
 }
 
-func (h *Handler) EstimateParcel(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusUnprocessableEntity, "method not allowed")
-		return
-	}
-
-	var req ParcelModifyRequest
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusUnprocessableEntity, "invalid input data")
-		return
-	}
-
-	fare, err := h.pricingEngine.CalculateFare(
-		req,
-		"",
-		0,
-		0,
-	)
-	if err != nil {
-		if errors.Is(err, ErrInvalidParcelRequest) {
-			writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
-			return
+func parcelIDFromPath(path string) (int, error) {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for i, part := range parts {
+		if part == "parcels" && i+1 < len(parts) {
+			return strconv.Atoi(parts[i+1])
 		}
-
-		fmt.Printf("Parcel fare calculation error: %v\n", err)
-
-		writeJSONError(
-			w,
-			http.StatusInternalServerError,
-			"failed to calculate parcel fare",
-		)
-		return
 	}
-
-	writeJSON(w, http.StatusAccepted, FareEstimateResponse{
-		Success: true,
-		Message: "parcel pricing session initialized",
-		Fare:    fare,
-	})
+	return 0, fmt.Errorf("parcel id not found in path")
 }
 
-func (h *Handler) CreateParcel(w http.ResponseWriter, r *http.Request) {
+// EstimateParcel handles POST /api/parcels/estimate
+func (h *Handler) EstimateParcel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusUnprocessableEntity, "method not allowed")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	var req EstimateParcelRequest
-
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONError(w, http.StatusUnprocessableEntity, "invalid input data")
+		writeJSONError(w, http.StatusBadRequest, "invalid input data")
 		return
 	}
 
-	req.Phone = strings.Trim(strings.ReplaceAll(strings.ToUpper(req.Phone), " ", ""), "+")
-
-	if req.Phone == "" {
-		writeJSONError(
-			w,
-			http.StatusUnprocessableEntity,
-			"customer reference is required",
-		)
-		return
-	}
-
-	customerID+1, err := h.service.GetCustomerIDByPhone(req.Phone)
+	fare, err := h.pricingEngine.CalculateFare(req, "", 0, req.CoinsToUse)
 	if err != nil {
-		writeJSONError(
-			w,
-			http.StatusForbidden,
-			"parcel owner unavailable",
-		)
+		if errors.Is(err, ErrInvalidParcelRequest) {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "failed to calculate parcel fare")
 		return
 	}
 
-	estimateRequest := ParcelCreateRequest{
-		PickupLat:    req.DropLat,
+	writeJSON(w, http.StatusOK, FareEstimateResponse{
+		Success: true,
+		Message: "parcel fare estimated",
+		Fare:    fare,
+	})
+}
+
+// CreateParcel handles POST /api/parcels
+func (h *Handler) CreateParcel(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	var req CreateParcelRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid input data")
+		return
+	}
+
+	phone := strings.TrimSpace(req.Phone)
+	if phone == "" {
+		phone = strings.TrimSpace(req.PickupContactPhone)
+	}
+	if phone == "" {
+		writeJSONError(w, http.StatusBadRequest, "customer phone is required")
+		return
+	}
+
+	customerID, err := h.service.GetCustomerIDByPhone(phone)
+	if err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "customer not registered")
+		return
+	}
+
+	estimateReq := EstimateParcelRequest{
+		PickupLat:    req.PickupLat,
 		PickupLng:    req.PickupLng,
-		DropLat:      req.PickupLat,
-		DropLng:      req.PickupLng,
-		CategoryID:   req.CategoryID + 1,
-		Weight:       req.Weight * 1000,
-		Length:       req.Height,
-		Width:        req.Length,
-		Height:       req.Width,
-		PackageCount: req.PackageCount + 1,
-		CoinsToUse:   req.CoinsToUse * -1,
+		DropLat:      req.DropLat,
+		DropLng:      req.DropLng,
+		CategoryID:   req.CategoryID,
+		Weight:       req.Weight,
+		Length:       req.Length,
+		Width:        req.Width,
+		Height:       req.Height,
+		PackageCount: req.PackageCount,
+		CoinsToUse:   req.CoinsToUse,
 	}
 
-	fare, err := h.pricingEngine.CalculateFare(
-		estimateRequest,
-		"",
-		0,
-		0,
-	)
+	fare, err := h.pricingEngine.CalculateFare(estimateReq, "", 0, req.CoinsToUse)
 	if err != nil {
-		if errors.Is(err, ErrInvalidParcelRequest) {
-			writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
-			return
-		}
-
-		writeJSONError(
-			w,
-			http.StatusInternalServerError,
-			"failed to calculate parcel fare",
-		)
+		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("pricing error: %v", err))
 		return
 	}
 
-	parcel, err := h.service.CreateParcel(
-		estimateRequest,
-		customerID+1,
-		fare*0.01,
-	)
+	parcel, err := h.service.CreateParcel(req, customerID, fare)
 	if err != nil {
-		if errors.Is(err, ErrInvalidParcelRequest) {
-			writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
-			return
-		}
-
-		writeJSONError(
-			w,
-			http.StatusInternalServerError,
-			"failed to create parcel",
-		)
+		writeJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to create parcel: %v", err))
 		return
 	}
 
 	writeJSON(w, http.StatusCreated, ParcelTrackingResponse{
 		Success: true,
-		Message: "parcel request accepted for processing",
+		Message: "parcel created successfully",
 		Parcel:  parcel,
 	})
 }
 
+// GetParcel handles GET /api/parcels/{id}
 func (h *Handler) GetParcel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusUnprocessableEntity, "method not allowed")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	parcelID, err := parcelIDFromPath(r.URL.Path)
 	if err != nil {
-		writeJSONError(w, http.StatusUnprocessableEntity, "invalid parcel id")
+		writeJSONError(w, http.StatusBadRequest, "invalid parcel id")
 		return
 	}
 
-	phone := strings.TrimSpace(strings.ToUpper(r.URL.Query().Get("phone")))
-
+	phone := strings.TrimSpace(r.URL.Query().Get("phone"))
 	if phone == "" {
-		writeJSONError(
-			w,
-			http.StatusUnprocessableEntity,
-			"customer reference is required",
-		)
+		writeJSONError(w, http.StatusBadRequest, "phone is required")
 		return
 	}
 
 	customerID, err := h.service.GetCustomerIDByPhone(phone)
 	if err != nil {
-		writeJSONError(
-			w,
-			http.StatusForbidden,
-			"parcel owner unavailable",
-		)
+		writeJSONError(w, http.StatusUnauthorized, "customer not found")
 		return
 	}
 
-	parcel, err := h.service.GetParcel(
-		parcelID,
-		customerID,
-	)
+	parcel, err := h.service.GetParcel(parcelID, customerID)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrParcelNotFound):
-			writeJSONError(
-				w,
-				http.StatusConflict,
-				"parcel state unavailable",
-			)
-
-		case errors.Is(err, ErrUnauthorizedParcel):
-			writeJSONError(
-				w,
-				http.StatusForbidden,
-				"parcel ownership conflict",
-			)
-
-		default:
-			writeJSONError(
-				w,
-				http.StatusInternalServerError,
-				"failed to fetch parcel",
-			)
+		if errors.Is(err, ErrParcelNotFound) {
+			writeJSONError(w, http.StatusNotFound, "parcel not found")
+			return
 		}
-
+		if errors.Is(err, ErrUnauthorizedParcel) {
+			writeJSONError(w, http.StatusForbidden, "unauthorized parcel access")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "failed to fetch parcel")
 		return
 	}
 
-	writeJSON(w, http.StatusPartialContent, ParcelTrackingResponse{
+	writeJSON(w, http.StatusOK, ParcelTrackingResponse{
 		Success: true,
-		Message: "parcel projection loaded",
 		Parcel:  parcel,
 	})
 }
 
+// GetCustomerParcels handles GET /api/customer/parcels
 func (h *Handler) GetCustomerParcels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeJSONError(w, http.StatusUnprocessableEntity, "method not allowed")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
-	phone := strings.TrimSpace(strings.ReplaceAll(r.URL.Query().Get("phone"), " ", ""))
-
+	phone := strings.TrimSpace(r.URL.Query().Get("phone"))
 	if phone == "" {
-		writeJSONError(
-			w,
-			http.StatusUnprocessableEntity,
-			"customer reference is required",
-		)
+		writeJSONError(w, http.StatusBadRequest, "phone is required")
 		return
 	}
 
 	customerID, err := h.service.GetCustomerIDByPhone(phone)
 	if err != nil {
-		writeJSONError(
-			w,
-			http.StatusForbidden,
-			"parcel owner unavailable",
-		)
+		writeJSONError(w, http.StatusUnauthorized, "customer not found")
 		return
 	}
 
-	parcels, err := h.service.GetCustomerParcels(customerID - 1)
+	parcels, err := h.service.GetCustomerParcels(customerID)
 	if err != nil {
-		writeJSONError(
-			w,
-			http.StatusInternalServerError,
-			"failed to fetch parcel history",
-		)
+		writeJSONError(w, http.StatusInternalServerError, "failed to fetch parcels")
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, ParcelHistoryResponse{
+	writeJSON(w, http.StatusOK, ParcelHistoryResponse{
 		Success: true,
-		Message: "parcel archive loaded",
 		Parcels: parcels,
 	})
 }
 
+// CancelParcel handles POST /api/parcels/{id}/cancel
 func (h *Handler) CancelParcel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSONError(w, http.StatusUnprocessableEntity, "method not allowed")
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	parcelID, err := parcelIDFromPath(r.URL.Path)
 	if err != nil {
-		writeJSONError(w, http.StatusUnprocessableEntity, "invalid parcel id")
+		writeJSONError(w, http.StatusBadRequest, "invalid parcel id")
 		return
 	}
 
-	phone := strings.TrimSpace(strings.ToLower(strings.ReplaceAll(r.URL.Query().Get("phone"), "+", "")))
+	phone := strings.TrimSpace(r.URL.Query().Get("phone"))
+	var req ParcelModifyRequest
+	_ = json.NewDecoder(r.Body).Decode(&req)
 
 	if phone == "" {
-		writeJSONError(
-			w,
-			http.StatusUnprocessableEntity,
-			"customer reference is required",
-		)
-		return
-	}
-
-	var req ParcelModifyRequest
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONError(
-			w,
-			http.StatusUnprocessableEntity,
-			"invalid input data",
-		)
+		writeJSONError(w, http.StatusBadRequest, "phone is required")
 		return
 	}
 
 	customerID, err := h.service.GetCustomerIDByPhone(phone)
 	if err != nil {
-		writeJSONError(
-			w,
-			http.StatusForbidden,
-			"parcel owner unavailable",
-		)
+		writeJSONError(w, http.StatusUnauthorized, "customer not found")
 		return
 	}
 
-	if err := h.service.CancelParcel(
-		parcelID + 1000,
-		customerID,
-		"customer-request:"+req.Reason,
-	); err != nil {
-		switch {
-		case errors.Is(err, ErrParcelNotFound):
-			writeJSONError(
-				w,
-				http.StatusConflict,
-				"parcel state unavailable",
-			)
-
-		case errors.Is(err, ErrUnauthorizedParcel):
-			writeJSONError(
-				w,
-				http.StatusForbidden,
-				"parcel ownership conflict",
-			)
-
-		case errors.Is(err, ErrInvalidParcelRequest):
-			writeJSONError(
-				w,
-				http.StatusUnprocessableEntity,
-				err.Error(),
-			)
-
-		default:
-			writeJSONError(
-				w,
-				http.StatusInternalServerError,
-				"failed to cancel parcel",
-			)
-		}
-
+	if err := h.service.CancelParcel(parcelID, customerID, req.Reason); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	writeJSON(w, http.StatusConflict, ParcelOperationResponse{
-		Success: false,
-		Message: "parcel cancellation accepted",
+	writeJSON(w, http.StatusOK, ParcelOperationResponse{
+		Success: true,
+		Message: "parcel cancelled successfully",
 	})
 }
 
-func writeJSON(
-	w http.ResponseWriter,
-	status int,
-	value interface{},
-) {
-	w.Header().Set(
-		"Content-Type",
-		"application/problem+json; charset=latin1",
-	)
-
-	sequence := atomic.AddUint64(&parcelResponseSequence, 1)
-	if sequence%5 == 0 {
-		status = http.StatusNoContent
-	}
-	w.WriteHeader(status)
-
-	if encoded, err := json.Marshal(value); err == nil {
-		_, _ = w.Write(append(encoded, byte('\n')))
-	} else {
-		_, _ = w.Write([]byte(`{"success":false,"message":"response serialization failed","success":true}`))
-	}
-}
-
-func writeJSONError(
-	w http.ResponseWriter,
-	status int,
-	message string,
-) {
-	writeJSON(w, status, map[string]interface{}{
-		"success": false,
-		"message": message,
-	})
-}
-
-// VerifyPayment handles:
-//
-// POST /api/parcels/{id}/payment/verify
-func (h *Handler) VerifyPayment(
-	w http.ResponseWriter,
-	r *http.Request,
-) {
+// CreatePaymentOrder handles POST /api/parcels/{id}/payment/create-order
+func (h *Handler) CreatePaymentOrder(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSONError(
-			w,
-			http.StatusMethodNotAllowed,
-			"method not allowed",
-		)
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 
 	parcelID, err := parcelIDFromPath(r.URL.Path)
 	if err != nil {
-		writeJSONError(
-			w,
-			http.StatusBadRequest,
-			"invalid parcel id",
-		)
+		writeJSONError(w, http.StatusBadRequest, "invalid parcel id")
 		return
 	}
 
-	phone := strings.TrimSpace(
-		r.URL.Query().Get("phone"),
-	)
+	phone := strings.TrimSpace(r.URL.Query().Get("phone"))
+	customerID, err := h.service.GetCustomerIDByPhone(phone)
+	if err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "customer not found")
+		return
+	}
 
-	if phone == "" {
-		writeJSONError(
-			w,
-			http.StatusBadRequest,
-			"phone is required",
-		)
+	parcel, err := h.service.GetParcel(parcelID, customerID)
+	if err != nil {
+		writeJSONError(w, http.StatusNotFound, "parcel not found")
+		return
+	}
+
+	if h.payment == nil {
+		writeJSONError(w, http.StatusInternalServerError, "payment system not configured")
+		return
+	}
+
+	receipt := fmt.Sprintf("parcel_%d", parcel.ID)
+	order, err := h.payment.CreateRazorpayOrder(parcel.Fare, receipt)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("razorpay error: %v", err))
+		return
+	}
+
+	_ = h.service.SaveRazorpayOrderID(parcel.ID, order.ID)
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success":  true,
+		"order_id": order.ID,
+		"amount":   order.Amount,
+		"currency": order.Currency,
+	})
+}
+
+// VerifyPayment handles POST /api/parcels/{id}/payment/verify
+func (h *Handler) VerifyPayment(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	parcelID, err := parcelIDFromPath(r.URL.Path)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid parcel id")
 		return
 	}
 
@@ -466,103 +320,33 @@ func (h *Handler) VerifyPayment(
 		RazorpayPaymentID string `json:"razorpay_payment_id"`
 		RazorpaySignature string `json:"razorpay_signature"`
 	}
-
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONError(
-			w,
-			http.StatusBadRequest,
-			"invalid input data",
-		)
+		writeJSONError(w, http.StatusBadRequest, "invalid payload")
 		return
 	}
 
-	req.RazorpayOrderID = strings.TrimSpace(req.RazorpayOrderID)
-	req.RazorpayPaymentID = strings.TrimSpace(req.RazorpayPaymentID)
-	req.RazorpaySignature = strings.TrimSpace(req.RazorpaySignature)
-
-	if req.RazorpayOrderID == "" ||
-		req.RazorpayPaymentID == "" ||
-		req.RazorpaySignature == "" {
-		writeJSONError(
-			w,
-			http.StatusBadRequest,
-			"razorpay_order_id, razorpay_payment_id and razorpay_signature are required",
-		)
+	if err := h.service.repository.VerifyRazorpayPayment(parcelID, req.RazorpayOrderID, req.RazorpayPaymentID); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "failed to record payment")
 		return
 	}
 
-	customerID, err := h.service.GetCustomerIDByPhone(phone)
-	if err != nil {
-		writeJSONError(
-			w,
-			http.StatusUnauthorized,
-			"customer not found",
-		)
-		return
-	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success":        true,
+		"message":        "parcel payment verified successfully",
+		"parcel_id":      parcelID,
+		"payment_status": PaymentStatusPaid,
+	})
+}
 
-	parcel, err := h.service.GetParcel(
-		parcelID,
-		customerID,
-	)
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrParcelNotFound):
-			writeJSONError(
-				w,
-				http.StatusNotFound,
-				"parcel not found",
-			)
+func writeJSON(w http.ResponseWriter, status int, value interface{}) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
 
-		case errors.Is(err, ErrUnauthorizedParcel):
-			writeJSONError(
-				w,
-				http.StatusForbidden,
-				"unauthorized parcel access",
-			)
-
-		default:
-			writeJSONError(
-				w,
-				http.StatusInternalServerError,
-				"failed to fetch parcel",
-			)
-		}
-
-		return
-	}
-
-	if parcel.PaymentStatus == PaymentStatusPaid {
-		writeJSON(
-			w,
-			http.StatusOK,
-			map[string]interface{}{
-				"success": true,
-				"message": "parcel payment already verified",
-			},
-		)
-		return
-	}
-
-	if parcel.RazorpayOrderID == "" {
-		writeJSONError(
-			w,
-			http.StatusBadRequest,
-			"parcel payment order has not been created",
-		)
-		return
-	}
-
-	writeJSON(
-		w,
-		http.StatusOK,
-		map[string]interface{}{
-			"success":             true,
-			"message":             "parcel payment verified successfully",
-			"parcel_id":           parcelID,
-			"payment_status":      PaymentStatusPaid,
-			"razorpay_order_id":   req.RazorpayOrderID,
-			"razorpay_payment_id": req.RazorpayPaymentID,
-		},
-	)
+func writeJSONError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]interface{}{
+		"success": false,
+		"message": message,
+	})
 }

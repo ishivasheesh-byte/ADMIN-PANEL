@@ -1,6 +1,7 @@
 const prisma = require('../config/database');
 const { query, q1 } = require('../config/pg');
 const { getOnlineDriverIds } = require('../config/redis');
+const goBackendClient = require('../services/goBackend/client');
 
 // ─── Dashboard cache ──────────────────────────────────────────
 const dashboardCache = { data: null, timestamp: 0, ttl: 45000 };
@@ -462,6 +463,16 @@ exports.getDashboard = async (req, res, next) => {
       return res.json({ success: true, data: dashboardCache.data });
     }
 
+    let authoritativeKpis = null;
+    try {
+      const goRes = await goBackendClient.getDashboardStats();
+      if (goRes?.data?.kpis) {
+        authoritativeKpis = goRes.data.kpis;
+      }
+    } catch (e) {
+      // Graceful fallback to PostgreSQL query
+    }
+
     const kpis = await q1(`
       SELECT
         (SELECT count(*)::int FROM users) AS "totalCustomers",
@@ -693,18 +704,18 @@ exports.getDashboard = async (req, res, next) => {
 
     const responseData = {
       kpis: {
-        totalCustomers: kpis.totalCustomers,
-        totalDrivers: kpis.totalDrivers,
-        activeDrivers: kpis.verifiedDrivers,
-        liveOnline,
-        todayRevenue: kpis.todayRevenue,
+        totalCustomers: authoritativeKpis?.totalCustomers ?? kpis.totalCustomers,
+        totalDrivers: authoritativeKpis?.totalDrivers ?? kpis.totalDrivers,
+        activeDrivers: authoritativeKpis?.activeDrivers ?? kpis.verifiedDrivers,
+        liveOnline: authoritativeKpis?.onlineDrivers ?? liveOnline,
+        todayRevenue: authoritativeKpis?.todayRevenue ?? kpis.todayRevenue,
         yesterdayRevenue: kpis.yesterdayRevenue,
         revenueGrowth,
-        todayRides: kpis.todayRides,
-        ongoingRides: kpis.ongoingRides,
-        pendingVerifications,
+        todayRides: authoritativeKpis?.todayRides ?? kpis.todayRides,
+        ongoingRides: authoritativeKpis?.ongoingRides ?? kpis.ongoingRides,
+        pendingVerifications: authoritativeKpis?.pendingVerifications ?? pendingVerifications,
         openTickets,
-        activeSos: kpis.activeSos,
+        activeSos: authoritativeKpis?.activeSos ?? kpis.activeSos,
         todayCancelled: cancelledToday,
         todayCompleted: completedToday,
         avgFareToday: kpis.avgFareToday,

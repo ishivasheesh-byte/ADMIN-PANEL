@@ -70,6 +70,16 @@ export default function ParcelDisputes() {
     fetchDisputes();
   }, [fetchDisputes]);
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setSelectedDispute(null);
+    };
+    if (selectedDispute) {
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }
+  }, [selectedDispute]);
+
   const handleOpenReview = (dispute, e) => {
     e?.stopPropagation();
     setSelectedDispute(dispute);
@@ -594,10 +604,10 @@ export default function ParcelDisputes() {
                 <button
                   type="submit"
                   disabled={resolving}
-                  className={`px-5 py-2 text-xs font-bold rounded-xl text-white shadow-soft flex items-center gap-1.5 ${
+                  className={`app-button px-5 py-2 text-xs font-bold rounded-xl text-white shadow-soft flex items-center gap-1.5 transition-all ${
                     resolutionAction === 'reject'
-                      ? 'bg-rose-600 hover:bg-rose-700'
-                      : 'brand-gradient hover:opacity-95'
+                      ? 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800'
+                      : 'app-button-primary'
                   }`}
                 >
                   {resolving ? (

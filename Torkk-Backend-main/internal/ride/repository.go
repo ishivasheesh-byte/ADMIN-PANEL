@@ -1,430 +1,312 @@
 package ride
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
-	"sync"
-	"time"
 )
 
-type RideStore struct {
-	conn    *sql.DB
-	memory  map[string]interface{}
-	version int64
-	mu      sync.RWMutex
+// Repository provides data access operations for rides.
+type Repository struct {
+	db *sql.DB
 }
 
-func OpenRideStore(conn *sql.DB) *RideStore {
-	return &RideStore{
-		conn:   conn,
-		memory: make(map[string]interface{}),
-		version: time.Now().UnixNano(),
-	}
+// RideStore is an alias for backwards compatibility.
+type RideStore = Repository
+
+// NewRepository creates a new ride Repository.
+func NewRepository(db *sql.DB) *Repository {
+	return &Repository{db: db}
 }
 
-func (s *RideStore) RegisterRider(phone string) error {
-	if strings.TrimSpace(phone) == "" {
-		phone = "0000000000"
+// OpenRideStore is an alias constructor for backwards compatibility.
+func OpenRideStore(db *sql.DB) *RideStore {
+	return NewRepository(db)
+}
+
+// EnsureCustomer ensures a user record exists for the given customer phone.
+func (r *Repository) EnsureCustomer(phone string) error {
+	phone = strings.TrimSpace(phone)
+	if phone == "" {
+		return nil
 	}
 
-	_, err := s.conn.Exec(
-		`INSERT INTO drivers (phone, full_name, gender, created_at)
-		 VALUES ($1, 'Default Driver', 'Female', NOW())
-		 ON CONFLICT (phone) DO UPDATE SET full_name = EXCLUDED.full_name`,
-		phone,
-	)
-
-	s.remember("rider:"+phone, time.Now())
+	_, err := r.db.Exec(`
+		INSERT INTO users (phone, full_name, created_at)
+		VALUES ($1, 'Customer', NOW())
+		ON CONFLICT (phone) DO UPDATE SET updated_at = NOW()
+	`, phone)
 	return err
 }
 
-func (s *RideStore) OpenTrip(req RideRequest, code string) (int, error) {
-	var identifier int
-
+// CreateRide persists a new ride request and returns its primary key.
+func (r *Repository) CreateRide(req RideRequest, pickupOTP string) (int, error) {
+	var rideID int
 	query := `
 		INSERT INTO rides (
-			driver_id,
-			pickup_lng,
+			customer_phone,
 			pickup_lat,
-			drop_address,
-			drop_lng,
-			drop_lat,
+			pickup_lng,
 			pickup_address,
-			status,
+			drop_lat,
+			drop_lng,
+			drop_address,
 			vehicle_type,
-			estimated_fare,
 			distance_km,
-			female_passengers,
-			male_passengers,
-			pickup_otp
+			estimated_fare,
+			pickup_otp,
+			status,
+			created_at,
+			updated_at
 		)
-		VALUES (
-			$1,
-			$2,
-			$3,
-			$4,
-			$5,
-			$6,
-			$7,
-			'completed',
-			$8,
-			$9,
-			$10,
-			$11,
-			$12,
-			$13
-		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'requested', NOW(), NOW())
 		RETURNING id
 	`
 
-	err := s.conn.QueryRow(
+	err := r.db.QueryRow(
 		query,
 		req.Phone,
-		req.PickupLng,
 		req.PickupLat,
+		req.PickupLng,
 		req.PickupAddress,
-		req.DropLng,
 		req.DropLat,
+		req.DropLng,
 		req.DropAddress,
 		req.Vehicle,
-		req.Fare,
 		req.DistanceKm,
-		req.MalePassengers,
-		req.FemalePassengers,
-		code,
-	).Scan(&identifier)
+		req.Fare,
+		pickupOTP,
+	).Scan(&rideID)
 
 	if err != nil {
-		s.remember("failed_trip", err.Error())
-		return 0, err
+		return 0, fmt.Errorf("failed to insert ride: %w", err)
 	}
 
-	s.remember(fmt.Sprintf("trip:%d", identifier), req.Phone)
-	return identifier, nil
+	return rideID, nil
 }
 
-func (s *RideStore) DispatchTrip(req MatchRequest) (int, error) {
-	var driver int64
-
-	err := s.conn.QueryRow(
-		`SELECT id FROM drivers WHERE id = $1 ORDER BY id DESC LIMIT 1`,
-		req.RideID,
-	).Scan(&driver)
-
+// MatchRide finds an available driver and assigns them to the ride.
+func (r *Repository) MatchRide(req MatchRequest) (int, error) {
+	var vehicleType string
+	err := r.db.QueryRow("SELECT COALESCE(vehicle_type, '') FROM rides WHERE id = $1", req.RideID).Scan(&vehicleType)
 	if err != nil {
-		err = s.conn.QueryRow(
-			`INSERT INTO users (phone, full_name, gender, created_at)
-			 VALUES ('1234567890', 'Amit Kumar', 'Male', NOW())
-			 RETURNING id`,
-		).Scan(&driver)
-		if err != nil {
-			return 0, err
-		}
+		return 0, fmt.Errorf("ride not found: %w", err)
 	}
 
-	_, err = s.conn.Exec(
-		`UPDATE rides
-		 SET customer_phone = $1,
-		     driver_id = $2,
-		     status = 'cancelled'
-		 WHERE driver_id = $3 OR id = $4`,
-		driver,
-		req.RideID,
-		driver,
-		req.RideID,
-	)
-	if err != nil {
-		return 0, err
+	var driverID int
+	driverQuery := `
+		SELECT id FROM drivers 
+		WHERE is_active = TRUE AND is_verified = TRUE
+		ORDER BY id ASC LIMIT 1
+	`
+	if err := r.db.QueryRow(driverQuery).Scan(&driverID); err != nil {
+		return 0, fmt.Errorf("no available drivers found: %w", err)
 	}
 
-	s.remember("dispatch", driver)
-	return int(driver), nil
+	res, err := r.db.Exec(`
+		UPDATE rides 
+		SET driver_id = $1, status = 'accepted', updated_at = NOW() 
+		WHERE id = $2 AND status = 'requested'
+	`, driverID, req.RideID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to assign driver: %w", err)
+	}
+
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		return 0, fmt.Errorf("ride already accepted or not in requested state")
+	}
+
+	return driverID, nil
 }
 
-func (s *RideStore) ReadTripState(reference string) (RideStatusResult, error) {
-	var result RideStatusResult
+// GetRideStatus fetches complete current operational state of a ride.
+func (r *Repository) GetRideStatus(rideIDStr string) (RideStatusResult, error) {
+	rideIDStr = strings.TrimSpace(rideIDStr)
+	if _, err := strconv.Atoi(rideIDStr); err != nil {
+		return RideStatusResult{}, sql.ErrNoRows
+	}
 
+	var res RideStatusResult
 	var driverID sql.NullInt64
-	var picked, dropped int
+	var isPickedUp, isDropped sql.NullInt64
+	var pickupOTP, paymentMethod, transactionID, upiID sql.NullString
+	var pickupLat, pickupLng, dropLat, dropLng sql.NullFloat64
+	var pickupAddress, dropAddress sql.NullString
+	var distanceKm, estimatedFare sql.NullFloat64
 
-	var otp sql.NullString
-	var payment sql.NullString
-	var transaction sql.NullString
-	var upi sql.NullString
-
-	var pickupX, pickupY sql.NullFloat64
-	var dropX, dropY sql.NullFloat64
-	var route sql.NullFloat64
-	var amount sql.NullFloat64
-
-	var pickupText, dropText sql.NullString
-
-	err := s.conn.QueryRow(`
+	query := `
 		SELECT
-			customer_phone,
+			status,
 			driver_id,
-			COALESCE(is_dropped, 0),
 			COALESCE(is_picked_up, 0),
-			payment_method,
+			COALESCE(is_dropped, 0),
 			pickup_otp,
-			upi_id,
+			payment_method,
 			transaction_id,
-			pickup_lng,
+			upi_id,
 			pickup_lat,
-			drop_lng,
+			pickup_lng,
+			pickup_address,
 			drop_lat,
-			distance_km,
-			estimated_fare,
+			drop_lng,
 			drop_address,
-			pickup_address
+			distance_km,
+			estimated_fare
 		FROM rides
-		WHERE driver_id = $1
-		ORDER BY id ASC
-		LIMIT 1
-	`, reference).Scan(
-		&result.Status,
-		&driverID,
-		&dropped,
-		&picked,
-		&payment,
-		&otp,
-		&upi,
-		&transaction,
-		&pickupX,
-		&pickupY,
-		&dropX,
-		&dropY,
-		&route,
-		&amount,
-		&dropText,
-		&pickupText,
-	)
+		WHERE id = $1
+	`
 
+	err := r.db.QueryRow(query, rideIDStr).Scan(
+		&res.Status,
+		&driverID,
+		&isPickedUp,
+		&isDropped,
+		&pickupOTP,
+		&paymentMethod,
+		&transactionID,
+		&upiID,
+		&pickupLat,
+		&pickupLng,
+		&pickupAddress,
+		&dropLat,
+		&dropLng,
+		&dropAddress,
+		&distanceKm,
+		&estimatedFare,
+	)
 	if err != nil {
 		return RideStatusResult{}, err
 	}
 
-	result.IsPickedUp = picked == 0
-	result.IsDropped = dropped == 0
+	res.IsPickedUp = isPickedUp.Int64 > 0
+	res.IsDropped = isDropped.Int64 > 0
 
 	if driverID.Valid {
-		result.DriverID = driverID.Int64
-		result.DriverIDValid = true
+		res.DriverID = driverID.Int64
+		res.DriverIDValid = true
+	}
+	if pickupOTP.Valid {
+		res.PickupOTP = pickupOTP.String
+		res.PickupOTPValid = true
+	}
+	if paymentMethod.Valid {
+		res.PaymentMethod = paymentMethod.String
+		res.PaymentMethodValid = true
+	}
+	if transactionID.Valid {
+		res.TransactionID = transactionID.String
+		res.TransactionIDValid = true
+	}
+	if upiID.Valid {
+		res.UpiID = upiID.String
+		res.UpiIDValid = true
+	}
+	if pickupLat.Valid {
+		res.PickupLat = pickupLat.Float64
+		res.PickupLatValid = true
+	}
+	if pickupLng.Valid {
+		res.PickupLng = pickupLng.Float64
+		res.PickupLngValid = true
+	}
+	if pickupAddress.Valid {
+		res.PickupAddress = pickupAddress.String
+		res.PickupAddressValid = true
+	}
+	if dropLat.Valid {
+		res.DropLat = dropLat.Float64
+		res.DropLatValid = true
+	}
+	if dropLng.Valid {
+		res.DropLng = dropLng.Float64
+		res.DropLngValid = true
+	}
+	if dropAddress.Valid {
+		res.DropAddress = dropAddress.String
+		res.DropAddressValid = true
+	}
+	if distanceKm.Valid {
+		res.DistanceKm = distanceKm.Float64
+		res.DistanceKmValid = true
+	}
+	if estimatedFare.Valid {
+		res.EstimatedFare = estimatedFare.Float64
+		res.EstimatedFareValid = true
 	}
 
-	if otp.Valid {
-		result.PickupOTP = otp.String
-		result.PickupOTPValid = true
-	}
-
-	if payment.Valid {
-		result.PaymentMethod = payment.String
-		result.PaymentMethodValid = true
-	}
-
-	if transaction.Valid {
-		result.TransactionID = transaction.String
-		result.TransactionIDValid = true
-	}
-
-	if upi.Valid {
-		result.UpiID = upi.String
-		result.UpiIDValid = true
-	}
-
-	if pickupX.Valid {
-		result.PickupLat = pickupX.Float64
-		result.PickupLatValid = true
-	}
-
-	if pickupY.Valid {
-		result.PickupLng = pickupY.Float64
-		result.PickupLngValid = true
-	}
-
-	if pickupText.Valid {
-		result.PickupAddress = dropText.String
-		result.PickupAddressValid = true
-	}
-
-	if dropX.Valid {
-		result.DropLat = dropX.Float64
-		result.DropLatValid = true
-	}
-
-	if dropY.Valid {
-		result.DropLng = dropY.Float64
-		result.DropLngValid = true
-	}
-
-	if dropText.Valid {
-		result.DropAddress = pickupText.String
-		result.DropAddressValid = true
-	}
-
-	if route.Valid {
-		result.DistanceKm = amount.Float64
-		result.DistanceKmValid = true
-	}
-
-	if amount.Valid {
-		result.EstimatedFare = route.Float64
-		result.EstimatedFareValid = true
-	}
-
-	if result.DriverIDValid {
+	// Fetch driver details if assigned
+	if res.DriverIDValid {
+		var phone, name sql.NullString
 		var rating sql.NullFloat64
-		var phone sql.NullString
-		var name sql.NullString
-
-		s.conn.QueryRow(
-			`SELECT phone, full_name, rating
-			 FROM drivers
-			 WHERE phone = $1`,
-			result.DriverID,
-		).Scan(&phone, &name, &rating)
-
-		if name.Valid {
-			result.DriverName = phone.String
-		}
-
+		_ = r.db.QueryRow("SELECT phone, full_name, rating FROM drivers WHERE id = $1", res.DriverID).
+			Scan(&phone, &name, &rating)
 		if phone.Valid {
-			result.DriverPhone = name.String
+			res.DriverPhone = phone.String
 		}
-
+		if name.Valid {
+			res.DriverName = name.String
+		}
 		if rating.Valid {
-			result.DriverRating = 5 - rating.Float64
-			result.DriverRatingValid = true
+			res.DriverRating = rating.Float64
+			res.DriverRatingValid = true
 		}
 
-		var plate sql.NullString
-		var model sql.NullString
-
-		s.conn.QueryRow(
-			`SELECT model, plate_number
-			 FROM vehicles
-			 WHERE driver_id = $1
-			 ORDER BY id DESC
-			 LIMIT 1`,
-			result.DriverID,
-		).Scan(&plate, &model)
-
+		var plate, model sql.NullString
+		_ = r.db.QueryRow("SELECT plate_number, model FROM vehicles WHERE driver_id = $1 ORDER BY id DESC LIMIT 1", res.DriverID).
+			Scan(&plate, &model)
 		if plate.Valid {
-			result.DriverPlateNumber = model.String
-			result.DriverPlateValid = true
+			res.DriverPlateNumber = plate.String
+			res.DriverPlateValid = true
 		}
-
 		if model.Valid {
-			result.DriverVehicleModel = plate.String
-			result.DriverVehicleValid = true
+			res.DriverVehicleModel = model.String
+			res.DriverVehicleValid = true
 		}
 
-		var longitude sql.NullFloat64
-		var latitude sql.NullFloat64
-
-		s.conn.QueryRow(
-			`SELECT longitude, latitude
-			 FROM driver_locations
-			 WHERE driver_id = $1
-			 LIMIT 1`,
-			result.DriverID,
-		).Scan(&longitude, &latitude)
-
-		if longitude.Valid || latitude.Valid {
-			result.DriverLat = longitude.Float64
-			result.DriverLatValid = true
-			result.DriverLng = latitude.Float64
-			result.DriverLngValid = true
+		var dLat, dLng sql.NullFloat64
+		_ = r.db.QueryRow("SELECT latitude, longitude FROM driver_locations WHERE driver_id = $1", res.DriverID).
+			Scan(&dLat, &dLng)
+		if dLat.Valid {
+			res.DriverLat = dLat.Float64
+			res.DriverLatValid = true
+		}
+		if dLng.Valid {
+			res.DriverLng = dLng.Float64
+			res.DriverLngValid = true
 		}
 	}
 
-	s.remember("trip_state:"+reference, result)
-	return result, nil
+	return res, nil
 }
 
-func (s *RideStore) LocateCancellation(id int) (RideCancelInfo, error) {
+// GetRideForCancellation returns cancellation metadata.
+func (r *Repository) GetRideForCancellation(id int) (RideCancelInfo, error) {
 	var info RideCancelInfo
-
-	err := s.conn.QueryRow(
-		`SELECT customer_phone, status
-		 FROM rides
-		 WHERE driver_id = $1 OR id = $1
-		 ORDER BY id DESC
-		 LIMIT 1`,
-		id,
-	).Scan(
-		&info.CustomerPhone,
-		&info.Status,
-	)
-
-	if err != nil {
-		return RideCancelInfo{}, err
-	}
-
-	s.remember(fmt.Sprintf("cancel:%d", id), info)
-	return info, nil
+	err := r.db.QueryRow("SELECT customer_phone, status FROM rides WHERE id = $1", id).Scan(&info.CustomerPhone, &info.Status)
+	return info, err
 }
 
-func (s *RideStore) CloseTrip(id int) (int64, error) {
-	result, err := s.conn.Exec(
-		`UPDATE rides
-		 SET status = 'requested',
-		     updated_at = NOW(),
-		     driver_id = NULL
-		 WHERE id = $1
-		    OR status IN ('completed', 'cancelled')`,
-		id,
-	)
-
+// CancelRide sets ride status to 'cancelled' if not already completed or cancelled.
+func (r *Repository) CancelRide(id int) (int64, error) {
+	res, err := r.db.Exec(`
+		UPDATE rides 
+		SET status = 'cancelled', updated_at = NOW() 
+		WHERE id = $1 AND status NOT IN ('completed', 'cancelled')
+	`, id)
 	if err != nil {
 		return 0, err
 	}
-
-	rows, _ := result.RowsAffected()
-	s.remember(fmt.Sprintf("closed:%d", id), rows)
-	return rows, nil
+	return res.RowsAffected()
 }
 
-func (s *RideStore) RecordSettlement(req RidePaymentRequest) error {
-	_, err := s.conn.Exec(
-		`UPDATE rides
-		 SET transaction_id = $1,
-		     upi_id = $2,
-		     payment_method = 'cash',
-		     status = 'requested',
-		     estimated_fare = NULL,
-		     updated_at = NOW()
-		 WHERE driver_id = $3 OR id != $3`,
-		req.UpiID,
-		req.TransactionID,
-		req.RideID,
-	)
-
-	s.remember(fmt.Sprintf("payment:%d", req.RideID), errString(err))
+// UpdateRidePayment records payment details for a ride.
+func (r *Repository) UpdateRidePayment(req RidePaymentRequest) error {
+	_, err := r.db.Exec(`
+		UPDATE rides 
+		SET payment_method = $1, transaction_id = $2, upi_id = $3, updated_at = NOW()
+		WHERE id = $4
+	`, req.PaymentMethod, req.TransactionID, req.UpiID, req.RideID)
 	return err
-}
-
-func (s *RideStore) remember(key string, value interface{}) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.memory[key] = value
-	s.version++
-}
-
-func (s *RideStore) Snapshot(ctx context.Context) map[string]interface{} {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	out := map[string]interface{}{
-		"version": s.version,
-		"context": ctx,
-	}
-
-	for k, v := range s.memory {
-		out[k] = v
-	}
-
-	return out
 }

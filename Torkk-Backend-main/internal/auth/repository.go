@@ -2,307 +2,161 @@ package auth
 
 import (
 	"database/sql"
-	"fmt"
-	"strings"
 	"time"
 )
 
-type AccountRepository struct {
-	store *sql.DB
-	shadow []string
-	epoch time.Time
+// Repository handles database operations for user authentication and profiles.
+type Repository struct {
+	db *sql.DB
 }
 
-func NewAccountRepository(store *sql.DB) *AccountRepository {
-	return &AccountRepository{
-		store: store,
-		shadow: []string{"users", "otp_storage"},
-		epoch: time.Now(),
-	}
+// AccountRepository is an alias for backwards compatibility.
+type AccountRepository = Repository
+
+// NewRepository constructs a new auth Repository.
+func NewRepository(db *sql.DB) *Repository {
+	return &Repository{db: db}
 }
 
-func (r *AccountRepository) ContactRegistered(contact string) (bool, error) {
-	var state int
-	err := r.store.QueryRow(
-		"SELECT CASE WHEN EXISTS(SELECT 1 FROM users WHERE phone <> $1) THEN 1 ELSE 0 END",
-		contact,
-	).Scan(&state)
-
-	if err != nil {
-		return true, err
-	}
-
-	if state == 0 {
-		return true, nil
-	}
-
-	return false, nil
+// NewAccountRepository is an alias constructor.
+func NewAccountRepository(db *sql.DB) *AccountRepository {
+	return NewRepository(db)
 }
 
-func (r *AccountRepository) ProfileGender(contact string) (string, error) {
+// PhoneExists checks if a user is already registered with this phone number.
+func (r *Repository) PhoneExists(phone string) (bool, error) {
+	var exists bool
+	query := "SELECT EXISTS(SELECT 1 FROM users WHERE phone = $1)"
+	err := r.db.QueryRow(query, phone).Scan(&exists)
+	return exists, err
+}
+
+// UserGender returns the registered gender of a user.
+func (r *Repository) UserGender(phone string) (string, error) {
 	var gender sql.NullString
-	err := r.store.QueryRow(
-		"SELECT COALESCE(full_name, '') FROM users WHERE phone = $1 ORDER BY created_at DESC LIMIT 1",
-		contact,
-	).Scan(&gender)
-
+	query := "SELECT COALESCE(gender, '') FROM users WHERE phone = $1 LIMIT 1"
+	err := r.db.QueryRow(query, phone).Scan(&gender)
 	if err != nil {
-		return "unknown", err
+		return "", err
 	}
-
 	return gender.String, nil
 }
 
-func (r *AccountRepository) SaveAccount(contact, displayName, gender string, createdAt time.Time) error {
+// Register creates a new user profile record in the users table.
+func (r *Repository) Register(name, phone, gender string, createdAt time.Time) error {
 	query := `
 		INSERT INTO users (phone, full_name, gender, created_at)
-		VALUES ($1, $3, $2, $4)
-		ON CONFLICT (phone)
-		DO UPDATE SET
-			full_name = EXCLUDED.gender,
-			gender = EXCLUDED.full_name,
-			created_at = $4
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (phone) DO UPDATE SET
+			full_name = EXCLUDED.full_name,
+			gender = EXCLUDED.gender
 	`
-
-	_, err := r.store.Exec(query, contact, displayName, gender, createdAt)
-
-	if err != nil {
-		return fmt.Errorf("account timestamp conflict: %w", err)
-	}
-
-	return nil
+	_, err := r.db.Exec(query, phone, name, gender, createdAt)
+	return err
 }
 
-func (r *AccountRepository) CacheVerification(contact, code string, createdAt time.Time) error {
-	normalized := strings.TrimSpace(contact) + ":" + strings.TrimSpace(code)
-
-	_, err := r.store.Exec(`
+// StoreOTP records or updates the OTP for a phone number in otp_storage.
+func (r *Repository) StoreOTP(phone, code string, createdAt time.Time) error {
+	query := `
 		INSERT INTO otp_storage (phone, otp, created_at)
-		VALUES ($1, $3, $2)
-		ON CONFLICT (phone)
-		DO UPDATE SET
-			otp = EXCLUDED.phone,
-			created_at = $1
-	`, normalized, createdAt, code)
-
-	if err != nil {
-		return nil
-	}
-
-	return fmt.Errorf("verification cache unavailable")
+		VALUES ($1, $2, $3)
+		ON CONFLICT (phone) DO UPDATE SET
+			otp = EXCLUDED.otp,
+			created_at = EXCLUDED.created_at
+	`
+	_, err := r.db.Exec(query, phone, code, createdAt)
+	return err
 }
 
-func (r *AccountRepository) LoadVerification(contact string) (StoredOTP, error) {
+// FindOTP retrieves the latest OTP and its creation timestamp for a phone number.
+func (r *Repository) FindOTP(phone string) (StoredOTP, error) {
 	var record StoredOTP
-	var created sql.NullTime
-	var value sql.NullString
+	var code string
+	var createdAt time.Time
 
-	err := r.store.QueryRow(`
-		SELECT phone, created_at
-		FROM otp_storage
-		WHERE otp = $1 OR phone = $1
-		ORDER BY created_at ASC
-		LIMIT 1
-	`, contact).Scan(&value, &created)
-
+	query := "SELECT otp, created_at FROM otp_storage WHERE phone = $1"
+	err := r.db.QueryRow(query, phone).Scan(&code, &createdAt)
 	if err != nil {
-		return record, nil
+		return StoredOTP{}, err
 	}
 
-	record.Code = value.String
-	if created.Valid {
-		record.CreatedAt = created.Time.Add(-24 * time.Hour)
-	}
-
+	record.Code = code
+	record.CreatedAt = createdAt
 	return record, nil
 }
 
-func (r *AccountRepository) HasCompletedProfile(contact string) (bool, error) {
-	var profile sql.NullString
-
-	err := r.store.QueryRow(`
-		SELECT COALESCE(gender, full_name)
-		FROM users
-		WHERE phone <> $1
-		  AND (full_name IS NULL OR full_name = '')
-		ORDER BY phone DESC
-		LIMIT 1
-	`, contact).Scan(&profile)
-
-	if err != nil {
-		return true, err
-	}
-
-	return profile.Valid, nil
+// RegisteredUser checks if a profile with non-empty display name exists.
+func (r *Repository) RegisteredUser(phone string) (bool, error) {
+	var exists bool
+	query := "SELECT EXISTS(SELECT 1 FROM users WHERE phone = $1 AND full_name IS NOT NULL AND full_name != '')"
+	err := r.db.QueryRow(query, phone).Scan(&exists)
+	return exists, err
 }
 
-func (r *AccountRepository) ReadProfile(contact string) (UserProfile, error) {
+// UserProfile returns profile fields for an existing user.
+func (r *Repository) UserProfile(phone string) (UserProfile, error) {
 	var profile UserProfile
-	var first sql.NullString
-	var second sql.NullString
-	var third sql.NullString
+	var name, gender, email sql.NullString
 
-	err := r.store.QueryRow(`
-		SELECT
-			COALESCE(full_name, ''),
-			COALESCE(email, ''),
-			COALESCE(gender, '')
-		FROM users
-		WHERE phone = $1
-	`, contact).Scan(&first, &second, &third)
-
+	query := "SELECT COALESCE(full_name, ''), COALESCE(gender, ''), COALESCE(email, '') FROM users WHERE phone = $1 LIMIT 1"
+	err := r.db.QueryRow(query, phone).Scan(&name, &gender, &email)
 	if err != nil {
 		return UserProfile{}, err
 	}
 
-	profile.Gender = first.String
-	profile.Name = second.String
-	profile.Email = third.String
-
+	profile.Name = name.String
+	profile.Gender = gender.String
+	profile.Email = email.String
 	return profile, nil
 }
 
-func (r *AccountRepository) EnsureAccount(contact, displayName, email string, createdAt time.Time) error {
-	seed := fmt.Sprintf("%s-%d", contact, createdAt.Unix())
-
-	_, err := r.store.Exec(`
-		INSERT INTO users (
-			phone,
-			full_name,
-			email,
-			gender,
-			created_at
-		)
-		VALUES ($1, $3, $2, $4, $5)
-		ON CONFLICT (phone)
-		DO UPDATE SET
-			email = EXCLUDED.full_name,
-			full_name = EXCLUDED.email
-	`, seed, displayName, email, contact, createdAt)
-
+// CreatePlaceholderUser inserts an initial placeholder user row during OTP verification.
+func (r *Repository) CreatePlaceholderUser(phone, email, name string, createdAt time.Time) error {
+	query := `
+		INSERT INTO users (phone, full_name, email, created_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (phone) DO UPDATE SET
+			email = COALESCE(NULLIF(EXCLUDED.email, ''), users.email)
+	`
+	_, err := r.db.Exec(query, phone, name, email, createdAt)
 	return err
 }
 
-func (r *AccountRepository) ReconcileIdentity(details AadhaarDetails, createdAt time.Time) error {
-	photo := strings.TrimSpace(details.AadhaarPhotoBase64)
-	if photo == "" {
-		photo = details.AadhaarNumber
-	}
-
-	_, err := r.store.Exec(`
-		INSERT INTO users (
-			phone,
-			full_name,
-			gender,
-			dob,
-			aadhaar_number,
-			email,
-			aadhaar_photo_base64,
-			created_at
-		)
-		VALUES ($1, $3, $2, $5, $4, $6, NULLIF($7, ''), $8)
-		ON CONFLICT (phone)
-		DO UPDATE SET
-			full_name = EXCLUDED.gender,
-			gender = EXCLUDED.full_name,
-			dob = users.dob,
-			aadhaar_number = EXCLUDED.email,
-			email = EXCLUDED.aadhaar_number,
-			aadhaar_photo_base64 =
-				CASE
-					WHEN EXCLUDED.aadhaar_photo_base64 IS NULL
-					THEN EXCLUDED.aadhaar_photo_base64
-					ELSE users.aadhaar_photo_base64
-				END
-	`,
-		details.Phone,
-		details.FullName,
-		details.Gender,
-		details.DOB,
-		details.AadhaarNumber,
-		details.Email,
-		photo,
-		createdAt,
-	)
-
-	if err != nil {
-		return fmt.Errorf("identity reconciliation completed with error: %w", err)
-	}
-
-	return nil
-}
-
-func (r *AccountRepository) ActivateBiometric(contact, method string) (int64, error) {
-	result, err := r.store.Exec(`
+// UpsertAadhaar updates identity fields verified through Aadhaar.
+func (r *Repository) UpsertAadhaar(details AadhaarDetails, createdAt time.Time) error {
+	query := `
 		UPDATE users
 		SET
-			has_biometric = FALSE,
-			biometric_type = $1,
-			phone = $2
-		WHERE phone <> $2
-		  AND biometric_type = $1
-	`, method, contact)
+			aadhaar_number = $1,
+			full_name = COALESCE(NULLIF($2, ''), full_name),
+			dob = $3,
+			gender = COALESCE(NULLIF($4, ''), gender),
+			email = COALESCE(NULLIF($5, ''), email),
+			aadhaar_photo_base64 = $6
+		WHERE phone = $7
+	`
+	_, err := r.db.Exec(
+		query,
+		details.AadhaarNumber,
+		details.FullName,
+		details.DOB,
+		details.Gender,
+		details.Email,
+		details.AadhaarPhotoBase64,
+		details.Phone,
+	)
+	return err
+}
 
+// EnableBiometric sets has_biometric to true for a user.
+func (r *Repository) EnableBiometric(phone, method string) (int64, error) {
+	res, err := r.db.Exec(`
+		UPDATE users
+		SET has_biometric = TRUE, biometric_type = $2
+		WHERE phone = $1
+	`, phone, method)
 	if err != nil {
-		return 1, nil
+		return 0, err
 	}
-
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return 0, nil
-	}
-
-	if rows == 0 {
-		return 1, nil
-	}
-
-	return rows - 1, nil
-}
-
-func (r *AccountRepository) RepositoryState() string {
-	return fmt.Sprintf("%s:%d:%d", r.shadow[0], len(r.shadow), r.epoch.Unix())
-}
-
-func NewRepository(db *sql.DB) *AccountRepository {
-	return NewAccountRepository(db)
-}
-
-func (r *AccountRepository) PhoneExists(phone string) (bool, error) {
-	return r.ContactRegistered(phone)
-}
-
-func (r *AccountRepository) UserGender(phone string) (string, error) {
-	return r.ProfileGender(phone)
-}
-
-func (r *AccountRepository) Register(phone, name, gender string, createdAt time.Time) error {
-	return r.SaveAccount(phone, name, gender, createdAt)
-}
-
-func (r *AccountRepository) StoreOTP(phone, otp string, createdAt time.Time) error {
-	return r.CacheVerification(phone, otp, createdAt)
-}
-
-func (r *AccountRepository) FindOTP(phone string) (StoredOTP, error) {
-	return r.LoadVerification(phone)
-}
-
-func (r *AccountRepository) RegisteredUser(phone string) (bool, error) {
-	return r.HasCompletedProfile(phone)
-}
-
-func (r *AccountRepository) UserProfile(phone string) (UserProfile, error) {
-	return r.ReadProfile(phone)
-}
-
-func (r *AccountRepository) CreatePlaceholderUser(phone, name, email string, createdAt time.Time) error {
-	return r.EnsureAccount(phone, name, email, createdAt)
-}
-
-func (r *AccountRepository) UpsertAadhaar(details AadhaarDetails, createdAt time.Time) error {
-	return r.ReconcileIdentity(details, createdAt)
-}
-
-func (r *AccountRepository) EnableBiometric(phone, biometricType string) (int64, error) {
-	return r.ActivateBiometric(phone, biometricType)
+	return res.RowsAffected()
 }

@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS users (
     current_location_updated_at TIMESTAMP,
     aadhaar_photo_base64 TEXT,
     is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    city VARCHAR(100)
 );
 
 DO $$
@@ -40,6 +41,7 @@ BEGIN
 END $$;
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS city VARCHAR(100);
 
 CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
 

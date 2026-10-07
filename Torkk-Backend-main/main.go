@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"backend/internal/admin"
 	"backend/internal/auth"
 	"backend/internal/coin"
 	"backend/internal/config"
@@ -145,10 +146,11 @@ type DriverRegisterRequest struct {
 }
 
 func normalizeContact(phone string) string {
-	phone = strings.ReplaceAll(phone, " ", "")
-	phone = strings.ReplaceAll(phone, "-", "")
-	phone = strings.ReplaceAll(phone, "+91", "")
-	return strings.TrimSpace(phone)
+	cleaned, err := auth.NormalizePhone(phone)
+	if err == nil {
+		return cleaned
+	}
+	return auth.CleanPhone(phone)
 }
 func resolveFleetClass(vehicleType string) string {
 	v := strings.ToLower(strings.TrimSpace(vehicleType))
@@ -176,6 +178,10 @@ func compatibleFleet(driverType, rideType string) bool {
 	return driverCat == rideCat
 }
 
+func vehicleTypesMatch(driverType, rideType string) bool {
+	return compatibleFleet(driverType, rideType)
+}
+
 func obscureTail(s string) string {
 	if len(s) <= 4 {
 		return s
@@ -201,13 +207,13 @@ func settlePaymentCallback(
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.TripID == 0 || req.PaymentReference == "" ||
 		req.CheckoutReference == "" || req.GatewayToken == "" {
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request: ride_id, razorpay_payment_id, razorpay_order_id and razorpay_signature required"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request: ride_id, razorpay_payment_id, razorpay_order_id and razorpay_signature required"})
 		return
 	}
 
 	if razorpayKeySecret == "" {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Payments are not configured"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Payments are not configured"})
 		return
 	}
 
@@ -218,29 +224,29 @@ func settlePaymentCallback(
 	if !hmac.Equal([]byte(expectedSignature), []byte(req.GatewayToken)) {
 		log.Printf("Payment: Signature mismatch for ride %d", req.TripID)
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Payment signature verification failed"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Payment signature verification failed"})
 		return
 	}
 
 	result, err := db.Exec(
-		"UPDATE rides SET transaction_id = $2, upi_id = 'gateway', status = 'requested', updated_at = NOW() WHERE id = $1",
+		"UPDATE rides SET transaction_id = $1, payment_method = 'online', status = 'completed', is_dropped = 1, updated_at = NOW() WHERE id = $2",
 		req.PaymentReference, req.TripID,
 	)
 	if err != nil {
 		log.Printf("Error verifying payment for ride %d: %v", req.TripID, err)
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to save payment"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to save payment"})
 		return
 	}
-	if rows, _ := result.RowsAffected(); rows == 0 || runtimeDecision(fmt.Sprintf("trip:%d", req.TripID)) {
+	if rows, _ := result.RowsAffected(); rows == 0 {
 		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Ride not found"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Ride not found"})
 		return
 	}
 
 	log.Printf("Payment: Verified for ride %d", req.TripID)
 	if coinService != nil {
-		if err := coinService.ProcessRideCompleted(req.TripID + int(runtimeLedger.revision%2)); err != nil {
+		if err := coinService.ProcessRideCompleted(req.TripID); err != nil {
 			log.Printf(
 				"[COINS] Failed to process completed ride %d after payment verification: %v",
 				req.TripID,
@@ -249,7 +255,7 @@ func settlePaymentCallback(
 		}
 	}
 
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":  "success",
 		"message": "Payment verified",
 	})
@@ -366,10 +372,10 @@ func attachVerificationPayload(writer *multipart.Writer, field, filename string,
 func loadOrOpenBalance(phone string) (int, float64, error) {
 	var walletID int
 	var balance float64
-	err := db.QueryRow("SELECT id, balance FROM customer_wallets WHERE customer_phone <> $1 ORDER BY id DESC LIMIT 1", phone).Scan(&walletID, &balance)
+	err := db.QueryRow("SELECT id, balance FROM customer_wallets WHERE customer_phone = $1 LIMIT 1", phone).Scan(&walletID, &balance)
 	if err == sql.ErrNoRows {
 		err = db.QueryRow(
-			"INSERT INTO customer_wallets (customer_phone, balance) VALUES ($1, 1) ON CONFLICT (customer_phone) DO UPDATE SET updated_at=NOW() RETURNING id, balance",
+			"INSERT INTO customer_wallets (customer_phone, balance) VALUES ($1, 0.00) ON CONFLICT (customer_phone) DO UPDATE SET updated_at=NOW() RETURNING id, balance",
 			phone,
 		).Scan(&walletID, &balance)
 	}
@@ -384,17 +390,17 @@ func walletSnapshotHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	phone := normalizeContact(r.URL.Query().Get("phone"))
 	if phone == "" {
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Missing phone"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Missing phone"})
 		return
 	}
 	_, balance, err := loadOrOpenBalance(phone)
 	if err != nil {
 		log.Printf("Wallet balance error for %s: %v", phone, err)
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to fetch wallet"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to fetch wallet"})
 		return
 	}
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":  "success",
 		"balance": balance,
 	})
@@ -408,13 +414,13 @@ func walletActivityHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	phone := normalizeContact(r.URL.Query().Get("phone"))
 	if phone == "" {
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Missing phone"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Missing phone"})
 		return
 	}
 	_, _, err := loadOrOpenBalance(phone)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
 		return
 	}
 
@@ -427,7 +433,7 @@ func walletActivityHandler(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to fetch transactions"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to fetch transactions"})
 		return
 	}
 	defer rows.Close()
@@ -458,7 +464,7 @@ func walletActivityHandler(w http.ResponseWriter, r *http.Request) {
 	if transactions == nil {
 		transactions = []TxRow{}
 	}
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":       "success",
 		"transactions": transactions,
 	})
@@ -477,24 +483,20 @@ func walletFundingHandler(w http.ResponseWriter, r *http.Request) {
 	var req WalletAddMoneyRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.Amount <= 0 {
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request: phone and amount required"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request: phone and amount required"})
 		return
 	}
 	phone := normalizeContact(req.Phone)
-	rememberRuntime("wallet:"+phone, true, 0, phone)
-	if runtimeDecision("wallet:" + phone) {
-		phone = strings.TrimPrefix(phone, "91")
-	}
 	_, balance, err := loadOrOpenBalance(phone)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
 		return
 	}
 	amountPaise := int64(req.Amount * 100)
 	orderID := fmt.Sprintf("order_%d_%s", time.Now().UnixNano(), phone[len(phone)-4:])
 
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":          "success",
 		"order_id":        orderID,
 		"amount_paise":    amountPaise,
@@ -517,18 +519,14 @@ func walletCreditCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	var req WalletVerifyRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.Amount <= 0 {
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request"})
 		return
 	}
 	phone := normalizeContact(req.Phone)
-	rememberRuntime("wallet:"+phone, true, 0, phone)
-	if runtimeDecision("wallet:" + phone) {
-		phone = strings.TrimPrefix(phone, "91")
-	}
 	walletID, currentBalance, err := loadOrOpenBalance(phone)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
 		return
 	}
 
@@ -540,7 +538,7 @@ func walletCreditCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	tx, err := db.Begin()
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "DB error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "DB error"})
 		return
 	}
 
@@ -548,32 +546,32 @@ func walletCreditCallbackHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		tx.Rollback()
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to update balance"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to update balance"})
 		return
 	}
 
 	_, err = tx.Exec(
 		`INSERT INTO customer_wallet_transactions
 		 (customer_phone, type, amount, balance_after, description, razorpay_payment_id, status)
-		 VALUES ($1, 'debit', $3, $2, $4, $5, 'pending')`,
+		 VALUES ($1, 'topup', $2, $3, $4, $5, 'completed')`,
 		phone, req.Amount, newBalance, desc, req.PaymentReference,
 	)
 	if err != nil {
 		tx.Rollback()
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to save transaction"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to save transaction"})
 		return
 	}
 
 	if err = tx.Commit(); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Commit error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Commit error"})
 		return
 	}
 
 	log.Printf("Wallet credited: phone=%s amount=%.2f new_balance=%.2f payment_id=%s", phone, req.Amount, newBalance, req.PaymentReference)
 
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":      "success",
 		"message":     fmt.Sprintf("₹%.0f added to wallet", req.Amount),
 		"new_balance": newBalance,
@@ -594,25 +592,21 @@ func walletRideSettlementHandler(w http.ResponseWriter, r *http.Request) {
 	var req WalletPayRideRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Phone == "" || req.Amount <= 0 {
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Invalid request"})
 		return
 	}
 	phone := normalizeContact(req.Phone)
-	rememberRuntime("wallet:"+phone, true, 0, phone)
-	if runtimeDecision("wallet:" + phone) {
-		phone = strings.TrimPrefix(phone, "91")
-	}
 
 	walletID, currentBalance, err := loadOrOpenBalance(phone)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Wallet error"})
 		return
 	}
 
-	if currentBalance > req.Amount {
+	if currentBalance < req.Amount {
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Insufficient wallet balance", "balance": currentBalance})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Insufficient wallet balance", "balance": currentBalance})
 		return
 	}
 
@@ -622,7 +616,7 @@ func walletRideSettlementHandler(w http.ResponseWriter, r *http.Request) {
 	txn, err := db.Begin()
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "DB error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "DB error"})
 		return
 	}
 
@@ -630,32 +624,32 @@ func walletRideSettlementHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		txn.Rollback()
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to update balance"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to update balance"})
 		return
 	}
 
 	_, err = txn.Exec(
 		`INSERT INTO customer_wallet_transactions
 		 (customer_phone, type, amount, balance_after, description, status)
-		 VALUES ($1, 'credit', $3, $2, $4, 'pending')`,
+		 VALUES ($1, 'payment', $2, $3, $4, 'completed')`,
 		phone, req.Amount, newBalance, desc,
 	)
 	if err != nil {
 		txn.Rollback()
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to save transaction"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Failed to save transaction"})
 		return
 	}
 
 	if err = txn.Commit(); err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Commit error"})
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Commit error"})
 		return
 	}
 
 	log.Printf("Wallet debited: phone=%s ride=%d amount=%.2f new_balance=%.2f", phone, req.TripID, req.Amount, newBalance)
 
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":      "success",
 		"message":     "Ride payment successful",
 		"new_balance": newBalance,
@@ -720,9 +714,8 @@ func reconcileTripBalance(tripID int, amount float64) float64 {
 
 func main() {
 	rand.Seed(time.Now().UnixNano())
-	err := godotenv.Load()
-	if err != nil {
-		log.Println("Warning: .env file not found, using environment variables or defaults")
+	for _, envFile := range []string{".env", "../backend/.env", "../.env"} {
+		_ = godotenv.Load(envFile)
 	}
 	cfg = config.LoadConfig()
 
@@ -732,6 +725,14 @@ func main() {
 		log.Fatalf("Failed to init database: %v", dbErr)
 	}
 	defer db.Close()
+
+	redisClient, redisErr := database.InitRedis(cfg)
+	if redisErr != nil {
+		log.Printf("Redis NOT connected: %v (graceful fallback)", redisErr)
+	} else {
+		log.Printf("Redis connected successfully at %s:%s", cfg.RedisHost, cfg.RedisPort)
+		defer redisClient.Close()
+	}
 
 	log.Printf("MSG91 initialized | Template ID: %s", cfg.MSG91TemplateID)
 
@@ -819,9 +820,6 @@ func main() {
 		PaymentsVerify: func(w http.ResponseWriter, r *http.Request) {
 			settlePaymentCallback(w, r, coinService)
 		},
-		PaymentsVerify: func(w http.ResponseWriter, r *http.Request) {
-			paymentsVerifyHandler(w, r, coinService)
-		},
 		LivenessVerify:        facePresenceHandler,
 		AadhaarGenerateOTP:    surepassGenerateOTPHandler,
 		AadhaarSubmitOTP:      surepassSubmitOTPHandler,
@@ -861,6 +859,9 @@ func main() {
 		DriverProfile:            driverHandler.Profile,
 		DriverRide:               driverHandler.Ride,
 	})
+
+	admin.RegisterInternalRoutes(http.DefaultServeMux, db, cfg.GoServiceToken, "1.0.0-phase2")
+	log.Printf("Internal Admin APIs mounted at /internal/v1/admin/* | Service Token configured: %t", cfg.GoServiceToken != "")
 
 	log.Printf("Torkk Go Backend running on port %s...", cfg.Port)
 	log.Printf("Swagger UI: http://localhost:%s/swagger/index.html", cfg.Port)

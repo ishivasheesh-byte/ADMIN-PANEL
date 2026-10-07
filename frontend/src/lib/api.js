@@ -26,15 +26,24 @@ let refreshPromise = null;
 
 export function refreshAuthToken() {
   if (!refreshPromise) {
+    const storedRefreshToken = localStorage.getItem('refreshToken');
     refreshPromise = axios
-      .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true })
+      .post(
+        `${API_BASE_URL}/auth/refresh`,
+        { refreshToken: storedRefreshToken || undefined },
+        { withCredentials: true }
+      )
       .then(({ data }) => {
         const newToken = data.data.accessToken;
         localStorage.setItem('accessToken', newToken);
+        if (data.data.refreshToken) {
+          localStorage.setItem('refreshToken', data.data.refreshToken);
+        }
         return newToken;
       })
       .catch((err) => {
         localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
         window.dispatchEvent(new CustomEvent('auth:logout'));
         throw err;
       })

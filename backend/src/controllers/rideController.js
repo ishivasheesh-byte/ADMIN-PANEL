@@ -1,5 +1,6 @@
 const prisma = require('../config/database');
-const { query, q1, tx } = require('../config/pg');
+const pg = require('../config/pg');
+const { query, q1, tx } = pg;
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { validateTransition } = require('../services/rideStateMachine');
@@ -14,8 +15,11 @@ const { buildEmailTemplate } = require('../templates/emailBuilder');
 const { DEFAULT_OPERATIONAL_REGION } = require('../config/constants');
 const { evaluateDriverLocation, isValidCoordinate } = require('../utils/locationFreshness');
 const crypto = require('crypto');
+const { goBackendClient, GoBackendError } = require('../services/goBackend/client');
 
-const ACTIVE_STATUSES = ['requested', 'searching', 'driver_assigned', 'driver_arriving', 'arrived_pickup', 'waiting_for_otp', 'accepted', 'in_progress'];
+const OPERATIONAL_ACTIVE_STATUSES = ['driver_assigned', 'driver_arriving', 'arrived_pickup', 'waiting_for_otp', 'accepted', 'in_progress'];
+const REQUEST_STATUSES = ['requested', 'searching'];
+const ACTIVE_STATUSES = ['requested', 'searching', ...OPERATIONAL_ACTIVE_STATUSES];
 const ARCHIVED_STATUSES = ['completed', 'cancelled', 'expired'];
 
 async function recordRideEvent(rideId, fromStatus, toStatus, req, metadata = null) {
@@ -192,10 +196,11 @@ exports.getStats = async (req, res, next) => {
 // ─── GET /rides/live ──────────────────────────────────────────
 exports.getLive = async (req, res, next) => {
   try {
-    const { city, paymentMethod, status, search, vehicleType } = req.query;
+    const { city, paymentMethod, status, search, vehicleType, includePreDispatch } = req.query;
 
-    const where = [`r.status IN (${ACTIVE_STATUSES.map((_, i) => `$${i + 1}`).join(', ')})`];
-    const params = [...ACTIVE_STATUSES];
+    const baseStatuses = includePreDispatch === 'true' ? ACTIVE_STATUSES : OPERATIONAL_ACTIVE_STATUSES;
+    const where = [`r.status IN (${baseStatuses.map((_, i) => `$${i + 1}`).join(', ')})`];
+    const params = [...baseStatuses];
     const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
     if (normalizedStatus && normalizedStatus !== 'all') {
       const matchStatus = ACTIVE_STATUSES.find((s) => s.toLowerCase() === normalizedStatus);
@@ -357,9 +362,14 @@ exports.getRequests = async (req, res, next) => {
       where.push(`r.status IN ('cancelled', 'expired')`);
     } else if (tab === 'scheduled') {
       where.push(`r.status = 'scheduled'`);
+    } else if (tab === 'operational') {
+      params.push(...OPERATIONAL_ACTIVE_STATUSES);
+      where.push(`r.status IN (${OPERATIONAL_ACTIVE_STATUSES.map((_, i) => `$${i + 1}`).join(', ')})`);
     } else {
-      params.push(...ACTIVE_STATUSES);
-      where.push(`r.status IN (${ACTIVE_STATUSES.map((_, i) => `$${i + 1}`).join(', ')})`);
+      // By default, Ride Requests focuses on pre-dispatch requests ('requested', 'searching')
+      const reqStatuses = req.query.allActive === 'true' ? ACTIVE_STATUSES : REQUEST_STATUSES;
+      params.push(...reqStatuses);
+      where.push(`r.status IN (${reqStatuses.map((_, i) => `$${i + 1}`).join(', ')})`);
     }
 
     const searchCond = buildSearchConditions(search, null, params);
@@ -602,14 +612,14 @@ exports.create = async (req, res, next) => {
 exports.assignDriver = async (req, res, next) => {
   try {
     const { driverId } = req.body;
-    const ride = await q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
+    const ride = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
     if (!ride) throw new AppError('Ride not found.', 404);
 
     validateTransition(ride.status, 'accepted');
 
     const [driver, customer] = await Promise.all([
-      q1(`SELECT id, full_name AS "name", gender FROM drivers WHERE id = $1`, [driverId]),
-      q1(`SELECT id, phone, gender, full_name AS "name" FROM users WHERE phone = $1`, [ride.customerPhone]),
+      pg.q1(`SELECT id, full_name AS "name", gender FROM drivers WHERE id = $1`, [driverId]),
+      pg.q1(`SELECT id, phone, gender, full_name AS "name" FROM users WHERE phone = $1`, [ride.customerPhone]),
     ]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
@@ -620,7 +630,24 @@ exports.assignDriver = async (req, res, next) => {
     }
 
     const previousStatus = ride.status;
-    const updated = await q1(`UPDATE rides SET driver_id = $1, status = 'accepted', updated_at = NOW() WHERE id = $2 RETURNING *`, [driverId, req.params.id]);
+
+    // Delegate lifecycle mutation to Go core backend
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.assignRide(
+      req.params.id,
+      { driverId: parseInt(driverId, 10) },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    const updated = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
 
     await recordRideEvent(ride.id, previousStatus, 'accepted', req, { driverId });
 
@@ -634,6 +661,9 @@ exports.assignDriver = async (req, res, next) => {
 
     res.json({ success: true, message: 'Driver assigned', data: updated });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
@@ -641,13 +671,29 @@ exports.assignDriver = async (req, res, next) => {
 // ─── POST /rides/:id/start ────────────────────────────────────
 exports.startRide = async (req, res, next) => {
   try {
-    const ride = await q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
+    const ride = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
     if (!ride) throw new AppError('Ride not found.', 404);
 
     validateTransition(ride.status, 'in_progress');
 
     const previousStatus = ride.status;
-    const updated = await q1(`UPDATE rides SET status = 'in_progress', is_picked_up = 1, updated_at = NOW() WHERE id = $1 RETURNING *`, [req.params.id]);
+
+    // Delegate lifecycle mutation to Go core backend
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.startRide(
+      req.params.id,
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    const updated = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
 
     await recordRideEvent(ride.id, previousStatus, 'in_progress', req);
 
@@ -662,7 +708,12 @@ exports.startRide = async (req, res, next) => {
       });
     }
 
+    await pg.query(`UPDATE rides SET started_at = NOW(), updated_at = NOW() WHERE id = $1`, [ride.id]);
     broadcastRideUpdate(ride.id, { event: 'ride_started', status: 'in_progress' });
+    try {
+      const { broadcastRideStatusChanged } = require('../config/socket');
+      broadcastRideStatusChanged(ride.id, 'in_progress', { startedAt: new Date().toISOString() });
+    } catch {}
 
     if (ride.customerPhone) {
       sendToCustomer(ride.customerPhone, 'Ride Started', `Your ride ${ride.rideNumber} to ${ride.dropAddress} has started.`, {
@@ -672,6 +723,9 @@ exports.startRide = async (req, res, next) => {
 
     res.json({ success: true, message: 'Ride started', data: updated });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
@@ -679,44 +733,62 @@ exports.startRide = async (req, res, next) => {
 // ─── POST /rides/:id/complete ─────────────────────────────────
 exports.completeRide = async (req, res, next) => {
   try {
-    const ride = await q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
+    const ride = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
     if (!ride) throw new AppError('Ride not found.', 404);
 
     validateTransition(ride.status, 'completed');
 
     const previousStatus = ride.status;
-    const fare = req.body.fareFinal ? parseFloat(req.body.fareFinal) : parseFloat(ride.estimatedFare || 0);
-    const driverEarnings = Math.round(fare * 0.8 * 100) / 100;
-    const platformFee = Math.round(fare * 0.2 * 100) / 100;
+    const fareFinal = req.body.fareFinal !== undefined ? parseFloat(req.body.fareFinal) : undefined;
 
-    await tx(async (c) => {
-      await c.query(`UPDATE rides SET status = 'completed', estimated_fare = $1, driver_earnings = $2, is_dropped = 1, updated_at = NOW() WHERE id = $3`, [fare, driverEarnings, req.params.id]);
+    // Delegate atomic ride completion and wallet crediting to Go core backend
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
 
-      if (ride.driverId) {
-        await c.query(`UPDATE driver_wallets SET balance = balance + $1, total_earnings = total_earnings + $1, last_settled_at = NOW() WHERE driver_id = $2`, [driverEarnings, ride.driverId]);
-
-        await prisma.payment.create({
-          data: {
-            transactionId: `TXN-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-            rideId: String(ride.id),
-            customerId: ride.customerPhone ? null : null,
-            driverId: String(ride.driverId),
-            type: 'ride_payment',
-            amount: fare,
-            fee: platformFee,
-            netAmount: driverEarnings,
-            method: ride.paymentMethod || 'cash',
-            status: 'completed',
-          },
-        });
+    const goRes = await goBackendClient.completeRide(
+      req.params.id,
+      { fareFinal },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
       }
-    });
+    );
+
+    const fare = goRes?.data?.fareFinal ?? (fareFinal !== undefined ? fareFinal : parseFloat(ride.estimatedFare || 0));
+    const driverEarnings = goRes?.data?.driverEarnings ?? (Math.round(fare * 0.8 * 100) / 100);
+    const platformFee = goRes?.data?.platformFee ?? (Math.round(fare * 0.2 * 100) / 100);
+
+    // Preserve Prisma payment ledger side effect
+    if (ride.driverId) {
+      await prisma.payment.create({
+        data: {
+          transactionId: `TXN-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
+          rideId: String(ride.id),
+          customerId: null,
+          driverId: String(ride.driverId),
+          type: 'ride_payment',
+          amount: fare,
+          fee: platformFee,
+          netAmount: driverEarnings,
+          method: ride.paymentMethod || 'cash',
+          status: 'completed',
+        },
+      });
+    }
 
     await recordRideEvent(ride.id, previousStatus, 'completed', req, { fareFinal: fare, platformFee });
 
     if (ride.driverId) await removeRideTracking(String(ride.id));
 
+    await pg.query(`UPDATE rides SET completed_at = NOW(), updated_at = NOW() WHERE id = $1`, [ride.id]);
     broadcastRideUpdate(ride.id, { event: 'ride_completed', status: 'completed', fareFinal: fare });
+    try {
+      const { broadcastRideStatusChanged } = require('../config/socket');
+      broadcastRideStatusChanged(ride.id, 'completed', { fareFinal: fare });
+    } catch {}
     broadcastPaymentCompleted(ride.id, { rideNumber: ride.rideNumber, amount: fare, method: ride.paymentMethod, status: 'completed' });
 
     if (ride.customerPhone) {
@@ -732,7 +804,7 @@ exports.completeRide = async (req, res, next) => {
 
     (async () => {
       try {
-        const customerData = await q1(`SELECT full_name AS "name", email FROM users WHERE phone = $1`, [ride.customerPhone]);
+        const customerData = await pg.q1(`SELECT full_name AS "name", email FROM users WHERE phone = $1`, [ride.customerPhone]);
         if (customerData?.email) {
           await sendEmail({
             to: customerData.email,
@@ -751,6 +823,9 @@ exports.completeRide = async (req, res, next) => {
 
     res.json({ success: true, message: 'Ride completed', data: { id: ride.id, fareFinal: fare, platformFee } });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
@@ -759,19 +834,41 @@ exports.completeRide = async (req, res, next) => {
 exports.cancelRide = async (req, res, next) => {
   try {
     const { reason, cancelledBy } = req.body;
-    const ride = await q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
+    const ride = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
     if (!ride) throw new AppError('Ride not found.', 404);
 
     validateTransition(ride.status, 'cancelled', { cancelledBy });
 
     const previousStatus = ride.status;
-    const updated = await q1(`UPDATE rides SET status = 'cancelled', updated_at = NOW() WHERE id = $1 RETURNING *`, [req.params.id]);
+
+    // Delegate lifecycle mutation to Go core backend
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.cancelRide(
+      req.params.id,
+      { reason, cancelledBy },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    const updated = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
 
     await recordRideEvent(ride.id, previousStatus, 'cancelled', req, { reason, cancelledBy });
 
     if (ride.driverId) await removeRideTracking(String(ride.id));
 
+    await pg.query(`UPDATE rides SET cancelled_at = NOW(), updated_at = NOW() WHERE id = $1`, [ride.id]);
     broadcastRideUpdate(ride.id, { event: 'ride_cancelled', status: 'cancelled', cancelledBy });
+    try {
+      const { broadcastRideStatusChanged } = require('../config/socket');
+      broadcastRideStatusChanged(ride.id, 'cancelled', { cancelledBy, reason });
+    } catch {}
 
     if (cancelledBy === 'driver' && ride.customerPhone) {
       sendToCustomer(ride.customerPhone, 'Ride Cancelled', `Your ride ${ride.rideNumber} has been cancelled by the driver.${reason ? ' Reason: ' + reason : ''}`, {
@@ -804,6 +901,9 @@ exports.cancelRide = async (req, res, next) => {
 
     res.json({ success: true, message: 'Ride cancelled', data: updated });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
@@ -812,12 +912,12 @@ exports.cancelRide = async (req, res, next) => {
 exports.reassignRide = async (req, res, next) => {
   try {
     const { driverId } = req.body;
-    const ride = await q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
+    const ride = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
     if (!ride) throw new AppError('Ride not found.', 404);
 
     const [newDriver, customer] = await Promise.all([
-      q1(`SELECT id, full_name AS "name", gender FROM drivers WHERE id = $1`, [driverId]),
-      q1(`SELECT gender, full_name AS "name" FROM users WHERE phone = $1`, [ride.customerPhone]),
+      pg.q1(`SELECT id, full_name AS "name", gender FROM drivers WHERE id = $1`, [driverId]),
+      pg.q1(`SELECT gender, full_name AS "name" FROM users WHERE phone = $1`, [ride.customerPhone]),
     ]);
     if (!newDriver) throw new AppError('Driver not found.', 404);
 
@@ -830,7 +930,24 @@ exports.reassignRide = async (req, res, next) => {
     validateTransition(ride.status, 'driver_assigned');
 
     const previousStatus = ride.status;
-    const updated = await q1(`UPDATE rides SET driver_id = $1, status = 'accepted', updated_at = NOW() WHERE id = $2 RETURNING *`, [driverId, req.params.id]);
+
+    // Delegate lifecycle mutation to Go core backend
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.reassignRide(
+      req.params.id,
+      { driverId: parseInt(driverId, 10) },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    const updated = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
 
     await recordRideEvent(ride.id, previousStatus, 'accepted', req, { driverId, reassign: true, previousDriverId: ride.driverId });
 
@@ -849,9 +966,14 @@ exports.reassignRide = async (req, res, next) => {
 
     res.json({ success: true, message: 'Ride reassigned', data: updated });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
+
+
 
 // ─── GET /rides/:id/timeline ──────────────────────────────────
 exports.getTimeline = async (req, res, next) => {

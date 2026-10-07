@@ -3,6 +3,7 @@ const { query, q1 } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { logActivity } = require('../middleware/auth');
+const goBackendClient = require('../services/goBackend/client');
 
 const DEFAULT_PLAN_CATALOG = [
   { vehicleType: 'bike', planType: 'daily', price: 35, label: 'Bike - Daily' },
@@ -207,26 +208,26 @@ exports.create = async (req, res, next) => {
       expiryDate = getExpiryDate(planType, startDate);
     }
 
-    if (existingActive) {
-      await prisma.driverSubscription.update({
-        where: { id: existingActive.id },
-        data: { status: 'expired' },
-      });
-    }
-
-    const subscription = await prisma.driverSubscription.create({
-      data: {
-        driverId: String(driverId),
-        vehicleType,
-        planType,
-        price: plan.price,
-        startDate,
-        expiryDate,
-        status: 'active',
-        paymentMethod: paymentMethod || 'wallet',
-        autoRenew: autoRenew || false,
-      },
+    const goRes = await goBackendClient.assignSubscription({
+      driverId: Number(driverId),
+      vehicleType,
+      planType,
+      price: plan.price,
+      paymentMethod: paymentMethod || 'wallet',
     });
+
+    const subscription = goRes?.data || {
+      id: String(Date.now()),
+      driverId: String(driverId),
+      vehicleType,
+      planType,
+      price: plan.price,
+      startDate,
+      expiryDate,
+      status: 'active',
+      paymentMethod: paymentMethod || 'wallet',
+      autoRenew: autoRenew || false,
+    };
 
     await logActivity(req.admin.id, 'create', 'subscriptions', subscription.id, req);
 
@@ -272,10 +273,16 @@ exports.cancel = async (req, res, next) => {
     if (!subscription) throw new AppError('Subscription not found.', 404);
     if (subscription.status === 'cancelled') throw new AppError('Subscription is already cancelled.', 400);
 
-    const updated = await prisma.driverSubscription.update({
-      where: { id: req.params.id },
-      data: { status: 'cancelled' },
+    await goBackendClient.cancelSubscription({
+      subscriptionId: String(req.params.id),
+      driverId: Number(subscription.driverId),
     });
+
+    const updated = {
+      ...subscription,
+      status: 'cancelled',
+      updatedAt: new Date().toISOString(),
+    };
 
     await logActivity(req.admin.id, 'update', 'subscriptions', subscription.id, req);
 

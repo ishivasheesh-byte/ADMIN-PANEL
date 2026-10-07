@@ -313,13 +313,15 @@ textarea:focus-visible {
   }
 
   .brand-gradient {
+    background-color: #40105f;
     background-image: var(--torkk-gradient);
-    color: #ffffff;
+    color: #ffffff !important;
   }
 
   .brand-gradient-dark {
+    background-color: #111a4d;
     background-image: var(--torkk-dark-gradient);
-    color: #ffffff;
+    color: #ffffff !important;
   }
 
   .brand-gradient-text {

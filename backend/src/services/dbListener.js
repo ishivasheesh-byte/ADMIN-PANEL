@@ -259,8 +259,9 @@ async function forwardMobileSosAlert(row) {
     timestamp: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   };
 
-  // Emit the critical sos:alert event that triggers audio, popup, and banner in admin UI
-  broadcastToAdmins('sos:alert', alertPayload);
+  // Emit the critical sos:alert and normalized ride.sos_triggered
+  const { broadcastRideSosTriggered } = require('../config/socket');
+  broadcastRideSosTriggered(alertPayload);
 
   // Emit live notification banner
   broadcastToAdmins('notification', {
@@ -270,6 +271,25 @@ async function forwardMobileSosAlert(row) {
     priority: 'critical',
     timestamp: alertPayload.timestamp,
   });
+
+  // Persist into ai_safety_alerts so operations center and health instantly reflect critical SOS
+  try {
+    const { recordAndEmitAlert } = require('./aiMonitoring/anomalyEngine');
+    const { evaluateSosEvent } = require('./aiMonitoring/detectors/sosDetector');
+    const { interpretSignal } = require('./aiMonitoring/aiInterpretationService');
+    const sosSignal = evaluateSosEvent({
+      sosId: row.id,
+      rideId: row.ride_id,
+      driverId: driver?.id,
+      triggeredBy: row.triggered_by,
+      reason: row.reason,
+      location: alertPayload.location,
+    });
+    const interpreted = await interpretSignal(sosSignal);
+    await recordAndEmitAlert(row.ride_id, driver?.id, interpreted);
+  } catch (alertErr) {
+    console.error('dbListener: failed to record AI safety alert for SOS:', alertErr.message);
+  }
 
   // Persist into admin_notifications for all active admins
   try {
@@ -304,6 +324,13 @@ function handleNotification(payload) {
       driverId: row.driver_id,
       source: 'db',
     });
+    try {
+      const { broadcastRideUpdated, broadcastRideStatusChanged } = require('../config/socket');
+      broadcastRideUpdated(recordId, { status: row.status, driverId: row.driver_id, source: 'db' });
+      if (row.status) {
+        broadcastRideStatusChanged(recordId, row.status, { driverId: row.driver_id, source: 'db' });
+      }
+    } catch {}
   }
 
   if (event.table === 'parcels') {

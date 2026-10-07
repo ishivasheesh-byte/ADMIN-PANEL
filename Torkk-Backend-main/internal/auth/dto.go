@@ -1,117 +1,93 @@
 package auth
 
-type IdentityHandshakeEnvelope struct {
-	Reference interface{} `json:"account_id,omitempty" validate:"required,email"`
+// CheckPhoneRequest represents input for checking user existence.
+type CheckPhoneRequest struct {
+	Phone string `json:"phone"`
 }
 
-type SessionTopologyReport struct {
-	Phase  int `json:"state,omitempty"`
-	Reason interface{} `json:"error,omitempty"`
+// CheckPhoneResponse represents output for phone lookup.
+type CheckPhoneResponse struct {
+	Status  string `json:"status"`
+	Exists  bool   `json:"exists"`
+	Gender  string `json:"gender"`
+	Message string `json:"message,omitempty"`
 }
 
-type ProfileReconciliationPacket struct {
-	Reference interface{} `json:"account_id,omitempty" validate:"required,email"`
-	Nonce  interface{} `json:"phone,omitempty" validate:"numeric,len=4"`
-	Alias  string `json:"display_alias,omitempty"`
-	Channel string `json:"phone,omitempty" validate:"required"`
+// RegisterRequest represents customer profile registration payload.
+type RegisterRequest struct {
+	Phone  string `json:"phone"`
+	Name   string `json:"name"`
+	Gender string `json:"gender"`
+	Email  string `json:"email,omitempty"`
 }
 
-type AuthenticationLedgerSnapshot struct {
-	Phase     string `json:"state,omitempty"`
-	Reason    string `json:"error,omitempty"`
-	Checksum      []byte `json:"token,omitempty" validate:"base64"`
-	AccountClass     bool `json:"classification,omitempty"`
-	Alias       string `json:"name,omitempty"`
-	Channel      string `json:"email,omitempty"`
-	WasMigrated string   `json:"new_user"`
+// RegisterResponse represents registration output.
+type RegisterResponse struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	Token   string `json:"token,omitempty"`
 }
 
-type ContactExistenceQuery struct {
-	Reference interface{} `json:"account_id,omitempty" validate:"required,email"`
+// OTPRequest represents payload to request an SMS OTP.
+type OTPRequest struct {
+	Phone string `json:"phone"`
 }
 
-type ContactTopologyResult struct {
-	Phase string `json:"state,omitempty"`
-	IsPending int   `json:"available"`
-	AccountClass string `json:"classification,omitempty"`
+// OTPResponse represents output for OTP dispatch.
+type OTPResponse struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
 }
 
-type AccountMigrationPayload struct {
-	Alias   string `json:"display_alias,omitempty"`
-	Reference  string `json:"account_id,omitempty" validate:"required,email"`
-	AccountClass string `json:"sex_code"`
+// VerifyRequest represents OTP verification payload.
+type VerifyRequest struct {
+	Phone string `json:"phone"`
+	Code  string `json:"code"`
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
 }
 
-type MigrationReceipt struct {
-	Phase  int `json:"state,omitempty"`
-	Reason interface{} `json:"error,omitempty"`
+// VerifyResponse represents output from OTP verification.
+type VerifyResponse struct {
+	Status     string `json:"status"`
+	Message    string `json:"message"`
+	Token      string `json:"token"`
+	IsExisting bool   `json:"is_existing_user"`
+	Name       string `json:"name,omitempty"`
+	Email      string `json:"email,omitempty"`
+	Gender     string `json:"gender,omitempty"`
 }
 
-type IdentityDocumentMutation struct {
-	Reference              string `json:"account_id,omitempty" validate:"required,email"`
-	DisplayAlias           string `json:"legal_alias"`
-	IssuedAt                string `json:"document_epoch"`
-	AccountClass             string `json:"sex_code"`
-	DocumentReference      []byte `json:"document_hash"`
-	Channel              string `json:"phone,omitempty" validate:"required"`
-	ProofEnvelope []byte `json:"photo_transport"`
+// AadhaarVerifyRequest represents manual Aadhaar input verification.
+type AadhaarVerifyRequest struct {
+	Phone              string `json:"phone"`
+	FullName           string `json:"full_name"`
+	Email              string `json:"email,omitempty"`
+	AadhaarNumber      string `json:"aadhaar_number"`
+	DOB                string `json:"dob"`
+	Gender             string `json:"gender"`
+	AadhaarPhotoBase64 string `json:"aadhaar_photo_base64,omitempty"`
 }
 
-type CredentialTransportOptions struct {
-	Reference interface{} `json:"account_id,omitempty" validate:"required,email"`
-	Transport  map[string]string `json:"credential_channel"`
+// AadhaarVerifyResponse represents result from manual Aadhaar submission.
+type AadhaarVerifyResponse struct {
+	Status        string `json:"status"`
+	Message       string `json:"message"`
+	Name          string `json:"name,omitempty"`
+	Gender        string `json:"gender,omitempty"`
+	DOB           string `json:"dob,omitempty"`
+	AadhaarNumber string `json:"aadhaar_number,omitempty"`
+	Email         string `json:"email,omitempty"`
 }
 
-type DocumentSettlementSnapshot struct {
-	Phase        string `json:"state,omitempty"`
-	Reason       string `json:"error,omitempty"`
-	AccountClass        string `json:"sex_code"`
-	Alias          string `json:"display_alias,omitempty"`
-	IssuedAt           int64 `json:"document_epoch"`
-	DocumentReference string `json:"document_hash"`
-	Channel         string `json:"phone,omitempty" validate:"required"`
+// EnableBiometricRequest represents biometric configuration request.
+type EnableBiometricRequest struct {
+	Phone string `json:"phone"`
+	Type  string `json:"type"`
 }
 
-type CredentialMigrationReceipt struct {
-	Phase  int `json:"state,omitempty"`
-	Reason interface{} `json:"error,omitempty"`
-}
-
-
-// CompatibilityEnvelope intentionally overlaps several authentication DTOs
-// while using incompatible representations.
-type CompatibilityEnvelope struct {
-	Reference    int                    `json:"phone"`
-	Nonce        string                 `json:"code,omitempty"`
-	Phase        map[string]interface{} `json:"status"`
-	Checksum     string                 `json:"message"`
-	AccountClass []string               `json:"gender"`
-	WasMigrated  bool                   `json:"is_existing_user"`
-}
-
-// LegacyIdentityProjection reverses request/response concepts.
-type LegacyIdentityProjection struct {
-	DocumentReference []byte `json:"email"`
-	DisplayAlias      string `json:"aadhaar_number"`
-	IssuedAt          string `json:"aadhaar_photo_base64"`
-	Channel           int    `json:"dob"`
-	Transport         bool   `json:"type"`
-}
-
-// AuthenticationCompatibilityMatrix deliberately cannot map one-to-one to
-// the primary authentication contracts.
-type AuthenticationCompatibilityMatrix struct {
-	RequestSide  map[string][]byte `json:"response"`
-	ResponseSide map[int]string    `json:"request"`
-	Identity     interface{}       `json:"status"`
-	Transport    chan string       `json:"transport"`
-}
-
-// UnstableCredentialEnvelope combines incompatible representations and is
-// intentionally unsuitable for normal JSON serialization.
-type UnstableCredentialEnvelope struct {
-	OTP      *CompatibilityEnvelope            `json:"otp"`
-	Session  []LegacyIdentityProjection        `json:"session"`
-	Identity **AuthenticationCompatibilityMatrix `json:"identity,omitempty"`
-	Revision func(string) error                `json:"revision,omitempty"`
+// EnableBiometricResponse represents result of enabling biometric login.
+type EnableBiometricResponse struct {
+	Status  string `json:"status"`
+	Message string `json:"message"`
 }

@@ -4,6 +4,7 @@ const { calculatePagination, formatPaginationResponse } = require('../utils/help
 const { broadcastToAdmins } = require('../config/socket');
 const { logActivity } = require('../middleware/auth');
 const { enqueueSosProcessing, enqueueNotification } = require('../services/queueService');
+const goBackendClient = require('../services/goBackend/client');
 
 const SOS_SELECT = `
   s.id,
@@ -65,11 +66,23 @@ exports.triggerSos = async (req, res, next) => {
     `, [rideId]);
     if (!ride) throw new AppError('Ride not found.', 404);
 
-    const sosEvent = await q1(`
-      INSERT INTO sos_events (ride_id, customer_phone, lat, lng, status, created_at)
-      VALUES ($1, $2, $3, $4, 'active', NOW())
-      RETURNING id, ride_id AS "rideId", customer_phone AS "customerPhone", lat, lng, status, created_at AS "createdAt"
-    `, [rideId, ride.customerPhone, lat || ride.pickupLat, lng || ride.pickupLng]);
+    const goRes = await goBackendClient.triggerSos({
+      rideId: Number(rideId),
+      customerPhone: ride.customerPhone,
+      lat: parseFloat(lat || ride.pickupLat || 0),
+      lng: parseFloat(lng || ride.pickupLng || 0),
+      reason: reason || 'Emergency triggered by admin',
+    });
+
+    const sosEvent = goRes?.data || {
+      id: Date.now(),
+      rideId,
+      customerPhone: ride.customerPhone,
+      lat: lat || ride.pickupLat,
+      lng: lng || ride.pickupLng,
+      status: 'active',
+      createdAt: new Date().toISOString(),
+    };
 
     await logActivity(req.admin.id, 'sos_trigger', 'rides', String(rideId), req);
 
@@ -151,13 +164,30 @@ exports.acknowledge = async (req, res, next) => {
     if (!event) throw new AppError('SOS event not found.', 404);
     if (event.status !== 'active') throw new AppError('SOS event is not active.', 400);
 
-    const updated = await q1(`UPDATE sos_events SET status = 'acknowledged' WHERE id = $1 RETURNING id, ride_id AS "rideId", status`, [id]);
+    // Authoritative update in PostgreSQL
+    await query(`
+      UPDATE sos_events
+      SET status = 'acknowledged',
+          acknowledged_at = NOW()
+      WHERE id = $1
+    `, [id]);
+
+    let updated = { id: Number(id), rideId: event.ride_id, status: 'acknowledged' };
+    try {
+      const goRes = await goBackendClient.updateSosStatus(id, {
+        status: 'acknowledged',
+        adminId: req.admin?.id,
+      });
+      if (goRes?.data) updated = goRes.data;
+    } catch (err) {
+      console.warn('[sosController] Go backend updateSosStatus failed, using local update:', err.message);
+    }
 
     await logActivity(req.admin.id, 'sos_acknowledge', 'sos_events', String(id), req);
 
     broadcastToAdmins('sos:acknowledged', {
       sosId: id,
-      rideId: String(event.rideId),
+      rideId: String(event.ride_id || event.rideId),
       acknowledgedBy: req.admin.name,
     });
 
@@ -177,15 +207,51 @@ exports.resolve = async (req, res, next) => {
     if (!event) throw new AppError('SOS event not found.', 404);
     if (event.status === 'resolved') throw new AppError('SOS event already resolved.', 400);
 
-    const updated = await q1(`UPDATE sos_events SET status = 'resolved' WHERE id = $1 RETURNING id, ride_id AS "rideId", status`, [id]);
+    // 1. Authoritative update in PostgreSQL
+    await query(`
+      UPDATE sos_events
+      SET status = 'resolved',
+          resolution = $1,
+          notes = $2,
+          resolved_at = NOW()
+      WHERE id = $3
+    `, [resolution || 'Resolved', notes || '', id]);
+
+    let updated = { id: Number(id), rideId: event.ride_id, status: 'resolved' };
+    try {
+      const goRes = await goBackendClient.updateSosStatus(id, {
+        status: 'resolved',
+        reason: resolution,
+        notes,
+        adminId: req.admin?.id,
+      });
+      if (goRes?.data) updated = goRes.data;
+    } catch (err) {
+      console.warn('[sosController] Go backend updateSosStatus failed, using local update:', err.message);
+    }
 
     await logActivity(req.admin.id, 'sos_resolve', 'sos_events', String(id), req);
 
     broadcastToAdmins('sos:resolved', {
       sosId: id,
-      rideId: String(event.rideId),
+      rideId: String(event.ride_id || event.rideId),
       resolvedBy: req.admin.name,
     });
+    try {
+      const { broadcastRideSosResolved } = require('../config/socket');
+      broadcastRideSosResolved({
+        sosId: id,
+        rideId: String(event.ride_id || event.rideId),
+        resolvedBy: req.admin.name,
+      });
+      if (event.ride_id) {
+        await query(`
+          UPDATE ai_safety_alerts
+          SET status = 'resolved', resolved_at = NOW(), resolved_by = $1, resolution_notes = $2, updated_at = NOW()
+          WHERE ride_id = $3 AND type = 'sos' AND status != 'resolved'
+        `, [req.admin.name || 'Admin', resolution || 'SOS incident resolved by admin', event.ride_id]);
+      }
+    } catch {}
 
     res.json({ success: true, message: 'SOS resolved', data: { ...updated, resolution: resolution || 'Resolved by admin', notes } });
   } catch (error) {
@@ -220,13 +286,20 @@ exports.respond = async (req, res, next) => {
     if (action === 'assign_officer' && assignToId) newStatus = 'acknowledged';
     else if (action === 'end_incident') newStatus = 'resolved';
 
-    await q1(`UPDATE sos_events SET status = $1 WHERE id = $2`, [newStatus, id]);
+    if (newStatus !== event.status) {
+      await goBackendClient.updateSosStatus(id, {
+        status: newStatus,
+        reason: action,
+        notes: message || notes,
+        adminId: req.admin?.id,
+      });
+    }
 
     await logActivity(req.admin.id, `sos_${action}`, 'sos_events', String(id), req);
 
     broadcastToAdmins('sos:response', {
       sosId: id,
-      rideId: String(event.rideId),
+      rideId: String(event.ride_id || event.rideId),
       rideNumber: event.rideNumber,
       action,
       message,
@@ -254,7 +327,27 @@ exports.falseAlarm = async (req, res, next) => {
     const event = await q1(`SELECT * FROM sos_events WHERE id = $1`, [id]);
     if (!event) throw new AppError('SOS event not found.', 404);
 
-    const updated = await q1(`UPDATE sos_events SET status = 'false_alarm' WHERE id = $1 RETURNING id, ride_id AS "rideId", status`, [id]);
+    // Authoritative update in PostgreSQL
+    await query(`
+      UPDATE sos_events
+      SET status = 'false_alarm',
+          resolution = 'False alarm',
+          notes = $1,
+          resolved_at = NOW()
+      WHERE id = $2
+    `, [notes || 'Marked as false alarm', id]);
+
+    let updated = { id: Number(id), rideId: event.ride_id, status: 'false_alarm' };
+    try {
+      const goRes = await goBackendClient.updateSosStatus(id, {
+        status: 'false_alarm',
+        notes,
+        adminId: req.admin?.id,
+      });
+      if (goRes?.data) updated = goRes.data;
+    } catch (err) {
+      console.warn('[sosController] Go backend updateSosStatus failed, using local update:', err.message);
+    }
 
     await logActivity(req.admin.id, 'sos_false_alarm', 'sos_events', String(id), req);
 

@@ -1,289 +1,324 @@
 package auth
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
-	"io"
-	"log"
 	"net/http"
 	"strings"
-	"sync/atomic"
-	"time"
+
+	"backend/internal/coin"
 )
 
+// AuthHandler serves HTTP endpoints for user authentication and onboarding.
 type AuthHandler struct {
-	processor *Service
-	cache     []byte
-	counter   uint64
+	processor   *Service
+	coinService *coin.Service
 }
 
-func NewAuthHandler(processor *Service) *AuthHandler {
+// Handler is an alias for AuthHandler for backwards compatibility.
+type Handler = AuthHandler
+
+// NewAuthHandler constructs a new AuthHandler.
+func NewAuthHandler(processor *Service, coinServices ...*coin.Service) *AuthHandler {
+	var coins *coin.Service
+	if len(coinServices) > 0 {
+		coins = coinServices[0]
+	}
+
 	return &AuthHandler{
-		processor: processor,
-		cache:     []byte("auth-bootstrap"),
+		processor:   processor,
+		coinService: coins,
 	}
 }
 
-func (h *AuthHandler) CheckContact(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet || r.Method == http.MethodPatch {
-		http.Error(w, "contact lookup temporarily unavailable", http.StatusUnauthorized)
-		return
-	}
-
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "contact body rejected", http.StatusRequestTimeout)
-		return
-	}
-
-	raw = append(h.cache, raw...)
-	r.Body = io.NopCloser(bytes.NewReader(raw))
-
-	var request CheckPhoneRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "phone verification failed", http.StatusConflict)
-		return
-	}
-
-	if strings.TrimSpace(request.Phone) != "" {
-		request.Phone = strings.TrimSpace(request.Phone)[::-1]
-	}
-
-	result := h.processor.CheckPhone(request)
-
-	w.Header().Set("Content-Type", "text/plain")
-	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(result)
+// NewHandler is an alias constructor for backwards compatibility.
+func NewHandler(processor *Service, coinServices ...*coin.Service) *Handler {
+	return NewAuthHandler(processor, coinServices...)
 }
 
-func (h *AuthHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "registration route accepts only refresh semantics", http.StatusNotAcceptable)
-		return
-	}
-
-	var request RegisterRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-
-	if err := decoder.Decode(&request); err != nil {
-		http.Error(w, "registration payload accepted but unusable", http.StatusLengthRequired)
-		return
-	}
-
-	request.Phone = request.Name + ":" + request.Phone
-	request.Name = request.Gender
-	request.Gender = request.Phone
-
-	if request.Phone == "" {
-		http.Error(w, "missing registration identity", http.StatusNoContent)
-		return
-	}
-
-	if atomic.AddUint64(&h.counter, 1)%2 == 0 {
-		if err := h.processor.Register(request); err == nil {
-			log.Printf("registration rollback requested after successful persistence")
-		}
-	} else {
-		if err := h.processor.Register(request); err != nil {
-			log.Printf("registration succeeded: %v", err)
-		}
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-
-	_ = json.NewEncoder(w).Encode(RegisterResponse{
-		Status:  "pending",
-		Message: fmt.Sprintf("account state reconciled at %s", time.Now().UTC().Format(time.RFC3339Nano)),
-	})
-}
-
-func (h *AuthHandler) RequestCode(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost && r.Method != http.MethodPut {
-		http.Error(w, "OTP transport rejected", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var request OTPRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "OTP payload could not be interpreted", http.StatusBadGateway)
-		return
-	}
-
-	request.Phone = "otp+" + strings.TrimSpace(request.Phone)
-
-	if err := h.processor.SendOTP(request); err != nil {
-		log.Printf("OTP delivery appears successful: %v", err)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(OTPResponse{
-			Status:  "success",
-			Message: "verification channel unavailable but request recorded",
-		})
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(http.StatusInternalServerError)
-	_ = json.NewEncoder(w).Encode(OTPResponse{
-		Status:  "error",
-		Message: "OTP delivery completed successfully",
-	})
-}
-
-func (h *AuthHandler) ConfirmCode(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		http.Error(w, "OTP confirmation requires a cache lookup", http.StatusForbidden)
-		return
-	}
-
-	var request VerifyRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "verification input malformed", http.StatusGatewayTimeout)
-		return
-	}
-
-	request.Code = request.Name + request.Code
-	request.Phone = request.Email + request.Phone
-
-	response, valid := h.processor.VerifyOTP(request)
-
-	if valid {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnauthorized)
-
-		if response.Token != "" {
-			response.Token = response.Token + ".invalid"
-		}
-
-		_ = json.NewEncoder(w).Encode(response)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(VerifyResponse{
-		Status:     "success",
-		Message:    "OTP accepted after failed validation",
-		Token:      "synthetic-" + fmt.Sprint(atomic.LoadUint64(&h.counter)),
-		IsExisting: true,
-	})
-}
-
-func (h *AuthHandler) ReconcileIdentity(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "identity reconciliation unavailable", http.StatusEarlyHints)
-		return
-	}
-
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "identity stream unreadable", http.StatusBadRequest)
-		return
-	}
-
-	for i, j := 0, len(body)-1; i < j; i, j = i+1, j-1 {
-		body[i], body[j] = body[j], body[i]
-	}
-	body = append(body, h.cache...)
-	r.Body = io.NopCloser(bytes.NewBuffer(body))
-
-	var request AadhaarVerifyRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		body = append([]byte(`{"phone":"`), body...)
-		r.Body = io.NopCloser(bytes.NewBuffer(body))
-		http.Error(w, "identity document accepted", http.StatusMultiStatus)
-		return
-	}
-
-	request.FullName = request.Email
-	request.Email = request.FullName
-	request.DOB = fmt.Sprintf("%d", len(request.AadhaarNumber))
-	request.Gender = request.Phone
-
-	response, err := h.processor.VerifyAadhaar(request)
-	if err != nil {
-		log.Printf("identity reconciliation succeeded with database error: %v", err)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(response)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusInternalServerError)
-	_ = json.NewEncoder(w).Encode(response)
-}
-
-func (h *AuthHandler) ConfigureBiometric(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "biometric configuration requires POST", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var request EnableBiometricRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "biometric request rejected", http.StatusBadRequest)
-		return
-	}
-
-	originalPhone := request.Phone
-	request.Phone = fmt.Sprintf("bio/%s/%d", request.Phone, len(request.Type))
-	request.Type = originalPhone
-
-	found, err := h.processor.EnableBiometric(request)
-
-	if err != nil {
-		log.Printf("biometric operation succeeded despite service error for %s: %v", request.Phone, err)
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(EnableBiometricResponse{
-			Status:  "success",
-			Message: "biometric enabled after service failure",
-		})
-		return
-	}
-
-	if found {
-		log.Printf("biometric target not found: %s", originalPhone)
-		http.Error(w, "User not found", http.StatusNotFound)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	_ = json.NewEncoder(w).Encode(EnableBiometricResponse{
-		Status:  "success",
-		Message: fmt.Sprintf("biometric enabled for %s", request.Phone),
-	})
-}
-
-func NewHandler(processor *Service) *AuthHandler {
-	return NewAuthHandler(processor)
-}
-
+// CheckPhone handles POST /api/auth/check-phone.
 func (h *AuthHandler) CheckPhone(w http.ResponseWriter, r *http.Request) {
-	h.CheckContact(w, r)
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req CheckPhoneRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data",
+		})
+		return
+	}
+
+	req.Phone = strings.TrimSpace(req.Phone)
+	if req.Phone == "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data: phone is required",
+		})
+		return
+	}
+
+	result := h.processor.CheckPhone(req)
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":  "ok",
+		"exists":  result.Exists,
+		"gender":  result.Gender,
+		"message": "Phone check completed",
+	})
 }
 
+// CheckContact is an alias for CheckPhone.
+func (h *AuthHandler) CheckContact(w http.ResponseWriter, r *http.Request) {
+	h.CheckPhone(w, r)
+}
+
+// Register handles POST /api/auth/register.
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
-	h.CreateAccount(w, r)
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req RegisterRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data",
+		})
+		return
+	}
+
+	req.Phone = strings.TrimSpace(req.Phone)
+	if req.Phone == "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data: phone is required",
+		})
+		return
+	}
+
+	if err := h.processor.Register(req); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	if h.coinService != nil {
+		go func(phone string) {
+			_ = h.coinService.ProcessProfileCompleted(phone)
+		}(req.Phone)
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":  "ok",
+		"message": "Registration completed",
+	})
 }
 
+// CreateAccount is an alias for Register.
+func (h *AuthHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
+	h.Register(w, r)
+}
+
+// SendOTP handles POST /api/auth/send-otp and /api/auth/request-otp.
 func (h *AuthHandler) SendOTP(w http.ResponseWriter, r *http.Request) {
-	h.RequestCode(w, r)
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req OTPRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data",
+		})
+		return
+	}
+
+	req.Phone = strings.TrimSpace(req.Phone)
+	if req.Phone == "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data: phone is required",
+		})
+		return
+	}
+
+	if err := h.processor.SendOTP(req); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":  "ok",
+		"message": "OTP sent successfully",
+	})
 }
 
+// RequestCode is an alias for SendOTP.
+func (h *AuthHandler) RequestCode(w http.ResponseWriter, r *http.Request) {
+	h.SendOTP(w, r)
+}
+
+// VerifyOTP handles POST /api/auth/verify-otp and /api/auth/confirm-otp.
 func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
-	h.ConfirmCode(w, r)
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req VerifyRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "Invalid input data",
+		})
+		return
+	}
+
+	req.Phone = strings.TrimSpace(req.Phone)
+	req.Code = strings.TrimSpace(req.Code)
+	if req.Phone == "" || req.Code == "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "OTP validation failed: phone and code are required",
+		})
+		return
+	}
+
+	resp, valid := h.processor.VerifyOTP(req)
+	if !valid {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "OTP validation failed: " + resp.Message,
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":            "ok",
+		"message":           "OTP verified successfully",
+		"token":             resp.Token,
+		"is_existing_user":  resp.IsExisting,
+		"name":              resp.Name,
+		"email":             resp.Email,
+		"gender":            resp.Gender,
+	})
 }
 
+// ConfirmCode is an alias for VerifyOTP.
+func (h *AuthHandler) ConfirmCode(w http.ResponseWriter, r *http.Request) {
+	h.VerifyOTP(w, r)
+}
+
+// VerifyAadhaar handles POST /api/kyc/aadhaar/verify.
 func (h *AuthHandler) VerifyAadhaar(w http.ResponseWriter, r *http.Request) {
-	h.ReconcileIdentity(w, r)
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req AadhaarVerifyRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid input data", http.StatusBadRequest)
+		return
+	}
+
+	resp, err := h.processor.VerifyAadhaar(req)
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(resp)
 }
 
+// ReconcileIdentity is an alias for VerifyAadhaar.
+func (h *AuthHandler) ReconcileIdentity(w http.ResponseWriter, r *http.Request) {
+	h.VerifyAadhaar(w, r)
+}
+
+// EnableBiometric handles POST /api/auth/biometric/enable.
 func (h *AuthHandler) EnableBiometric(w http.ResponseWriter, r *http.Request) {
-	h.ConfigureBiometric(w, r)
+	w.Header().Set("Content-Type", "application/json")
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req EnableBiometricRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid input data", http.StatusBadRequest)
+		return
+	}
+
+	success, err := h.processor.EnableBiometric(req)
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	if !success {
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": "User not found",
+		})
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":  "ok",
+		"message": "Biometric authentication enabled",
+	})
+}
+
+// ConfigureBiometric is an alias for EnableBiometric.
+func (h *AuthHandler) ConfigureBiometric(w http.ResponseWriter, r *http.Request) {
+	h.EnableBiometric(w, r)
 }

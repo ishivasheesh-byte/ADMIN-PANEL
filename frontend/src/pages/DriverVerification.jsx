@@ -364,6 +364,20 @@ export default function DriverVerification() {
     return 'pending'
   }
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (docModal.open) setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })
+        if (confirmDialog.open) setConfirmDialog({ open: false, type: null, driverId: null, driverName: '', reason: '' })
+        if (reuploadDialog.open) setReuploadDialog({ open: false, driverId: null, driverName: '' })
+      }
+    }
+    if (docModal.open || confirmDialog.open || reuploadDialog.open) {
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [docModal.open, confirmDialog.open, reuploadDialog.open])
+
   return (
     <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* Header */}
@@ -670,8 +684,8 @@ export default function DriverVerification() {
 
       {/* Document View / Review Modal */}
       {docModal.open && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="app-modal-backdrop" onClick={() => setDocModal({ open: false, doc: null, driver: null, loading: false, isMissing: false, missingType: null })}>
+          <div className="app-modal max-w-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
               <div>
@@ -1008,8 +1022,8 @@ export default function DriverVerification() {
 
       {/* Approve/Reject All Confirmation Modal */}
       {confirmDialog.open && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-sm p-6 space-y-4">
+        <div className="app-modal-backdrop" onClick={() => setConfirmDialog({ open: false, type: null, driverId: null, driverName: '', reason: '' })}>
+          <div className="app-modal max-w-sm p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div
               className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
                 confirmDialog.type === 'approve'
@@ -1068,8 +1082,8 @@ export default function DriverVerification() {
 
       {/* Driver-Level Re-upload Modal */}
       {reuploadDialog.open && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-sm p-6 space-y-4">
+        <div className="app-modal-backdrop" onClick={() => setReuploadDialog({ open: false, driverId: null, driverName: '' })}>
+          <div className="app-modal max-w-sm p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
               <Icon name="upload" size={24} />
             </div>

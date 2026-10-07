@@ -79,6 +79,19 @@ export default function ParcelDetails() {
     };
   }, [socket, id, fetchParcelDetails]);
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (actionModal) setActionModal(null);
+        if (showAssignModal) setShowAssignModal(false);
+      }
+    };
+    if (actionModal || showAssignModal) {
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }
+  }, [actionModal, showAssignModal]);
+
   // Handle Lifecycle Action
   const handleExecuteAction = async () => {
     try {
@@ -641,8 +654,14 @@ export default function ParcelDetails() {
 
       {/* Action Dialog / Modal */}
       {actionModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="app-card p-6 max-w-md w-full space-y-4 shadow-2xl animate-in fade-in zoom-in-95">
+        <div 
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50"
+          onClick={() => setActionModal(null)}
+        >
+          <div 
+            className="app-card p-6 max-w-md w-full space-y-4 shadow-2xl animate-in fade-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
               <h3 className="font-bold text-base text-on-surface capitalize">
                 {actionModal === 'cancel'
@@ -735,10 +754,10 @@ export default function ParcelDetails() {
                 type="button"
                 onClick={handleExecuteAction}
                 disabled={actionLoading}
-                className={`px-4 py-2 text-xs font-semibold rounded-xl text-white shadow-soft ${
+                className={`app-button px-4 py-2 text-xs font-semibold rounded-xl text-white shadow-soft transition-all ${
                   actionModal === 'cancel'
-                    ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-primary hover:opacity-95'
+                    ? 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800'
+                    : 'app-button-primary'
                 }`}
               >
                 {actionLoading ? 'Executing...' : 'Confirm'}

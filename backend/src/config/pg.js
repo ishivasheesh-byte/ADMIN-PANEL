@@ -16,7 +16,11 @@ function parseDatabaseUrl(url) {
   const host = (!u.hostname || u.hostname === 'localhost') ? '127.0.0.1' : u.hostname;
   const sslmode = u.searchParams.get('sslmode');
   const sslParam = u.searchParams.get('ssl');
-  const isSsl = ['require', 'verify-ca', 'verify-full'].includes(sslmode) || sslParam === 'true' || process.env.PGSSLMODE === 'require';
+  const isLocal = host === '127.0.0.1' || host === 'localhost';
+  const isSsl = ['require', 'verify-ca', 'verify-full'].includes(sslmode) ||
+                sslParam === 'true' ||
+                process.env.PGSSLMODE === 'require' ||
+                (!isLocal && (process.env.NODE_ENV === 'production' || process.env.RENDER === 'true'));
   return {
     host,
     port: parseInt(u.port, 10) || 5432,

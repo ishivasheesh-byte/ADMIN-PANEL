@@ -1,6 +1,7 @@
 const prisma = require('../config/database');
-const { query, q1, tx } = require('../config/pg');
+const { query, q1 } = require('../config/pg');
 const { getRazorpay } = require('../config/razorpay');
+const goBackendClient = require('./goBackend/client');
 
 let intervalId = null;
 const CHECK_INTERVAL_MS = 60 * 1000;
@@ -62,32 +63,23 @@ async function processAutoRecharge() {
           continue;
         }
 
-        const newBalance = parseFloat(wallet.balance) + parseFloat(setting.rechargeAmount);
-
-        await tx(async (c) => {
-          await c.query(`UPDATE driver_wallets SET balance = $1 WHERE wallet_id = $2`, [newBalance, wallet.walletId]);
-          await prisma.driverWalletTransaction.create({
-            data: {
-              walletId: String(wallet.walletId),
-              driverId: String(setting.driverId),
-              type: 'topup',
-              amount: parseFloat(setting.rechargeAmount),
-              balanceAfter: newBalance,
-              method: 'auto_recharge',
-              status: 'completed',
-              description: `Auto-debit recharge: ₹${setting.rechargeAmount} (balance was ${wallet.balance})`,
-              reference: order.id,
-            },
-          });
-          await prisma.autoRechargeSetting.update({
-            where: { id: setting.id },
-            data: { lastRechargedAt: new Date() },
-          });
+        await goBackendClient.creditDriverWallet(
+          setting.driverId,
+          {
+            amount: parseFloat(setting.rechargeAmount),
+            description: `Auto-debit recharge: ₹${setting.rechargeAmount} (balance was ${wallet.balance})`,
+            reference: order.id,
+            creditedBy: 'system',
+          }
+        );
+        await prisma.autoRechargeSetting.update({
+          where: { id: setting.id },
+          data: { lastRechargedAt: new Date() },
         });
 
         console.log(
           `Auto-recharge: ${setting.driverName || setting.driverId} ` +
-          `debited ₹${setting.rechargeAmount} via Razorpay (balance: ${wallet.balance} → ${newBalance})`
+          `credited ₹${setting.rechargeAmount} via Go wallet service`
         );
       } catch (err) {
         console.error(`Auto-recharge failed for driver ${setting.driverId}:`, err.message);

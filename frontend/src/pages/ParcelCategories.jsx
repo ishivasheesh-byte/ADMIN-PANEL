@@ -64,6 +64,19 @@ export default function ParcelCategories() {
     fetchCategories();
   }, [fetchCategories]);
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (editModalOpen) setEditModalOpen(false);
+        if (archiveModalOpen) setArchiveModalOpen(false);
+      }
+    };
+    if (editModalOpen || archiveModalOpen) {
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }
+  }, [editModalOpen, archiveModalOpen]);
+
   // Open Edit Modal
   const handleOpenEdit = (cat) => {
     const rawVehicles = Array.isArray(cat.allowed_vehicle_types || cat.allowedVehicleTypes)
@@ -458,8 +471,8 @@ export default function ParcelCategories() {
 
       {/* Edit Category Modal */}
       {editModalOpen && editingCategory && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-lg p-6 space-y-5">
+        <div className="app-modal-backdrop" onClick={() => setEditModalOpen(false)}>
+          <div className="app-modal max-w-lg p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3.5">
               <div className="flex items-center gap-3">
@@ -629,8 +642,8 @@ export default function ParcelCategories() {
 
       {/* Archive Confirmation Modal */}
       {archiveModalOpen && archivingCategory && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-sm p-6 space-y-4 text-center">
+        <div className="app-modal-backdrop" onClick={() => setArchiveModalOpen(false)}>
+          <div className="app-modal max-w-sm p-6 space-y-4 text-center" onClick={(e) => e.stopPropagation()}>
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto border border-amber-500/20">
               <Icon name="archive" size={24} />
             </div>

@@ -7,6 +7,4 @@ export default defineConfig({
     host: true,
     port: 5173,
   },
-  // Keep local root .env values available when Vite is run from frontend/.
-  envDir: '..',
 })

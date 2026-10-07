@@ -18,7 +18,7 @@ function resolveRedisUrl() {
   const isCloudOrProd =
     process.env.NODE_ENV === 'production' ||
     process.env.RENDER === 'true' ||
-    process.env.REDIS_ALLOW_REMOTE === 'true';
+    process.env.REDIS_ALLOW_REMOTE !== 'false';
 
   if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) {
     const host = new URL(process.env.UPSTASH_REDIS_REST_URL).hostname;
@@ -29,9 +29,9 @@ function resolveRedisUrl() {
     return url;
   }
   if (process.env.REDIS_URL) {
-    let url = process.env.REDIS_URL.trim();
+    let url = process.env.REDIS_URL.replace(/[\r\n\t]+/g, '').trim();
     if (url.startsWith('"') && url.endsWith('"')) {
-      url = url.slice(1, -1);
+      url = url.slice(1, -1).trim();
     }
     if (process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true') {
       try {

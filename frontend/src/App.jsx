@@ -11,6 +11,7 @@ const Drivers = lazy(() => import("./pages/Drivers"));
 const DriverVerification = lazy(() => import("./pages/DriverVerification"));
 const RideRequests = lazy(() => import("./pages/RideRequests"));
 const LiveRides = lazy(() => import("./pages/LiveRides"));
+const AiAlerts = lazy(() => import("./pages/AiAlerts"));
 const RideHistory = lazy(() => import("./pages/RideHistory"));
 const SosAlerts = lazy(() => import("./pages/SosAlerts"));
 const Payments = lazy(() => import("./pages/Payments"));
@@ -119,6 +120,11 @@ export default function App() {
             />
             <Route path="/ride-requests" element={<RideRequests />} />
             <Route path="/live-rides" element={<LiveRides />} />
+            <Route path="/ai-alerts" element={<AiAlerts />} />
+            <Route
+              path="/alerts"
+              element={<Navigate to="/ai-alerts" replace />}
+            />
             <Route
               path="/rides/live"
               element={<Navigate to="/live-rides" replace />}

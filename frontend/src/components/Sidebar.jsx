@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useSos } from '../contexts/SosContext'
+import { useSocket } from '../contexts/SocketContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import Icon from './Icon'
 
@@ -11,6 +12,7 @@ const navGroups = [
     items: [
       { to: '/', icon: 'dashboard', label: 'Dashboard', permission: 'analytics.read' },
       { to: '/live-rides', icon: 'location_on', label: 'Live Rides', permission: 'rides.read' },
+      { to: '/ai-alerts', icon: 'psychology', label: 'AI Safety Alerts', permission: 'rides.read' },
       { to: '/ride-requests', icon: 'hail', label: 'Ride Requests', permission: 'rides.read' },
       { to: '/ride-history', icon: 'history', label: 'Ride History', permission: 'rides.read' },
     ],
@@ -84,6 +86,7 @@ const navGroups = [
 export default function Sidebar({ open, onClose }) {
   const { admin, logout, hasPermission } = useAuth()
   const { activeCount } = useSos()
+  const { unreadAiAlertCount } = useSocket()
   const { isCollapsed, toggleSidebar } = useSidebar()
 
   const initials = admin?.name
@@ -304,11 +307,13 @@ export default function Sidebar({ open, onClose }) {
                   <div className="space-y-0.5 pt-0.5">
                   {items.map((item) => {
                     const isSos = item.to === '/sos-alerts'
+                    const isAiAlerts = item.to === '/ai-alerts'
                     const hasActiveSos = isSos && activeCount > 0
+                    const hasActiveAiAlerts = isAiAlerts && unreadAiAlertCount > 0
                     const active = isItemActive(item.to)
 
                     const tooltipText = isCollapsed
-                      ? (hasActiveSos ? `${item.label} (${activeCount} active SOS)` : item.label)
+                      ? (hasActiveSos ? `${item.label} (${activeCount} active SOS)` : hasActiveAiAlerts ? `${item.label} (${unreadAiAlertCount} active)` : item.label)
                       : undefined
 
                     return (
@@ -327,6 +332,8 @@ export default function Sidebar({ open, onClose }) {
                             ? 'brand-gradient text-white shadow-soft brand-glow font-semibold'
                             : hasActiveSos
                             ? 'bg-red-950/25 border border-red-500/40 text-red-400 hover:bg-red-900/30 hover:text-red-300 font-semibold'
+                            : hasActiveAiAlerts
+                            ? 'bg-amber-950/25 border border-amber-500/40 text-amber-500 hover:bg-amber-900/30 font-semibold'
                             : 'text-slate-700 dark:text-slate-300 hover:bg-surface-container hover:text-on-surface'
                         }`}
                       >
@@ -344,19 +351,19 @@ export default function Sidebar({ open, onClose }) {
                             name={item.icon}
                             size={18}
                             className={`shrink-0 transition-colors ${
-                              active ? 'text-white' : 'text-slate-700 dark:text-slate-300 group-hover:text-primary'
+                              active ? 'text-white' : hasActiveAiAlerts ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300 group-hover:text-primary'
                             }`}
                           />
                         )}
                         {/* Menu Item Label (Hidden when collapsed) */}
                         <span
-                          className={`truncate ${hasActiveSos && !active ? 'text-red-400 font-bold' : ''} ${
+                          className={`truncate ${hasActiveSos && !active ? 'text-red-400 font-bold' : hasActiveAiAlerts && !active ? 'text-amber-500 font-bold' : ''} ${
                             isCollapsed ? 'lg:hidden' : ''
                           }`}
                         >
                           {item.label}
                         </span>
-                        {/* Expanded SOS Alert Count */}
+                        {/* Expanded Alert Counts */}
                         {hasActiveSos && (
                           <span
                             className={`ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-[10px] font-black bg-red-600 text-white shadow-sm animate-pulse tracking-wide tabular-nums ${
@@ -366,12 +373,24 @@ export default function Sidebar({ open, onClose }) {
                             [{activeCount}]
                           </span>
                         )}
-                        {/* Collapsed SOS Pulsing Alert Badge */}
+                        {hasActiveAiAlerts && !hasActiveSos && (
+                          <span
+                            className={`ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-sm tracking-wide tabular-nums ${
+                              isCollapsed ? 'lg:hidden' : ''
+                            }`}
+                          >
+                            {unreadAiAlertCount}
+                          </span>
+                        )}
+                        {/* Collapsed Pulsing Alert Badge */}
                         {hasActiveSos && isCollapsed && (
                           <span className="hidden lg:flex absolute top-1 right-1 h-2.5 w-2.5">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
                             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600" />
                           </span>
+                        )}
+                        {hasActiveAiAlerts && isCollapsed && !hasActiveSos && (
+                          <span className="hidden lg:flex absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500" />
                         )}
                       </NavLink>
                     )

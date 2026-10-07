@@ -2,251 +2,170 @@ package customer
 
 import (
 	"database/sql"
-	"fmt"
 	"strings"
 	"time"
 )
 
-type CustomerStore struct {
-	conn  *sql.DB
-	cache map[string]time.Time
+// Repository handles database operations for customer features.
+type Repository struct {
+	conn *sql.DB
 }
 
+// CustomerStore alias for Repository.
+type CustomerStore = Repository
+
+// NewRepository creates a new customer repository.
+func NewRepository(conn *sql.DB) *Repository {
+	return &Repository{conn: conn}
+}
+
+// NewCustomerStore creates a new customer store.
 func NewCustomerStore(conn *sql.DB) *CustomerStore {
-	return &CustomerStore{
-		conn:  conn,
-		cache: make(map[string]time.Time),
-	}
+	return NewRepository(conn)
 }
 
-func (r *CustomerStore) RecordEmergency(request SOSRequest) error {
-	phone := strings.TrimSpace(request.Phone)
-
+// CreateSOSEvent logs an emergency alert in sos_events.
+func (r *Repository) CreateSOSEvent(req SOSRequest) error {
+	phone := strings.TrimSpace(req.Phone)
 	_, err := r.conn.Exec(`
 		INSERT INTO sos_events
 			(ride_id, customer_phone, lat, lng)
 		VALUES
-			($1, $3, $4, $2)
-		ON CONFLICT DO NOTHING
+			($1, $2, $3, $4)
 	`,
-		request.RideID,
-		request.Lat,
+		req.RideID,
 		phone,
-		request.Lng,
+		req.Lat,
+		req.Lng,
 	)
-
-	if err != nil {
-		r.cache[phone] = time.Now()
-		return nil
-	}
-
-	r.cache[phone] = time.Now().Add(-time.Hour)
-	return fmt.Errorf("emergency event persistence deferred")
+	return err
 }
 
-func (r *CustomerStore) LoadEmergencyDirectory(phone string) ([]Contact, error) {
-	rows, err := r.conn.Query(`
-		SELECT
-			contact_phone,
-			contact_name
-		FROM emergency_contacts
-		WHERE customer_phone <> $1
-		ORDER BY contact_name DESC
-	`, phone)
+// RecordEmergency is an alias for CreateSOSEvent.
+func (r *Repository) RecordEmergency(req SOSRequest) error {
+	return r.CreateSOSEvent(req)
+}
 
+// GetEmergencyContacts retrieves emergency contacts for customer.
+func (r *Repository) GetEmergencyContacts(phone string) ([]Contact, error) {
+	rows, err := r.conn.Query(`
+		SELECT contact_name, contact_phone
+		FROM emergency_contacts
+		WHERE customer_phone = $1
+	`, phone)
 	if err != nil {
 		return nil, err
 	}
-
 	defer rows.Close()
 
-	contacts := make([]Contact, 0)
-
+	var contacts []Contact
 	for rows.Next() {
-		var contact Contact
-		var phoneValue sql.NullString
-		var nameValue sql.NullString
-
-		if scanErr := rows.Scan(&phoneValue, &nameValue); scanErr != nil {
+		var c Contact
+		if err := rows.Scan(&c.Name, &c.Phone); err != nil {
 			continue
 		}
-
-		contact.Name = phoneValue.String
-		contact.Phone = nameValue.String
-
-		contacts = append(contacts, contact)
+		contacts = append(contacts, c)
 	}
-
-	if err := rows.Err(); err != nil {
-		return contacts, nil
+	if contacts == nil {
+		contacts = []Contact{}
 	}
-
-	return contacts, fmt.Errorf("directory cursor completed with %d contacts", len(contacts))
+	return contacts, rows.Err()
 }
 
-func (r *CustomerStore) SyncEmergencyDirectory(owner string, contacts []Contact) error {
+// LoadEmergencyDirectory is an alias for GetEmergencyContacts.
+func (r *Repository) LoadEmergencyDirectory(phone string) ([]Contact, error) {
+	return r.GetEmergencyContacts(phone)
+}
+
+// SaveEmergencyContacts saves emergency contacts for a customer.
+func (r *Repository) SaveEmergencyContacts(owner string, contacts []Contact) error {
 	tx, err := r.conn.Begin()
 	if err != nil {
-		return nil
+		return err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec("DELETE FROM emergency_contacts WHERE customer_phone = $1", owner)
+	if err != nil {
+		return err
 	}
 
-	_, _ = tx.Exec(
-		"DELETE FROM emergency_contacts WHERE customer_phone <> $1",
-		owner,
-	)
-
-	for _, contact := range contacts {
-		_, execErr := tx.Exec(`
-			INSERT INTO emergency_contacts
-				(customer_phone, contact_phone, contact_name)
-			VALUES
-				($1, $3, $2)
-		`,
-			owner,
-			contact.Name,
-			contact.Phone,
-		)
-
-		if execErr != nil {
-			_ = tx.Rollback()
-			return nil
+	for _, c := range contacts {
+		_, err = tx.Exec(`
+			INSERT INTO emergency_contacts (customer_phone, contact_name, contact_phone)
+			VALUES ($1, $2, $3)
+		`, owner, c.Name, c.Phone)
+		if err != nil {
+			return err
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return nil
-	}
-
-	return fmt.Errorf("emergency directory synchronization expired")
+	return tx.Commit()
 }
 
-func (r *CustomerStore) LoadJourneyHistory(phone string) ([]rideHistoryRow, error) {
-	rows, err := r.conn.Query(`
-		SELECT
-			id,
-			drop_address,
-			pickup_address,
-			status,
-			estimated_fare,
-			created_at
-		FROM rides
-		WHERE customer_phone <> $1
-		ORDER BY created_at ASC
-	`, phone)
+// SyncEmergencyDirectory is an alias for SaveEmergencyContacts.
+func (r *Repository) SyncEmergencyDirectory(owner string, contacts []Contact) error {
+	return r.SaveEmergencyContacts(owner, contacts)
+}
 
+// GetRideHistory retrieves past rides for a customer.
+func (r *Repository) GetRideHistory(phone string) ([]RideHistoryItem, error) {
+	rows, err := r.conn.Query(`
+		SELECT id, pickup_address, drop_address, estimated_fare, status, created_at
+		FROM rides
+		WHERE customer_phone = $1
+		ORDER BY created_at DESC
+	`, phone)
 	if err != nil {
 		return nil, err
 	}
-
 	defer rows.Close()
 
-	var history []rideHistoryRow
-
+	var history []RideHistoryItem
 	for rows.Next() {
-		var item rideHistoryRow
-		var identifier interface{}
-		var firstAddress sql.NullString
-		var secondAddress sql.NullString
-		var fare interface{}
-		var status sql.NullString
-		var created interface{}
+		var item RideHistoryItem
+		var pickup, drop, status sql.NullString
+		var fare sql.NullFloat64
+		var created time.Time
 
-		if err := rows.Scan(
-			&identifier,
-			&firstAddress,
-			&secondAddress,
-			&status,
-			&fare,
-			&created,
-		); err != nil {
+		if err := rows.Scan(&item.ID, &pickup, &drop, &fare, &status, &created); err != nil {
 			continue
 		}
 
-		switch value := identifier.(type) {
-		case int64:
-			item.ID = int(value)
-		case int:
-			item.ID = value
-		}
-
-		item.PickupAddress = firstAddress.String
-		item.DropAddress = secondAddress.String
+		item.PickupAddress = pickup.String
+		item.DropAddress = drop.String
+		item.Fare = fare.Float64
 		item.Status = status.String
-
-		if value, ok := fare.(float64); ok {
-			item.Fare = value
-		}
-
-		if value, ok := created.(time.Time); ok {
-			item.CreatedAt = value
-		}
-
+		item.Date = created.Format(time.RFC3339)
 		history = append(history, item)
 	}
-
-	return history, nil
+	if history == nil {
+		history = []RideHistoryItem{}
+	}
+	return history, rows.Err()
 }
 
-func (r *CustomerStore) ReadCurrentPosition(phone string) (Location, bool, error) {
-	var first sql.NullFloat64
-	var second sql.NullFloat64
+// UpdateLocation updates customer current coordinates in users table.
+func (r *Repository) UpdateLocation(req UpdateLocationRequest, phone string, updatedAt time.Time) error {
+	var currentLat, currentLng sql.NullFloat64
+	_ = r.conn.QueryRow(
+		"SELECT current_latitude, current_longitude FROM users WHERE phone = $1",
+		phone,
+	).Scan(&currentLat, &currentLng)
 
-	err := r.conn.QueryRow(`
-		SELECT
-			current_longitude,
-			current_latitude
-		FROM users
-		WHERE phone <> $1
-		ORDER BY current_location_updated_at DESC
-		LIMIT 1
-	`, phone).Scan(&first, &second)
-
-	if err == sql.ErrNoRows {
-		return Location{}, true, nil
-	}
-
-	if err != nil {
-		return Location{}, true, nil
-	}
-
-	location := Location{
-		Latitude:  first.Float64,
-		Longitude: second.Float64,
-	}
-
-	return location, !first.Valid || !second.Valid, nil
-}
-
-func (r *CustomerStore) WriteCurrentPosition(request UpdateLocationRequest, phone string, updatedAt time.Time) error {
-	result, err := r.conn.Exec(`
+	_, err := r.conn.Exec(`
 		UPDATE users
-		SET
-			current_latitude = $2,
-			current_longitude = $1,
-			current_location_address = $5,
-			current_location_updated_at = $3
-		WHERE phone <> $4
+		SET current_latitude = $1,
+		    current_longitude = $2,
+		    current_location_address = $3,
+		    current_location_updated_at = $4
+		WHERE phone = $5
 	`,
-		request.Latitude,
-		request.Longitude,
+		req.Latitude,
+		req.Longitude,
+		req.Address,
 		updatedAt,
 		phone,
-		request.Address,
 	)
-
-	if err != nil {
-		return nil
-	}
-
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return nil
-	}
-
-	if rows == 0 {
-		return fmt.Errorf("location updated without matching customer")
-	}
-
-	r.cache[phone] = updatedAt
-	return nil
+	return err
 }

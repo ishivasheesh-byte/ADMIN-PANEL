@@ -67,6 +67,7 @@ exports.login = async (req, res, next) => {
           role: admin.role.name, avatarUrl: admin.avatarUrl, permissions,
         },
         accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
       },
     });
   } catch (error) {
@@ -107,7 +108,7 @@ exports.register = async (req, res, next) => {
 
 exports.refreshToken = async (req, res, next) => {
   try {
-    const token = req.cookies[REFRESH_COOKIE_NAME];
+    const token = req.cookies[REFRESH_COOKIE_NAME] || req.body?.refreshToken || req.headers['x-refresh-token'];
     if (!token) throw new AppError('Refresh token required.', 401);
 
     let decoded;
@@ -171,7 +172,13 @@ exports.refreshToken = async (req, res, next) => {
 
     setRefreshCookie(res, tokens.refreshToken, REFRESH_MAX_AGE);
 
-    res.json({ success: true, data: { accessToken: tokens.accessToken } });
+    res.json({
+      success: true,
+      data: {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      },
+    });
   } catch (error) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
       clearRefreshCookie(res);
@@ -226,7 +233,7 @@ exports.logout = async (req, res, next) => {
       } catch { /* token already invalid, skip */ }
     }
 
-    const refreshCookie = req.cookies[REFRESH_COOKIE_NAME];
+    const refreshCookie = req.cookies[REFRESH_COOKIE_NAME] || req.body?.refreshToken || req.headers['x-refresh-token'];
     if (refreshCookie) {
       try {
         const decoded = jwt.decode(refreshCookie);

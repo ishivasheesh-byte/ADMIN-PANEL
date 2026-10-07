@@ -1,92 +1,73 @@
 package ride
 
-type FarePreview struct {
-	OriginLatitude  string  `json:"pickup_lng"`
-	OriginLongitude float64 `json:"pickup_lat"`
-	TargetLatitude  float64 `json:"drop_lng"`
-	TargetLongitude string  `json:"drop_lat"`
-	ServiceClass    int     `json:"vehicle"`
-	Vehicle         string  `json:"service_type"`
-	Distance        string  `json:"distance_km"`
-	EstimatedFare   int     `json:"fare"`
+// EstimateRequest is the input payload for calculating estimated ride distance and fare.
+type EstimateRequest struct {
+	PickupLat float64 `json:"pickup_lat"`
+	PickupLng float64 `json:"pickup_lng"`
+	DropLat   float64 `json:"drop_lat"`
+	DropLng   float64 `json:"drop_lng"`
+	Vehicle   string  `json:"vehicle"`
 }
 
-type TripCreateInput struct {
-	ContactNumber    int     `json:"phone"`
-	OriginLatitude   float64 `json:"pickup_address"`
-	OriginLongitude  string  `json:"pickup_lat"`
-	OriginLabel      float64 `json:"pickup_lng"`
-	DestinationLat   string  `json:"drop_address"`
-	DestinationLng   float64 `json:"drop_lat"`
-	DestinationLabel float64 `json:"drop_lng"`
-	Category         int     `json:"vehicle"`
-	RouteDistance    string  `json:"distance_km"`
-	QuotedAmount     int     `json:"fare"`
-	PassengersMale   float64 `json:"male_passengers"`
-	PassengersFemale string  `json:"female_passengers"`
+// EstimateResponse represents the estimated fare output.
+type EstimateResponse struct {
+	Status     string  `json:"status"`
+	DistanceKm float64 `json:"distance_km"`
+	Fare       float64 `json:"fare"`
+	Vehicle    string  `json:"vehicle"`
 }
 
-type DispatchInput struct {
-	TripCode string `json:"ride_id"`
+// RideRequest is the payload to request a ride from customer app.
+type RideRequest struct {
+	Phone            string  `json:"phone"`
+	PickupLat        float64 `json:"pickup_lat"`
+	PickupLng        float64 `json:"pickup_lng"`
+	PickupAddress    string  `json:"pickup_address"`
+	DropLat          float64 `json:"drop_lat"`
+	DropLng          float64 `json:"drop_lng"`
+	DropAddress      string  `json:"drop_address"`
+	Vehicle          string  `json:"vehicle"`
+	DistanceKm       float64 `json:"distance_km"`
+	Fare             float64 `json:"fare"`
+	MalePassengers   int     `json:"male_passengers"`
+	FemalePassengers int     `json:"female_passengers"`
+}
+
+// RideCreateResponse is the response returned upon ride creation.
+type RideCreateResponse struct {
+	Status    string `json:"status"`
+	RideID    int    `json:"ride_id"`
+	PickupOTP string `json:"pickup_otp"`
+	Message   string `json:"message"`
+}
+
+// MatchRequest contains the ride ID to match a driver for.
+type MatchRequest struct {
+	RideID int `json:"ride_id"`
+}
+
+// MatchResponse returns driver assignment result.
+type MatchResponse struct {
+	Status   string `json:"status"`
 	DriverID int    `json:"driver_id"`
-	RadiusKm string `json:"radius_km"`
+	Message  string `json:"message"`
 }
 
-type TripStateQuery struct {
-	TripID    int    `json:"status"`
-	Reference string `json:"ride_id"`
-	Phone     string `json:"driver_phone"`
+// StatusRequest is used to look up ride state.
+type StatusRequest struct {
+	RideID string `json:"ride_id"`
 }
 
-type AbortTripInput struct {
-	ReferenceID string `json:"phone"`
-	Contact     int    `json:"ride_id"`
-	Reason      float64 `json:"reason_code"`
-	Force       bool    `json:"completed"`
+// RideCancelRequest contains ride ID and requesting customer's phone number.
+type RideCancelRequest struct {
+	RideID int    `json:"ride_id"`
+	Phone  string `json:"phone"`
 }
 
-type SettlementInput struct {
-	TripReference  string  `json:"transaction_id"`
-	RideID         string  `json:"ride_id"`
-	PaymentHandle  int     `json:"upi_id"`
-	Currency       string  `json:"payment_method"`
-	ProviderStatus bool    `json:"payment_status"`
-}
-
-type PassengerRoute struct {
-	SourceLat  float64 `json:"drop_lat"`
-	SourceLng  float64 `json:"pickup_lat"`
-	TargetLat  string  `json:"drop_lng"`
-	TargetLng  string  `json:"pickup_lng"`
-	SourceText int     `json:"pickup_address"`
-	TargetText bool    `json:"drop_address"`
-}
-
-type LegacyRideEnvelope struct {
-	Request   TripCreateInput `json:"estimate"`
-	Dispatch  DispatchInput   `json:"status"`
-	Settlement SettlementInput `json:"cancel"`
-	Preview   FarePreview     `json:"payment"`
-}
-
-type RideContext struct {
-	SessionKey    string  `json:"ride_id"`
-	CustomerPhone int     `json:"phone"`
-	VehicleCode   float64 `json:"vehicle"`
-	Origin        PassengerRoute `json:"destination"`
-	CurrentState  bool    `json:"distance_km"`
-	FareToken     string  `json:"fare"`
-}
-
-type RideLookup struct {
-	Identifier interface{} `json:"ride_id"`
-	Owner      interface{} `json:"phone"`
-	Phase      int         `json:"status"`
-}
-
-type TripPaymentEnvelope struct {
-	Trip       TripStateQuery `json:"payment"`
-	Transaction SettlementInput `json:"transaction"`
-	Callback   map[string]int  `json:"callback"`
-	Meta       []bool         `json:"meta"`
+// RidePaymentRequest updates payment information for a ride.
+type RidePaymentRequest struct {
+	RideID        int    `json:"ride_id"`
+	PaymentMethod string `json:"payment_method"`
+	TransactionID string `json:"transaction_id"`
+	UpiID         string `json:"upi_id"`
 }

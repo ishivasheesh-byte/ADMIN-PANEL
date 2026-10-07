@@ -1,8 +1,9 @@
 const prisma = require('../config/database');
-const { query, q1, tx } = require('../config/pg');
+const { query, q1 } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse, generateTransactionId } = require('../utils/helpers');
 const ExcelJS = require('exceljs');
+const goBackendClient = require('../services/goBackend/client');
 
 // ─── GET /driver-wallet ───────────────────────────────────────
 exports.getAll = async (req, res, next) => {
@@ -98,40 +99,22 @@ exports.topUp = async (req, res, next) => {
     const driver = await q1(`SELECT id FROM drivers WHERE id = $1`, [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
-    const newBalance = await tx(async (c) => {
-      const wallet = await c.q1(`SELECT * FROM driver_wallets WHERE driver_id = $1`, [driverId]);
-      let walletId;
-      let balance;
-      if (!wallet) {
-        const created = await c.q1(`INSERT INTO driver_wallets (driver_id, balance, total_earnings) VALUES ($1, 0.00, 0.00) RETURNING wallet_id AS "walletId", balance`, [driverId]);
-        walletId = created.walletId;
-        balance = parseFloat(created.balance);
-      } else {
-        walletId = wallet.walletId;
-        balance = parseFloat(wallet.balance);
-      }
-      const updated = balance + parseFloat(amount);
-      await c.query(`UPDATE driver_wallets SET balance = $1 WHERE wallet_id = $2`, [updated, walletId]);
-
-      const txn = await prisma.driverWalletTransaction.create({
-        data: {
-          walletId: String(walletId),
-          driverId: String(driverId),
-          type: txType,
-          amount: parseFloat(amount),
-          balanceAfter: updated,
-          method: method || 'platform',
-          status: 'completed',
-          description: description || 'Driver wallet credit',
-        },
-      });
-      return { ...txn, balanceAfter: updated };
+    const txRef = generateTransactionId();
+    const goRes = await goBackendClient.creditDriverWallet({
+      driverId: Number(driverId),
+      amount: parseFloat(amount),
+      type: txType,
+      reason: description || 'Driver wallet credit',
+      paymentId: method || 'platform',
+      referenceId: txRef,
     });
+
+    const resultData = goRes?.data || {};
 
     const paymentTypeMap = { topup: 'wallet_topup', bonus: 'bonus', earning: 'earning', refund: 'refund', cashback: 'cashback' };
     await prisma.payment.create({
       data: {
-        transactionId: generateTransactionId(),
+        transactionId: txRef,
         driverId: String(driverId),
         type: paymentTypeMap[txType] || 'wallet_topup',
         amount: parseFloat(amount),
@@ -143,7 +126,21 @@ exports.topUp = async (req, res, next) => {
       },
     }).catch(() => {});
 
-    res.json({ success: true, message: 'Driver wallet topped up', data: newBalance });
+    res.json({
+      success: true,
+      message: 'Driver wallet topped up',
+      data: {
+        id: txRef,
+        walletId: String(resultData.walletId || ''),
+        driverId: String(driverId),
+        type: txType,
+        amount: parseFloat(amount),
+        balanceAfter: resultData.balanceAfter,
+        method: method || 'platform',
+        status: 'completed',
+        description: description || 'Driver wallet credit',
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -218,30 +215,22 @@ exports.withdraw = async (req, res, next) => {
   try {
     const { driverId, amount } = req.body;
 
-    const wallet = await q1(`SELECT * FROM driver_wallets WHERE driver_id = $1`, [driverId]);
-    if (!wallet) throw new AppError('Driver wallet not found.', 404);
-    if (parseFloat(wallet.balance) < parseFloat(amount)) throw new AppError('Insufficient balance.', 400);
+    const driver = await q1(`SELECT id FROM drivers WHERE id = $1`, [driverId]);
+    if (!driver) throw new AppError('Driver not found.', 404);
 
-    const newBalance = parseFloat(wallet.balance) - parseFloat(amount);
-
-    const transaction = await tx(async (c) => {
-      await c.query(`UPDATE driver_wallets SET balance = $1 WHERE wallet_id = $2`, [newBalance, wallet.walletId]);
-      return prisma.driverWalletTransaction.create({
-        data: {
-          walletId: String(wallet.walletId),
-          driverId: String(driverId),
-          type: 'withdrawal',
-          amount: parseFloat(amount),
-          balanceAfter: newBalance,
-          status: 'completed',
-          description: 'Driver wallet withdrawal',
-        },
-      });
+    const txRef = generateTransactionId();
+    const goRes = await goBackendClient.debitDriverWallet({
+      driverId: Number(driverId),
+      amount: parseFloat(amount),
+      reason: 'Driver wallet withdrawal',
+      referenceId: txRef,
     });
+
+    const resultData = goRes?.data || {};
 
     await prisma.payment.create({
       data: {
-        transactionId: generateTransactionId(),
+        transactionId: txRef,
         driverId: String(driverId),
         type: 'withdrawal',
         amount: parseFloat(amount),
@@ -253,7 +242,20 @@ exports.withdraw = async (req, res, next) => {
       },
     }).catch(() => {});
 
-    res.json({ success: true, message: 'Withdrawal processed', data: transaction });
+    res.json({
+      success: true,
+      message: 'Withdrawal processed',
+      data: {
+        id: txRef,
+        walletId: String(resultData.walletId || ''),
+        driverId: String(driverId),
+        type: 'withdrawal',
+        amount: parseFloat(amount),
+        balanceAfter: resultData.balanceAfter,
+        status: 'completed',
+        description: 'Driver wallet withdrawal',
+      },
+    });
   } catch (error) {
     next(error);
   }

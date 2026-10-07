@@ -20,6 +20,11 @@ dist/
 build/
 generated/
 .vercel
+.vercel/
+*.exe
+*.zip
+.gocache/
+**/.gocache/
 
 # Temporary script & data files
 branch_structure.json

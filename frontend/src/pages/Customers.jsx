@@ -46,6 +46,11 @@ function CustomerAvatar({ customer, size = 32, className = '' }) {
   )
 }
 
+const isCustomerBlocked = (c) => {
+  if (!c) return false
+  return c.status === 'suspended' || c.status === 'blocked' || c.isActive === false
+}
+
 export default function Customers() {
   const { socket } = useSocket()
   const { addToast } = useToast()
@@ -162,9 +167,16 @@ export default function Customers() {
   const handleEditSave = async () => {
     setEditSaving(true)
     try {
-      await api.put(`/customers/${selectedCustomer.id}`, editForm)
+      const res = await api.put(`/customers/${selectedCustomer.id}`, editForm)
       setEditOpen(false)
       addToast('Customer profile updated successfully', 'success')
+      if (selectedCustomer && selectedCustomer.id) {
+        setSelectedCustomer((prev) => ({
+          ...prev,
+          ...editForm,
+          ...(res.data?.data || {}),
+        }))
+      }
       fetchCustomers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
     } catch (err) {
@@ -175,19 +187,63 @@ export default function Customers() {
   }
 
   const openBlockDialog = (customer) => {
+    if (isCustomerBlocked(customer)) {
+      addToast(
+        `Customer account for ${customer.name || 'this customer'} is already blocked.`,
+        'warning',
+        'Already Blocked'
+      )
+      return
+    }
     setBlockDialog({ open: true, customer })
   }
 
   const handleBlock = async () => {
+    if (!blockDialog.customer) return
+    const customer = blockDialog.customer
+    if (isCustomerBlocked(customer)) {
+      setBlockDialog({ open: false, customer: null })
+      addToast(
+        `Customer account for ${customer.name || 'this customer'} is already blocked.`,
+        'warning',
+        'Already Blocked'
+      )
+      return
+    }
     setBlockLoading(true)
     try {
-      await api.post(`/customers/${blockDialog.customer.id}/block`)
+      const res = await api.post(`/customers/${customer.id}/block`)
       setBlockDialog({ open: false, customer: null })
-      addToast('Customer account suspended successfully', 'info')
+      if (res.data?.data?.alreadyBlocked) {
+        addToast(
+          `Customer account for ${customer.name || 'this customer'} is already blocked.`,
+          'warning',
+          'Already Blocked'
+        )
+      } else {
+        addToast(
+          `Account for ${customer.name || 'Customer'} has been blocked successfully. They will not be able to book rides or log in.`,
+          'info',
+          'Account Blocked'
+        )
+      }
+      if (selectedCustomer && selectedCustomer.id === customer.id) {
+        setSelectedCustomer((prev) => ({ ...prev, status: 'suspended', isActive: false }))
+      }
       fetchCustomers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to block customer', 'error')
+      const msg = err.response?.data?.message || 'Failed to block customer'
+      if (msg.toLowerCase().includes('already') || err.response?.status === 409) {
+        addToast(
+          `Customer account for ${customer.name || 'this customer'} is already blocked.`,
+          'warning',
+          'Already Blocked'
+        )
+        setBlockDialog({ open: false, customer: null })
+      } else {
+        addToast(msg, 'error', 'Block Failed')
+      }
     } finally {
       setBlockLoading(false)
     }
@@ -195,12 +251,36 @@ export default function Customers() {
 
   const handleActivate = async (customer) => {
     try {
-      await api.post(`/customers/${customer.id}/activate`)
-      addToast('Customer account activated successfully', 'success')
+      const res = await api.post(`/customers/${customer.id}/activate`)
+      if (res.data?.data?.alreadyActive) {
+        addToast(
+          `Customer account for ${customer.name || 'this customer'} is already active.`,
+          'info',
+          'Already Active'
+        )
+      } else {
+        addToast(
+          `Account for ${customer.name || 'Customer'} has been activated successfully. They can now book rides and log in.`,
+          'success',
+          'Account Activated'
+        )
+      }
+      if (selectedCustomer && selectedCustomer.id === customer.id) {
+        setSelectedCustomer((prev) => ({ ...prev, status: 'active', isActive: true }))
+      }
       fetchCustomers(page, searchQuery, cityFilter, statusFilter)
       fetchStats()
     } catch (err) {
-      addToast(err.response?.data?.message || 'Failed to activate customer', 'error')
+      const msg = err.response?.data?.message || 'Failed to activate customer'
+      if (msg.toLowerCase().includes('already') || err.response?.status === 409) {
+        addToast(
+          `Customer account for ${customer.name || 'this customer'} is already active.`,
+          'info',
+          'Already Active'
+        )
+      } else {
+        addToast(msg, 'error', 'Activation Failed')
+      }
     }
   }
 
@@ -294,7 +374,7 @@ export default function Customers() {
             >
               <option value="">All Statuses</option>
               <option value="active">Active</option>
-              <option value="blocked">Blocked</option>
+              <option value="suspended">Blocked / Suspended</option>
             </select>
             <select
               value={cityFilter}
@@ -390,11 +470,11 @@ export default function Customers() {
                         >
                           <Icon name="edit" size={18} />
                         </button>
-                        {c.status === 'blocked' ? (
+                        {isCustomerBlocked(c) ? (
                           <button
                             type="button"
                             onClick={() => handleActivate(c)}
-                            title="Unblock Customer"
+                            title="Unblock / Activate Account"
                             className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-500/10 transition-colors"
                           >
                             <Icon name="check_circle" size={18} />
@@ -403,7 +483,7 @@ export default function Customers() {
                           <button
                             type="button"
                             onClick={() => openBlockDialog(c)}
-                            title="Block Customer"
+                            title="Block Account"
                             className="p-1.5 rounded-lg text-red-600 hover:bg-red-500/10 transition-colors"
                           >
                             <Icon name="block" size={18} />
@@ -501,6 +581,7 @@ export default function Customers() {
                   <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
                     <div className="flex justify-between"><span className="text-secondary">Email:</span><span className="font-medium text-on-surface">{selectedCustomer.email || '—'}</span></div>
                     <div className="flex justify-between"><span className="text-secondary">Phone:</span><span className="font-mono font-medium text-on-surface">{selectedCustomer.phone || '—'}</span></div>
+                    <div className="flex justify-between"><span className="text-secondary">City:</span><span className="font-medium text-on-surface">{selectedCustomer.city || '—'}</span></div>
                     <div className="flex justify-between"><span className="text-secondary">Gender:</span><span className="capitalize font-medium text-on-surface">{selectedCustomer.gender || '—'}</span></div>
                     <div className="flex justify-between"><span className="text-secondary">Registered:</span><span className="font-medium text-on-surface">{selectedCustomer.createdAt ? new Date(selectedCustomer.createdAt).toLocaleDateString('en-IN') : '—'}</span></div>
                   </div>
@@ -539,16 +620,17 @@ export default function Customers() {
               >
                 Edit Info
               </button>
-              {selectedCustomer.status === 'blocked' ? (
+              {isCustomerBlocked(selectedCustomer) ? (
                 <button
                   type="button"
                   onClick={async () => {
                     await handleActivate(selectedCustomer)
                     setDrawerOpen(false)
                   }}
-                  className="app-button app-button-primary flex-1 py-2 text-xs font-bold rounded-xl"
+                  className="app-button app-button-primary flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5"
                 >
-                  Unblock
+                  <Icon name="check_circle" size={16} />
+                  Unblock Account
                 </button>
               ) : (
                 <button
@@ -557,8 +639,9 @@ export default function Customers() {
                     setDrawerOpen(false)
                     openBlockDialog(selectedCustomer)
                   }}
-                  className="app-button app-button-danger flex-1 py-2 text-xs font-bold rounded-xl"
+                  className="app-button app-button-danger flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5"
                 >
+                  <Icon name="block" size={16} />
                   Block Account
                 </button>
               )}
@@ -644,32 +727,68 @@ export default function Customers() {
       {blockDialog.open && (
         <div className="app-modal-backdrop">
           <div className="app-modal max-w-sm p-6 space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-600 flex items-center justify-center">
-              <Icon name="warning" size={24} />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-on-surface">Block Customer Account</h3>
-              <p className="mt-1 text-xs text-secondary leading-relaxed">
-                Are you sure you want to block <strong>{blockDialog.customer?.name}</strong>? They will not be able to book rides or log into the application.
-              </p>
-            </div>
-            <div className="flex justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setBlockDialog({ open: false, customer: null })}
-                className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={blockLoading}
-                onClick={handleBlock}
-                className="app-button app-button-danger px-4 py-2 text-xs font-bold rounded-xl"
-              >
-                {blockLoading ? 'Blocking...' : 'Confirm Block'}
-              </button>
-            </div>
+            {isCustomerBlocked(blockDialog.customer) ? (
+              <>
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+                  <Icon name="block" size={24} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-on-surface">Account Already Blocked</h3>
+                  <p className="mt-1 text-xs text-secondary leading-relaxed">
+                    <strong>{blockDialog.customer?.name}</strong>'s account is already blocked. They are suspended from booking rides or logging into the application.
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setBlockDialog({ open: false, customer: null })}
+                    className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = blockDialog.customer
+                      setBlockDialog({ open: false, customer: null })
+                      handleActivate(target)
+                    }}
+                    className="app-button app-button-primary px-4 py-2 text-xs font-bold rounded-xl"
+                  >
+                    Unblock Account
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-600 flex items-center justify-center">
+                  <Icon name="warning" size={24} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-on-surface">Block Customer Account</h3>
+                  <p className="mt-1 text-xs text-secondary leading-relaxed">
+                    Are you sure you want to block <strong>{blockDialog.customer?.name}</strong>? They will not be able to book rides or log into the application.
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setBlockDialog({ open: false, customer: null })}
+                    className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={blockLoading}
+                    onClick={handleBlock}
+                    className="app-button app-button-danger px-4 py-2 text-xs font-bold rounded-xl"
+                  >
+                    {blockLoading ? 'Blocking...' : 'Confirm Block'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

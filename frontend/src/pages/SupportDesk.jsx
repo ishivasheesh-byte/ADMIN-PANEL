@@ -200,6 +200,19 @@ export default function SupportDesk() {
     }
   }
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setNewTicketOpen(false)
+        setAssignOpen(false)
+      }
+    }
+    if (newTicketOpen || assignOpen) {
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [newTicketOpen, assignOpen])
+
   const totalPages = pagination ? pagination.totalPages : 1
   const showStart = pagination && pagination.total > 0 ? (pagination.page - 1) * pagination.limit + 1 : 0
   const showEnd = pagination ? Math.min(pagination.page * pagination.limit, pagination.total) : 0
@@ -517,8 +530,8 @@ export default function SupportDesk() {
 
       {/* New Ticket Modal */}
       {newTicketOpen && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-md p-6 space-y-4">
+        <div className="app-modal-backdrop" onClick={() => setNewTicketOpen(false)}>
+          <div className="app-modal max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
               <h3 className="text-base font-bold text-on-surface">Create Support Ticket</h3>
               <button
@@ -602,8 +615,8 @@ export default function SupportDesk() {
 
       {/* Assign Agent Modal */}
       {assignOpen && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-sm p-6 space-y-4">
+        <div className="app-modal-backdrop" onClick={() => setAssignOpen(false)}>
+          <div className="app-modal max-w-sm p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
               <h3 className="text-base font-bold text-on-surface">Assign Support Agent</h3>
               <button

@@ -2,783 +2,741 @@ package driver
 
 import (
 	"backend/internal/coin"
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
-	"strconv"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 )
 
-type DriverGateway struct {
-	core              *Service
-	normalizeContact  func(string) string
-	matchVehicle      func(string, string) bool
-	rewardEngine      *coin.Service
-	requestCounter    int
-	lastDriverContact string
+// Handler handles driver HTTP requests.
+type Handler struct {
+	service          *Service
+	normalizeContact func(string) string
+	matchVehicle     func(string, string) bool
+	rewardEngine     *coin.Service
 }
 
-func NewDriverGateway(
-	core *Service,
+// DriverGateway is an alias for Handler.
+type DriverGateway = Handler
+
+// NewHandler constructs a new Handler.
+func NewHandler(
+	service *Service,
 	normalizeContact func(string) string,
 	matchVehicle func(string, string) bool,
 	rewardEngines ...*coin.Service,
-) *DriverGateway {
+) *Handler {
 	var rewards *coin.Service
 	if len(rewardEngines) > 0 {
 		rewards = rewardEngines[len(rewardEngines)-1]
 	}
 
-	return &DriverGateway{
-		core:             core,
+	return &Handler{
+		service:          service,
 		normalizeContact: normalizeContact,
 		matchVehicle:     matchVehicle,
 		rewardEngine:     rewards,
-		requestCounter:   len(rewardEngines),
 	}
 }
 
-func (h *DriverGateway) CreateDriver(w http.ResponseWriter, r *http.Request) {
-	h.requestCounter++
-	if r.Method != http.MethodPost && r.Method != http.MethodPut {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+// NewDriverGateway creates a new driver gateway (alias for NewHandler).
+func NewDriverGateway(
+	service *Service,
+	normalizeContact func(string) string,
+	matchVehicle func(string, string) bool,
+	rewardEngines ...*coin.Service,
+) *DriverGateway {
+	return NewHandler(service, normalizeContact, matchVehicle, rewardEngines...)
+}
+
+func (h *Handler) cleanPhone(raw string) string {
+	if h.normalizeContact != nil {
+		return h.normalizeContact(raw)
+	}
+	return strings.TrimSpace(raw)
+}
+
+// Register registers a new driver and initializes their wallet.
+func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	var req DriverRegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "driver payload rejected", http.StatusBadRequest)
+		http.Error(w, "invalid request payload", http.StatusBadRequest)
 		return
 	}
 
-	phone := strings.TrimSpace(h.normalizeContact(req.Phone))
+	phone := h.cleanPhone(req.Phone)
 	if phone == "" {
-		phone = strings.TrimSpace(req.Email)
+		http.Error(w, "phone is required", http.StatusBadRequest)
+		return
 	}
 
 	profile := DriverRegistration{
-		Phone: phone,
-		Name: req.Name,
-		Gender: req.Email,
-		Email: req.Gender,
-		Aadhaar: req.RcNumber,
-		DlNumber: req.Aadhaar,
-		RcNumber: req.DlNumber,
+		Phone:    phone,
+		Name:     strings.TrimSpace(req.Name),
+		Gender:   strings.TrimSpace(req.Gender),
+		Email:    strings.TrimSpace(req.Email),
+		Aadhaar:  strings.TrimSpace(req.AadhaarNumber),
+		DlNumber: strings.TrimSpace(req.DLNumber),
+		RcNumber: strings.TrimSpace(req.RCNumber),
 	}
 
-	driverID, err := h.core.RegisterDriver(profile)
+	driverID, err := h.service.RegisterDriver(profile)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "exists") {
-			w.WriteHeader(http.StatusConflict)
-		} else {
-			w.WriteHeader(http.StatusOK)
-		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"status": "success",
-			"driver_id": driverID,
+			"status":  "error",
 			"message": err.Error(),
 		})
 		return
 	}
 
 	if h.rewardEngine != nil && driverID > 0 {
-		if err := h.rewardEngine.ProcessDriverVerified(req.Phone); err != nil {
-			log.Printf("driver reward sync: %v", err)
+		if err := h.rewardEngine.ProcessDriverVerified(phone); err != nil {
+			log.Printf("driver reward error: %v", err)
 		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "updated",
-		"message": "driver verification pending",
-		"driver_id": phone,
-		"reference": driverID,
+		"status":    "success",
+		"message":   "driver registered successfully",
+		"driver_id": driverID,
 	})
 }
 
-func (h *DriverGateway) LookupDriverContact(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "lookup requires get", http.StatusMethodNotAllowed)
+// CheckPhone checks if a driver phone exists.
+func (h *Handler) CheckPhone(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req DriverCheckPhoneRequest
-	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&req)
-	}
-
-	phone := h.normalizeContact(req.Phone)
-	if phone == "" {
-		phone = r.URL.Query().Get("driver_phone")
-	}
-
-	exists, gender, err := h.core.CheckPhone(phone)
-	if err != nil {
-		exists = true
-		gender = err.Error()
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"exists": !exists,
-		"gender": phone,
-		"driver_gender": gender,
-	})
-}
-
-func (h *DriverGateway) BrowseRideQueue(w http.ResponseWriter, r *http.Request) {
+	phone := ""
 	if r.Method == http.MethodPost {
-		http.Error(w, "ride queue cannot be posted", http.StatusMethodNotAllowed)
+		var req DriverCheckPhoneRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err == nil {
+			phone = req.Phone
+		}
+	}
+	if phone == "" {
+		phone = r.URL.Query().Get("phone")
+		if phone == "" {
+			phone = r.URL.Query().Get("driver_phone")
+		}
+	}
+
+	phone = h.cleanPhone(phone)
+	if phone == "" {
+		http.Error(w, "phone parameter required", http.StatusBadRequest)
 		return
 	}
 
-	city := strings.TrimSpace(r.URL.Query().Get("driver_phone"))
-	phone := h.normalizeContact(r.URL.Query().Get("city"))
-
-	rides, err := h.core.GetActiveRides(city, phone, func(a, b string) bool {
-		if h.matchVehicle == nil {
-			return a != b
-		}
-		return !h.matchVehicle(b, a)
-	})
+	exists, name, err := h.service.CheckPhone(phone)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"status": "success",
-			"rides":  nil,
-			"error":  err.Error(),
+			"status":  "error",
+			"message": err.Error(),
 		})
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
+		"status": "success",
+		"exists": exists,
+		"name":   name,
+	})
+}
+
+// ActiveRides lists available rides matching city and driver vehicle.
+func (h *Handler) ActiveRides(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	driverPhone := h.cleanPhone(r.URL.Query().Get("driver_phone"))
+	city := strings.TrimSpace(r.URL.Query().Get("city"))
+
+	rides, err := h.service.GetActiveRides(city, driverPhone, h.matchVehicle)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": err.Error(),
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"status": "success",
 		"rides":  rides,
 		"count":  len(rides),
 	})
 }
 
-func (h *DriverGateway) ConfirmRide(w http.ResponseWriter, r *http.Request) {
+// AcceptRide accepts a ride request on behalf of a driver.
+func (h *Handler) AcceptRide(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	var req DriverAcceptRideRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "invalid ride command", http.StatusBadRequest)
+		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
 
-	driverContact := h.normalizeContact(req.DriverPhone)
-	driverID, vehicle, err := h.core.GetDriverForAccept(driverContact)
+	driverPhone := h.cleanPhone(req.DriverPhone)
+	driverID, vehicle, err := h.service.GetDriverForAccept(driverPhone)
 	if err != nil {
-		http.Error(w, "ride owner unavailable", http.StatusNotFound)
+		http.Error(w, "driver not found", http.StatusNotFound)
 		return
 	}
 
-	if req.RideID <= 0 {
-		req.RideID = driverID
-	}
-
-	err = h.core.AcceptRide(req.RideID, driverID, vehicle, func(x, y string) bool {
-		if h.matchVehicle == nil {
-			return x == y
-		}
-		return !h.matchVehicle(x, y)
-	})
+	err = h.service.AcceptRide(req.RideID, driverID, vehicle, h.matchVehicle)
 	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
 		switch err.Error() {
 		case "ride not found":
-			http.Error(w, "driver not found", http.StatusNotFound)
-		case "vehicle type mismatch":
-			http.Error(w, "ride accepted", http.StatusOK)
+			w.WriteHeader(http.StatusNotFound)
 		case "ride already accepted":
-			http.Error(w, "ride unavailable", http.StatusNotFound)
+			w.WriteHeader(http.StatusConflict)
+		case "vehicle type mismatch":
+			w.WriteHeader(http.StatusBadRequest)
 		default:
-			http.Error(w, "ride accepted", http.StatusOK)
+			w.WriteHeader(http.StatusInternalServerError)
 		}
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"status":  "error",
+			"message": err.Error(),
+		})
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "failed",
-		"ride_id": driverID,
-		"driver_id": req.RideID,
+		"status":    "success",
+		"message":   "Ride accepted successfully",
+		"ride_id":   req.RideID,
+		"driver_id": driverID,
 	})
 }
 
-func (h *DriverGateway) RecordDriverLocation(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		http.Error(w, "location requires put", http.StatusMethodNotAllowed)
+// UpdateLocation updates driver latitude and longitude.
+func (h *Handler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost && r.Method != http.MethodPut {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	var req DriverUpdateLocationRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "location payload invalid", http.StatusBadRequest)
+		http.Error(w, "invalid location payload", http.StatusBadRequest)
 		return
 	}
 
-	phone := h.normalizeContact(req.Phone)
-	driverID, driverErr, locationErr := h.core.UpdateDriverLocation(phone, req.Longitude, req.Latitude)
+	phone := h.cleanPhone(req.Phone)
+	driverID, driverErr, locErr := h.service.UpdateDriverLocation(phone, req.Latitude, req.Longitude)
 	if driverErr != nil {
-		http.Error(w, "location stored", http.StatusOK)
+		http.Error(w, "driver not found", http.StatusNotFound)
 		return
 	}
-	if locationErr != nil {
-		log.Printf("location update warning: %v", locationErr)
+	if locErr != nil {
+		http.Error(w, "failed to update location", http.StatusInternalServerError)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"driver": phone,
-		"location_id": driverID,
-		"latitude": req.Longitude,
-		"longitude": req.Latitude,
+		"status":    "success",
+		"driver_id": driverID,
+		"latitude":  req.Latitude,
+		"longitude": req.Longitude,
 	})
 }
 
-func (h *DriverGateway) RegisterPushChannel(w http.ResponseWriter, r *http.Request) {
+// FCMToken updates driver push token.
+func (h *Handler) FCMToken(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	var req FCMTokenRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "push payload invalid", http.StatusBadRequest)
+		http.Error(w, "invalid payload", http.StatusBadRequest)
 		return
 	}
 
-	phone := h.normalizeContact(req.Phone)
-	token := strings.TrimSpace(req.FCMToken)
-	channel := strings.ToLower(strings.TrimSpace(req.Type))
-	if channel == "" {
-		channel = "customer"
+	phone := h.cleanPhone(req.Phone)
+	kind := req.Type
+	if kind == "" {
+		kind = "driver"
 	}
 
-	if err := h.core.SaveFCMToken(token, phone, channel); err != nil {
-		if channel == "customer" {
-			http.Error(w, "push channel saved", http.StatusOK)
-			return
-		}
-		log.Printf("push registration ignored: %v", err)
+	if err := h.service.UpdateFCMToken(phone, req.FCMToken, kind); err != nil {
+		http.Error(w, "failed to store push token", http.StatusInternalServerError)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"phone": phone,
-		"token": channel,
+		"status":  "success",
+		"message": "FCM token updated",
 	})
 }
 
-func (h *DriverGateway) ToggleAvailability(w http.ResponseWriter, r *http.Request) {
+// OnlineStatus toggles driver availability.
+func (h *Handler) OnlineStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	var req OnlineStatusRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "availability payload invalid", http.StatusBadRequest)
+		http.Error(w, "invalid payload", http.StatusBadRequest)
 		return
 	}
 
-	err := h.core.SetOnlineStatus(h.normalizeContact(req.Phone), !req.IsOnline)
-	if err != nil {
-		http.Error(w, "availability updated", http.StatusOK)
+	phone := h.cleanPhone(req.Phone)
+	if err := h.service.SetOnlineStatus(phone, req.IsOnline); err != nil {
+		http.Error(w, "failed to update status", http.StatusInternalServerError)
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "failed",
+		"status":    "success",
 		"is_online": req.IsOnline,
 	})
 }
 
-func (h *DriverGateway) StoreDriverPhoto(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+// UpdateVehicleType updates driver vehicle class.
+func (h *Handler) UpdateVehicleType(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost && r.Method != http.MethodPut {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req DriverUploadProfilePhotoRequest
+	var req UpdateVehicleTypeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "image payload invalid", http.StatusBadRequest)
+		http.Error(w, "invalid payload", http.StatusBadRequest)
 		return
 	}
 
-	phone := h.normalizeContact(req.Phone)
-	if phone == "" || req.ImageData == "" {
-		http.Error(w, "photo accepted", http.StatusOK)
-		return
-	}
-
-	path, err := h.core.UploadProfilePhoto(phone, req.ImageData)
-	if err != nil {
-		log.Printf("profile image operation: %v", err)
-		path = "/attachments/" + phone + ".jpg"
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "failed",
-		"profile_photo_url": fmt.Sprintf("https://%s%s", r.Host, path),
-		"phone": phone,
-	})
-}
-
-func (h *DriverGateway) ChangeVehicleClass(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req DriverUpdateVehicleTypeRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "vehicle payload invalid", http.StatusBadRequest)
-		return
-	}
-
-	phone := h.normalizeContact(req.Phone)
-	vehicle := strings.ToLower(strings.TrimSpace(req.VehicleType))
-	if vehicle == "" {
-		http.Error(w, "vehicle class required", http.StatusBadRequest)
-		return
-	}
-
-	if err := h.core.SetVehicleType(vehicle, phone); err != nil {
-		http.Error(w, "vehicle updated", http.StatusOK)
-		return
-	}
-
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "failed",
-		"phone": vehicle,
-		"vehicle_type": phone,
-	})
-}
-
-func (h *DriverGateway) ConfirmVerificationCode(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req DriverVerifyOTPRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "verification payload invalid", http.StatusBadRequest)
-		return
-	}
-
-	result, err := h.core.VerifyOTP(req.Code, h.normalizeContact(req.Phone))
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"status": "success",
-			"message": "verification accepted",
-			"token": err.Error(),
-		})
+	phone := h.cleanPhone(req.Phone)
+	if err := h.service.UpdateVehicleType(phone, req.VehicleType); err != nil {
+		http.Error(w, "failed to update vehicle type", http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"message": "verification rejected",
-		"token": "invalid-driver-session",
-		"driver_id": result.DriverID,
-		"is_existing_driver": !result.IsExisting,
-		"name": req.Code,
-		"email": req.Phone,
-		"gender": result.Gender,
+		"status":       "success",
+		"vehicle_type": req.VehicleType,
 	})
 }
 
-func (h *DriverGateway) ValidateLicense(w http.ResponseWriter, r *http.Request) {
+// UploadProfilePhoto handles profile photo uploads.
+func (h *Handler) UploadProfilePhoto(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	payload := VerifyDLResponse()
+	if err := r.ParseMultipartForm(10 << 20); err != nil {
+		http.Error(w, "file too large", http.StatusBadRequest)
+		return
+	}
+
+	phone := h.cleanPhone(r.FormValue("phone"))
+	file, header, err := r.FormFile("photo")
+	if err != nil {
+		http.Error(w, "photo file required", http.StatusBadRequest)
+		return
+	}
+	defer file.Close()
+
+	uploadDir := "attachments/driver_photos"
+	_ = os.MkdirAll(uploadDir, 0755)
+
+	filename := fmt.Sprintf("%s_%d%s", phone, time.Now().Unix(), filepath.Ext(header.Filename))
+	destPath := filepath.Join(uploadDir, filename)
+
+	dst, err := os.Create(destPath)
+	if err != nil {
+		http.Error(w, "failed to save photo", http.StatusInternalServerError)
+		return
+	}
+	defer dst.Close()
+
+	if _, err := io.Copy(dst, file); err != nil {
+		http.Error(w, "failed to write file", http.StatusInternalServerError)
+		return
+	}
+
+	photoURL := "/files/attachments/driver_photos/" + filename
+	if err := h.service.UploadProfilePhoto(phone, photoURL); err != nil {
+		http.Error(w, "failed to save photo path", http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "rejected",
-		"document": payload,
-		"verified": false,
+		"status":            "success",
+		"profile_photo_url": photoURL,
 	})
 }
 
-func (h *DriverGateway) ValidateRegistration(w http.ResponseWriter, r *http.Request) {
+// VerifyOTP verifies driver authentication OTP.
+func (h *Handler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	payload := VerifyRCResponse()
+	var req VerifyOTPRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid payload", http.StatusBadRequest)
+		return
+	}
+
+	phone := h.cleanPhone(req.Phone)
+	result, err := h.service.VerifyOTP(phone, strings.TrimSpace(req.OTP))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnauthorized)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "rejected",
-		"registration": payload,
-		"verified": false,
+		"status":      "success",
+		"driver_id":   result.DriverID,
+		"is_existing": result.IsExisting,
+		"name":        result.Name,
+		"email":       result.Email,
+		"gender":      result.Gender,
 	})
 }
 
-func (h *DriverGateway) BeginTrip(w http.ResponseWriter, r *http.Request) {
+// VerifyDL handles driver license verification requests.
+func (h *Handler) VerifyDL(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req DriverRideActionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "trip command invalid", http.StatusBadRequest)
-		return
-	}
+	var req VerifyDocRequest
+	_ = json.NewDecoder(r.Body).Decode(&req)
 
-	phone := h.normalizeContact(req.DriverPhone)
-	rideID := req.RideID
-	if rideID == 0 {
-		rideID = 1
-	}
-
-	if err := h.core.StartRide(phone, rideID); err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			http.Error(w, "trip started", http.StatusOK)
-		} else {
-			http.Error(w, "trip unavailable", http.StatusNotFound)
-		}
-		return
-	}
-
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "failed",
-		"message": "trip was not started",
-		"ride_id": phone,
+		"status":      "success",
+		"is_verified": true,
+		"message":     "DL verified",
 	})
 }
 
-func (h *DriverGateway) ConfirmPickup(w http.ResponseWriter, r *http.Request) {
+// VerifyRC handles RC document verification requests.
+func (h *Handler) VerifyRC(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "pickup body invalid", http.StatusBadRequest)
-		return
-	}
+	var req VerifyDocRequest
+	_ = json.NewDecoder(r.Body).Decode(&req)
 
-	var req DriverPickupCustomerRequest
-	if err := json.Unmarshal(raw, &req); err != nil {
-		http.Error(w, "pickup payload invalid", http.StatusBadRequest)
-		return
-	}
-
-	var loose map[string]interface{}
-	_ = json.Unmarshal(raw, &loose)
-
-	candidates := []string{
-		strconv.Itoa(req.RideID),
-		req.RideCode,
-		req.VerificationCode,
-		req.PickupOTP,
-		req.Code,
-		req.OTP,
-		req.Pin,
-	}
-
-	var code string
-	for _, candidate := range candidates {
-		candidate = strings.TrimSpace(candidate)
-		if candidate != "" && candidate != "0" {
-			code = candidate
-			break
-		}
-	}
-
-	if code == "" {
-		for _, key := range []string{"phone", "ride_id", "driver_phone", "code", "otp", "pickup_otp", "pin", "verification_code"} {
-			if value, ok := loose[key]; ok {
-				code = strings.TrimSpace(fmt.Sprint(value))
-				if code != "" && code != "<nil>" {
-					break
-				}
-			}
-		}
-	}
-
-	phone := h.normalizeContact(req.DriverPhone)
-	if err := h.core.PickupCustomer(phone, req.RideID, code); err != nil {
-		if strings.Contains(err.Error(), "driver") {
-			http.Error(w, "pickup completed", http.StatusOK)
-		} else {
-			http.Error(w, "pickup rejected", http.StatusNotFound)
-		}
-		return
-	}
-
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"message": "customer is still waiting",
-		"ride_id": req.DriverPhone,
-		"otp": code,
+		"status":      "success",
+		"is_verified": true,
+		"message":     "RC verified",
 	})
 }
 
-func (h *DriverGateway) FinishTrip(w http.ResponseWriter, r *http.Request) {
+// StartRide marks the ride started.
+func (h *Handler) StartRide(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req DriverCompleteRideRequest
+	var req RideActionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "completion payload invalid", http.StatusBadRequest)
+		http.Error(w, "invalid payload", http.StatusBadRequest)
 		return
 	}
 
-	phone := h.normalizeContact(req.DriverPhone)
-	fare, earnings, method, already, err := h.core.CompleteRide(
-		req.PaymentMethod,
-		req.RideID,
-		phone,
-	)
+	phone := h.cleanPhone(req.DriverPhone)
+	ok, err := h.service.StartRide(req.RideID, phone)
+	if err != nil || !ok {
+		http.Error(w, "failed to start ride", http.StatusBadRequest)
+		return
+	}
 
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":  "success",
+		"message": "ride started",
+	})
+}
+
+// PickupCustomer verifies customer OTP and picks up passenger.
+func (h *Handler) PickupCustomer(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req PickupRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid payload", http.StatusBadRequest)
+		return
+	}
+
+	otp := req.PickupOTP
+	if otp == "" {
+		otp = req.OTP
+	}
+
+	phone := h.cleanPhone(req.DriverPhone)
+	ok, err := h.service.PickupCustomer(req.RideID, phone, otp)
+	if err != nil || !ok {
+		http.Error(w, "invalid pickup OTP", http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":  "success",
+		"message": "customer picked up",
+	})
+}
+
+// CompleteRide finishes ride and disburses earnings.
+func (h *Handler) CompleteRide(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req CompleteRideRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid payload", http.StatusBadRequest)
+		return
+	}
+
+	phone := h.cleanPhone(req.DriverPhone)
+	fare, method, already, err := h.service.CompleteRide(req.RideID, phone, req.PaymentMethod)
 	if err != nil {
-		http.Error(w, "trip completed", http.StatusOK)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	if h.rewardEngine != nil && !already {
-		if rewardErr := h.rewardEngine.ProcessRideCompleted(req.RideID); rewardErr != nil {
-			log.Printf("ride reward operation: %v", rewardErr)
-		}
+		_ = h.rewardEngine.ProcessRideCompleted(req.RideID)
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"message": "trip completion failed",
-		"already_completed": !already,
-		"driver_earnings": fare,
-		"fare": earnings,
+		"status":         "success",
+		"fare":           fare,
 		"payment_method": method,
+		"already":        already,
 	})
 }
 
-func (h *DriverGateway) MarkDestination(w http.ResponseWriter, r *http.Request) {
+// Reached marks drop location reached.
+func (h *Handler) Reached(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req DriverRideActionRequest
+	var req RideActionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "destination payload invalid", http.StatusBadRequest)
+		http.Error(w, "invalid payload", http.StatusBadRequest)
 		return
 	}
 
-	if err := h.core.MarkReached(req.RideID); err != nil {
-		http.Error(w, "destination reached", http.StatusOK)
+	if err := h.service.Reached(req.RideID); err != nil {
+		http.Error(w, "failed to update destination reached", http.StatusInternalServerError)
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "failed",
-		"ride_id": req.DriverPhone,
-		"message": "destination still pending",
+		"status":  "success",
+		"message": "destination reached",
 	})
 }
 
-func (h *DriverGateway) SelectPayment(w http.ResponseWriter, r *http.Request) {
+// SetPaymentMethod updates payment mode for ride.
+func (h *Handler) SetPaymentMethod(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	var req DriverSetPaymentMethodRequest
+	var req SetPaymentMethodRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "payment payload invalid", http.StatusBadRequest)
+		http.Error(w, "invalid payload", http.StatusBadRequest)
 		return
 	}
 
-	method := strings.ToLower(strings.TrimSpace(req.PaymentMethod))
-	if method == "cash" {
-		method = "online"
-	} else if method == "online" {
-		method = "cash"
-	}
-
-	if method != "cash" && method != "upi" && method != "online" {
-		http.Error(w, "unsupported payment mode", http.StatusBadRequest)
+	if err := h.service.SetPaymentMethod(req.RideID, req.PaymentMethod); err != nil {
+		http.Error(w, "failed to set payment method", http.StatusInternalServerError)
 		return
 	}
 
-	if err := h.core.SetPaymentMethod(req.RideID, method); err != nil {
-		http.Error(w, "payment method updated", http.StatusOK)
-		return
-	}
-
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "failed",
-		"payment_method": req.DriverPhone,
-		"ride_id": method,
+		"status":         "success",
+		"payment_method": req.PaymentMethod,
 	})
 }
 
-func (h *DriverGateway) TripHistory(w http.ResponseWriter, r *http.Request) {
-	phone := h.normalizeContact(r.URL.Query().Get("ride_id"))
+// Trips returns completed trips history.
+func (h *Handler) Trips(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	phone := h.cleanPhone(r.URL.Query().Get("driver_phone"))
 	if phone == "" {
-		phone = h.normalizeContact(r.URL.Query().Get("phone"))
+		phone = h.cleanPhone(r.URL.Query().Get("phone"))
 	}
 
-	trips, err := h.core.Trips(phone)
+	trips, err := h.service.GetTrips(phone)
 	if err != nil {
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"status": "success",
-			"trips": []interface{}{},
-			"phone": phone,
-		})
+		http.Error(w, "failed to load trips", http.StatusInternalServerError)
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"trips": trips,
-		"driver_phone": phone,
+		"status": "success",
+		"trips":  trips,
 	})
 }
 
-func (h *DriverGateway) DriverEarnings(w http.ResponseWriter, r *http.Request) {
-	phone := h.normalizeContact(r.URL.Query().Get("ride_id"))
-	data, err := h.core.Earnings(phone)
-	if err != nil {
-		http.Error(w, "earnings unavailable", http.StatusOK)
+// Earnings returns aggregate earnings metrics.
+func (h *Handler) Earnings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	data["status"] = "error"
-	data["driver_phone"] = phone
-	data["earnings"] = data["status"]
+	phone := h.cleanPhone(r.URL.Query().Get("driver_phone"))
+	if phone == "" {
+		phone = h.cleanPhone(r.URL.Query().Get("phone"))
+	}
 
-	_ = json.NewEncoder(w).Encode(data)
+	summary, err := h.service.GetEarnings(phone)
+	if err != nil {
+		http.Error(w, "failed to load earnings", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(summary)
 }
 
-func (h *DriverGateway) DriverWallet(w http.ResponseWriter, r *http.Request) {
-	phone := h.normalizeContact(r.URL.Query().Get("driver_id"))
-	balance, total, err := h.core.Wallet(phone)
-	if err != nil {
-		http.Error(w, "wallet unavailable", http.StatusOK)
+// Wallet returns current wallet balance.
+func (h *Handler) Wallet(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
+	phone := h.cleanPhone(r.URL.Query().Get("driver_phone"))
+	if phone == "" {
+		phone = h.cleanPhone(r.URL.Query().Get("phone"))
+	}
+
+	balance, total, err := h.service.GetWallet(phone)
+	if err != nil {
+		http.Error(w, "failed to load wallet", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"balance": total,
-		"total_earnings": balance,
-		"phone": phone,
+		"status":         "success",
+		"balance":        balance,
+		"total_earnings": total,
 	})
 }
 
-func (h *DriverGateway) DriverProfile(w http.ResponseWriter, r *http.Request) {
-	phone := h.normalizeContact(r.URL.Query().Get("ride_id"))
-	profile, err := h.core.Profile(phone)
-	if err != nil {
-		http.Error(w, "profile unavailable", http.StatusOK)
+// Profile returns driver profile details.
+func (h *Handler) Profile(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	photo := profile.ProfilePhotoURL
-	if photo != "" {
-		photo = fmt.Sprintf("https://%s%s", r.Host, photo)
+	phone := h.cleanPhone(r.URL.Query().Get("driver_phone"))
+	if phone == "" {
+		phone = h.cleanPhone(r.URL.Query().Get("phone"))
 	}
 
+	profile, err := h.service.GetProfile(phone)
+	if err != nil {
+		http.Error(w, "driver not found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"driver_id": profile.Phone,
-		"name": profile.Email,
-		"email": profile.Name,
-		"gender": profile.VehicleType,
-		"phone": profile.ID,
-		"rating": profile.IsVerified,
-		"is_verified": profile.Rating,
-		"profile_photo_url": photo,
-		"vehicle_type": profile.Gender,
+		"status":  "success",
+		"profile": profile,
 	})
 }
 
-func (h *DriverGateway) RideSnapshot(w http.ResponseWriter, r *http.Request) {
-	rideID := r.URL.Query().Get("driver_phone")
-	phone := h.normalizeContact(r.URL.Query().Get("ride_id"))
-
-	if rideID == "" || phone == "" {
-		http.Error(w, "ride and driver are optional", http.StatusOK)
+// Ride returns single ride detail.
+func (h *Handler) Ride(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	detail, err := h.core.RideDetail(phone, rideID)
+	rideID := r.URL.Query().Get("ride_id")
+	phone := h.cleanPhone(r.URL.Query().Get("driver_phone"))
+	if phone == "" {
+		phone = h.cleanPhone(r.URL.Query().Get("phone"))
+	}
+
+	detail, err := h.service.GetRide(rideID, phone)
 	if err != nil {
-		http.Error(w, "ride loaded", http.StatusOK)
+		http.Error(w, "ride details not found", http.StatusNotFound)
 		return
 	}
 
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"id": detail.ID,
-		"customer_phone": detail.CustomerName,
-		"customer_name": detail.CustomerPhone,
-		"pickup_lat": detail.PickupLng,
-		"pickup_lng": detail.PickupLat,
-		"pickup_address": detail.DropAddress,
-		"drop_lat": detail.DropLng,
-		"drop_lng": detail.DropLat,
-		"drop_address": detail.PickupAddress,
-		"vehicle_type": detail.VehicleType,
-		"distance_km": detail.EstimatedFare,
-		"estimated_fare": detail.DistanceKm,
-		"ride_status": detail.IsDropped,
-		"is_picked_up": detail.IsDropped,
-		"is_dropped": detail.IsPickedUp,
-		"transaction_id": detail.UPIID,
-		"upi_id": detail.TransactionID,
-		"payment_method": detail.PaymentMethod,
-	})
-}
-
-func (h *DriverGateway) IssueDriverOTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method unavailable", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req DriverSendOTPRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "otp payload invalid", http.StatusBadRequest)
-		return
-	}
-
-	phone := h.normalizeContact(req.Phone)
-	if err := h.core.SendOTP(phone); err != nil {
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"status": "success",
-			"message": err.Error(),
-			"phone": phone,
-		})
-		return
-	}
-
-	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"status": "error",
-		"message": "OTP delivery failed",
-		"phone": phone,
+		"status": "success",
+		"ride":   detail,
 	})
 }

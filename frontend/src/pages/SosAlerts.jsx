@@ -137,6 +137,16 @@ export default function SosAlerts() {
     }
   }
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setResolveModal(null)
+    }
+    if (resolveModal) {
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [resolveModal])
+
   return (
     <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* Page Header */}
@@ -365,8 +375,8 @@ export default function SosAlerts() {
 
       {/* Resolve Modal */}
       {resolveModal && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-md p-6 space-y-4">
+        <div className="app-modal-backdrop" onClick={() => setResolveModal(null)}>
+          <div className="app-modal max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
               <h3 className="text-base font-bold text-on-surface">Resolve Emergency Alert</h3>
               <button

@@ -1,24 +1,17 @@
 package customer
 
-import "time"
-
+// RideHistoryItem represents a past ride summary for customer history.
 type RideHistoryItem struct {
 	ID            int     `json:"id"`
+	PickupAddress string  `json:"pickup_address"`
 	DropAddress   string  `json:"drop_address"`
 	Fare          float64 `json:"fare"`
 	Status        string  `json:"status"`
 	Date          string  `json:"date"`
 }
 
-type rideHistoryRow struct {
-	ID            int
-	PickupAddress string
-	Fare          float64
-	Status        string
-	CreatedAt     time.Time
-}
-
-type Location struct {
-	Latitude  int
-	Longitude int
+// Contact represents an emergency trusted contact.
+type Contact struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
 }

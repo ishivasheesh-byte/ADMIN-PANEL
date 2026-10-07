@@ -3,6 +3,7 @@ const { AppError } = require('../middleware/errorHandler');
 const { uploadToCloudinary } = require('../services/uploadService');
 const { sendToDriver } = require('../services/pushService');
 const { createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
+const { goBackendClient } = require('../services/goBackend/client');
 
 const DOC_STATUS_MAP = { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected' };
 const DOC_KEY = { AADHAAR: 'aadhaar', DRIVING_LICENCE: 'license', RC_BOOK: 'rc' };
@@ -325,12 +326,29 @@ exports.uploadDocument = async (req, res, next) => {
 
 exports.approveDocument = async (req, res, next) => {
   try {
+    const existingDoc = await q1(`SELECT * FROM driver_documents WHERE doc_id = $1`, [req.params.documentId]);
+    if (!existingDoc) throw new AppError('Document not found.', 404);
+
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    const goRes = await goBackendClient.approveDriverKyc(
+      existingDoc.driver_id,
+      { docId: Number(req.params.documentId), approvedBy: req.admin?.id },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
     const doc = await q1(`
-      UPDATE driver_documents SET verification_status = 'APPROVED', uploaded_at = NOW()
-      WHERE doc_id = $1 RETURNING doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
+      SELECT doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
         driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData"
+      FROM driver_documents WHERE doc_id = $1
     `, [req.params.documentId]);
-    if (!doc) throw new AppError('Document not found.', 404);
 
     doc.id = doc.id;
     doc.docId = doc.id;
@@ -339,16 +357,8 @@ exports.approveDocument = async (req, res, next) => {
     doc.documentType = toFrontendDocType(doc.docType);
     doc.documentUrl = extractDocumentUrl(doc.extractedData);
 
-    // If all required documents are approved, auto-verify the driver
-    const checkAll = await query(`
-      SELECT count(*)::int AS approved_count
-      FROM driver_documents
-      WHERE driver_id = $1 AND doc_type IN ('DRIVING_LICENCE', 'AADHAAR', 'RC_BOOK') AND verification_status = 'APPROVED'
-    `, [doc.driverId]);
-
-    const isFullyVerified = checkAll.rows[0]?.approved_count >= 3;
+    const isFullyVerified = goRes.data?.isFullyVerified || false;
     if (isFullyVerified) {
-      await query(`UPDATE drivers SET is_verified = TRUE WHERE id = $1`, [doc.driverId]);
       await prismaNotificationLog({
         type: 'verification_approved',
         recipientType: 'driver',
@@ -361,21 +371,40 @@ exports.approveDocument = async (req, res, next) => {
 
     res.json({ success: true, message: 'Document approved', data: doc, isFullyVerified });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
 
 exports.rejectDocument = async (req, res, next) => {
   try {
-    const doc = await q1(`
-      UPDATE driver_documents SET verification_status = 'REJECTED', uploaded_at = NOW()
-      WHERE doc_id = $1 RETURNING doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
-        driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData"
-    `, [req.params.documentId]);
-    if (!doc) throw new AppError('Document not found.', 404);
+    const existingDoc = await q1(`SELECT * FROM driver_documents WHERE doc_id = $1`, [req.params.documentId]);
+    if (!existingDoc) throw new AppError('Document not found.', 404);
 
-    // If any document is rejected, driver cannot be verified
-    await query(`UPDATE drivers SET is_verified = FALSE WHERE id = $1`, [doc.driverId]);
+    const reason = req.body.reason || 'Does not meet requirements';
+
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.rejectDriverKyc(
+      existingDoc.driver_id,
+      { docId: Number(req.params.documentId), reason, rejectedBy: req.admin?.id },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    const doc = await q1(`
+      SELECT doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
+        driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData"
+      FROM driver_documents WHERE doc_id = $1
+    `, [req.params.documentId]);
 
     doc.id = doc.id;
     doc.docId = doc.id;
@@ -383,8 +412,6 @@ exports.rejectDocument = async (req, res, next) => {
     doc.doc_id = doc.id;
     doc.documentType = toFrontendDocType(doc.docType);
     doc.documentUrl = extractDocumentUrl(doc.extractedData);
-
-    const reason = req.body.reason || 'Does not meet requirements';
 
     await prismaNotificationLog({
       type: 'verification_rejected',
@@ -398,18 +425,29 @@ exports.rejectDocument = async (req, res, next) => {
 
     res.json({ success: true, message: 'Document rejected', data: { ...doc, rejectionReason: reason } });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
 
 exports.requestReupload = async (req, res, next) => {
   try {
+    const existing = await q1('SELECT driver_id FROM driver_documents WHERE doc_id = $1', [req.params.documentId]);
+    if (!existing) throw new AppError('Document not found.', 404);
+
+    await goBackendClient.rejectDriverKyc(existing.driver_id, {
+      docId: Number(req.params.documentId),
+      status: 'PENDING',
+      reason: req.body?.reason || 'Re-upload requested',
+    });
+
     const doc = await q1(`
-      UPDATE driver_documents SET verification_status = 'PENDING', uploaded_at = NOW()
-      WHERE doc_id = $1 RETURNING doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
+      SELECT doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
         driver_id AS "driverId", doc_type AS "docType", verification_status AS "verificationStatus", extracted_data AS "extractedData"
+      FROM driver_documents WHERE doc_id = $1
     `, [req.params.documentId]);
-    if (!doc) throw new AppError('Document not found.', 404);
 
     doc.id = doc.id;
     doc.docId = doc.id;
@@ -420,6 +458,9 @@ exports.requestReupload = async (req, res, next) => {
 
     res.json({ success: true, message: 'Re-upload requested', data: doc });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
@@ -428,10 +469,20 @@ exports.approveDriver = async (req, res, next) => {
   try {
     const { driverId } = req.params;
 
-    await tx(async (c) => {
-      await c.query(`UPDATE driver_documents SET verification_status = 'APPROVED', uploaded_at = NOW() WHERE driver_id = $1`, [driverId]);
-      await c.query(`UPDATE drivers SET is_verified = TRUE WHERE id = $1`, [driverId]);
-    });
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.approveDriverKyc(
+      driverId,
+      { all: true, approvedBy: req.admin?.id },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
 
     await prismaNotificationLog({
       type: 'verification_approved',
@@ -443,8 +494,18 @@ exports.approveDriver = async (req, res, next) => {
 
     sendToDriver(driverId, 'Account Verified', 'Your account has been fully verified. You can now go online and accept rides.', { status: 'verified' }).catch(() => {});
 
+    createNotificationForAllAdmins({
+      type: 'driver_approved',
+      title: 'Driver KYC Approved',
+      message: `Driver #${driverId} has been manually approved and verified.`,
+      metadata: { targetId: Number(driverId) },
+    });
+
     res.json({ success: true, message: 'Driver approved successfully' });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
@@ -454,7 +515,20 @@ exports.rejectDriver = async (req, res, next) => {
     const { driverId } = req.params;
     const reason = req.body.reason || 'Failed verification';
 
-    await query(`UPDATE driver_documents SET verification_status = 'REJECTED', uploaded_at = NOW() WHERE driver_id = $1`, [driverId]);
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.rejectDriverKyc(
+      driverId,
+      { all: true, reason, rejectedBy: req.admin?.id },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
 
     const driver = await q1(`SELECT id, full_name AS "name", CONCAT('DRV-', LPAD(id::text, 4, '0')) AS "driverCode" FROM drivers WHERE id = $1`, [driverId]);
 
@@ -467,6 +541,9 @@ exports.rejectDriver = async (req, res, next) => {
 
     res.json({ success: true, message: 'Driver rejected' });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };

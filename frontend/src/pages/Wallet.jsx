@@ -99,6 +99,16 @@ export default function Wallet() {
     return () => socket.off('db:change', refresh)
   }, [socket, pagination.page])
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setShowModal(false)
+    }
+    if (showModal) {
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [showModal])
+
   const filteredTransactions = useMemo(() => {
     if (!searchQuery) return transactions
     const q = searchQuery.toLowerCase()
@@ -412,8 +422,8 @@ export default function Wallet() {
 
       {/* Transaction Action Modal */}
       {showModal && (
-        <div className="app-modal-backdrop">
-          <div className="app-modal max-w-md p-6 space-y-4">
+        <div className="app-modal-backdrop" onClick={() => setShowModal(false)}>
+          <div className="app-modal max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-outline-variant/60 pb-3">
               <div>
                 <h3 className="text-base font-bold text-on-surface capitalize">

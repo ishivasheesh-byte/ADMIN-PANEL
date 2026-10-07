@@ -1,107 +1,150 @@
 const fs = require('fs');
 const path = require('path');
 const { pool } = require('../config/pg');
+const { ensureAiTables } = require('./ensureAiTables');
 
-function splitStatements(sql) {
-  const out = [];
-  let cur = '';
-  let inString = false;
-  let quote = '';
-  for (let i = 0; i < sql.length; i++) {
-    const ch = sql[i];
-    if (inString) {
-      cur += ch;
-      if (ch === quote) {
-        if (sql[i + 1] === quote) { cur += sql[i + 1]; i++; }
-        else inString = false;
+/**
+ * Execute raw SQL script using pg client simple query protocol
+ */
+async function executeSqlFile(filePath, client, stripCreateDb = false) {
+  if (!fs.existsSync(filePath)) {
+    console.warn(`[ensureDbTables] File not found: ${filePath}`);
+    return;
+  }
+  let sql = fs.readFileSync(filePath, 'utf8')
+    .replace(/^\uFEFF/, ''); // remove BOM if present
+
+  if (stripCreateDb) {
+    sql = sql.replace(/CREATE\s+DATABASE\s+[^;]+;/gi, '');
+  }
+
+  // Execute entire script
+  try {
+    await client.query(sql);
+  } catch (err) {
+    // If the whole script fails (e.g. on duplicate constraint), fallback to executing line by line / statement
+    console.warn(`[ensureDbTables] Notice during ${path.basename(filePath)}: ${err.message}. Retrying statements individually...`);
+    const cleanSql = sql.replace(/--[^\r\n]*/g, '');
+    const statements = cleanSql.split(';').map(s => s.trim()).filter(s => s.length > 0);
+    for (const stmt of statements) {
+      try {
+        await client.query(stmt);
+      } catch (stmtErr) {
+        if (!stmtErr.message.includes('already exists') &&
+            !stmtErr.message.includes('duplicate key') &&
+            !stmtErr.message.includes('multiple primary keys')) {
+          console.warn(`  [ensureDbTables] Statement notice: ${stmtErr.message}`);
+        }
       }
-    } else if (ch === "'" || ch === '"') {
-      inString = true;
-      quote = ch;
-      cur += ch;
-    } else if (ch === ';') {
-      out.push(cur.trim());
-      cur = '';
-    } else {
-      cur += ch;
     }
   }
-  if (cur.trim()) out.push(cur.trim());
-  return out.filter(s => s && !s.startsWith('--'));
 }
 
 async function ensureDbTables() {
+  const client = await pool.connect();
   try {
-    // Check if the primary admin tables already exist
-    const checkRes = await pool.query(
-      `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('admins', 'permissions')`
-    );
+    console.log('[ensureDbTables] Checking database schema health...');
 
-    if (checkRes.rows && checkRes.rows.length >= 2) {
-      console.log('Database tables verified: admin schema is present.');
-      return;
-    }
+    // 1. Ensure required extensions & foundational utility functions exist
+    await client.query(`
+      CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
-    console.log('Initializing database schema for first-time deployment...');
+      CREATE OR REPLACE FUNCTION set_updated_at()
+      RETURNS TRIGGER AS $$
+      BEGIN
+        NEW.updated_at = NOW();
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql;
 
-    // 1. Check if core app tables (users, rides) exist; if not, apply torkk_db_ddl.sql
-    const appTableCheck = await pool.query(
+      CREATE OR REPLACE FUNCTION notify_torkk_admin_event()
+      RETURNS TRIGGER AS $$
+      DECLARE
+        payload JSON;
+      BEGIN
+        payload := json_build_object(
+          'table', TG_TABLE_NAME,
+          'action', TG_OP,
+          'id', CASE WHEN TG_OP = 'DELETE' THEN OLD.id ELSE NEW.id END
+        );
+        PERFORM pg_notify('torkk_admin_events', payload::text);
+        RETURN COALESCE(NEW, OLD);
+      EXCEPTION WHEN OTHERS THEN
+        RETURN COALESCE(NEW, OLD);
+      END;
+      $$ LANGUAGE plpgsql;
+
+      CREATE OR REPLACE FUNCTION gen_cuid()
+      RETURNS TEXT AS $$
+      DECLARE
+        ts    TEXT;
+        rand  TEXT;
+      BEGIN
+        ts   := lpad(to_hex(extract(epoch FROM clock_timestamp())::bigint), 10, '0');
+        rand := lpad(to_hex(abs(('x' || md5(random()::text))::bit(64)::bigint)), 16, '0');
+        RETURN 'c' || ts || rand;
+      END;
+      $$ LANGUAGE plpgsql;
+    `);
+
+    const dbDir = path.join(__dirname, '..', '..', 'db');
+
+    // 2. Core operational tables (users, drivers, rides, etc.)
+    const userTableCheck = await client.query(
       `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users' LIMIT 1`
     );
-
-    const ddlPath = path.join(__dirname, '..', '..', 'db', 'torkk_db_ddl.sql');
-    if ((!appTableCheck.rows || appTableCheck.rows.length === 0) && fs.existsSync(ddlPath)) {
-      console.log('  Applying core app tables...');
-      const ddlSql = fs.readFileSync(ddlPath, 'utf8')
-        .replace(/^CREATE DATABASE torkk_db;.*$/m, '');
-      await pool.query(ddlSql);
+    if (!userTableCheck.rows || userTableCheck.rows.length === 0) {
+      console.log('[ensureDbTables] Core app tables missing. Applying torkk_db_ddl.sql...');
+      await executeSqlFile(path.join(dbDir, 'torkk_db_ddl.sql'), client, true);
       console.log('  Core app tables created.');
     }
 
-    // 2. Apply admin tables from admin_tables.sql
-    const adminTablesPath = path.join(__dirname, '..', '..', 'db', 'admin_tables.sql');
-    if (fs.existsSync(adminTablesPath)) {
-      console.log('  Applying admin tables...');
-      const adminSql = fs.readFileSync(adminTablesPath, 'utf8')
-        .replace(/^\uFEFF/, '')
-        .replace(/^\s*--[^\r\n]*(?:\r?\n|$)/gm, '');
-      const statements = splitStatements(adminSql);
-      for (const stmt of statements) {
-        let s = stmt.trim();
-        try {
-          if (s.startsWith('CREATE TABLE')) {
-            s = s.replace('CREATE TABLE', 'CREATE TABLE IF NOT EXISTS');
-            await pool.query(s);
-          } else if (s.startsWith('CREATE UNIQUE INDEX')) {
-            s = s.replace('CREATE UNIQUE INDEX', 'CREATE UNIQUE INDEX IF NOT EXISTS');
-            await pool.query(s);
-          } else if (s.startsWith('CREATE INDEX')) {
-            s = s.replace('CREATE INDEX', 'CREATE INDEX IF NOT EXISTS');
-            await pool.query(s);
-          } else if (s.startsWith('ALTER TABLE')) {
-            const m = s.match(/ADD CONSTRAINT\s+"([^"]+)"/);
-            if (m) {
-              await pool.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '${m[1]}') THEN ${s}; END IF; END $$;`);
-            } else {
-              await pool.query(s);
-            }
-          } else {
-            await pool.query(s);
-          }
-        } catch (stmtErr) {
-          // If already exists or harmless syntax difference, log and continue
-          if (!stmtErr.message.includes('already exists')) {
-            console.warn(`[ensureDbTables] Notice for statement: ${stmtErr.message}`);
-          }
-        }
-      }
-      console.log('  Admin tables created.');
+    // Ensure 'city' column exists on users and drivers tables
+    await client.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS city VARCHAR(100);
+      ALTER TABLE drivers ADD COLUMN IF NOT EXISTS city VARCHAR(100);
+    `);
+
+    // 3. Admin operational tables (admins, permissions, roles, etc.)
+    const adminTableCheck = await client.query(
+      `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'admins' LIMIT 1`
+    );
+    if (!adminTableCheck.rows || adminTableCheck.rows.length === 0) {
+      console.log('[ensureDbTables] Admin schema tables missing. Applying admin_tables.sql...');
+      await executeSqlFile(path.join(dbDir, 'admin_tables.sql'), client, false);
+      console.log('  Admin schema tables created.');
     }
 
-    console.log('Database schema initialization completed successfully.');
+    // 4. Parcel delivery tables (parcels, parcel_categories, etc.)
+    const parcelTableCheck = await client.query(
+      `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'parcels' LIMIT 1`
+    );
+    if (!parcelTableCheck.rows || parcelTableCheck.rows.length === 0) {
+      console.log('[ensureDbTables] Parcel tables missing. Applying parcel_tables.sql...');
+      await executeSqlFile(path.join(dbDir, 'parcel_tables.sql'), client, false);
+      console.log('  Parcel tables created and default categories seeded.');
+    }
+
+    // 5. Coins & Loyalty tables (coin_accounts, coin_levels, coin_rules, etc.)
+    const coinTableCheck = await client.query(
+      `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'coin_accounts' LIMIT 1`
+    );
+    if (!coinTableCheck.rows || coinTableCheck.rows.length === 0) {
+      console.log('[ensureDbTables] Coins & rewards tables missing. Applying coins_tables.sql...');
+      await executeSqlFile(path.join(dbDir, 'coins_tables.sql'), client, false);
+      await executeSqlFile(path.join(dbDir, 'coins_pdf_spec.sql'), client, false);
+      await executeSqlFile(path.join(dbDir, 'coins_transactions_fk.sql'), client, false);
+      console.log('  Coins tables created and default rules/levels seeded.');
+    }
+
+    // 6. Ensure AI safety columns & tables
+    await ensureAiTables();
+
+    console.log('[ensureDbTables] All operational and admin database schemas verified.');
   } catch (err) {
-    console.error('Warning during ensureDbTables:', err.message);
-    // Don't crash here; Prisma and bootstrap will still attempt to connect
+    console.error('[ensureDbTables] Warning during schema check:', err.message);
+  } finally {
+    client.release();
   }
 }
 

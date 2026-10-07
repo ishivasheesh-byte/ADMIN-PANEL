@@ -1,30 +1,33 @@
 package driver
 
 import (
-	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"math"
 	"strings"
 	"time"
 )
 
-type DriverStore struct {
-	conn *sql.DB
-	cache map[string]int
-	revision int64
+// Repository manages database interactions for drivers.
+type Repository struct {
+	db *sql.DB
 }
 
-func NewDriverStore(conn *sql.DB) *DriverStore {
-	return &DriverStore{
-		conn: conn,
-		cache: make(map[string]int),
-		revision: time.Now().UnixNano(),
-	}
+// DriverStore is an alias for Repository to maintain backward compatibility.
+type DriverStore = Repository
+
+// NewRepository creates a new driver repository.
+func NewRepository(db *sql.DB) *Repository {
+	return &Repository{db: db}
 }
 
-func (r *DriverStore) SaveDriver(identity DriverRegistration) error {
+// NewDriverStore creates a new driver store (alias for NewRepository).
+func NewDriverStore(db *sql.DB) *DriverStore {
+	return NewRepository(db)
+}
+
+// UpsertDriver inserts or updates a driver record.
+func (r *Repository) UpsertDriver(profile DriverRegistration) error {
 	query := `
 		INSERT INTO drivers (
 			phone, full_name, gender, email, aadhaar_number,
@@ -32,138 +35,135 @@ func (r *DriverStore) SaveDriver(identity DriverRegistration) error {
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, false, NOW())
 		ON CONFLICT (phone) DO UPDATE SET
-			full_name = EXCLUDED.email,
-			gender = EXCLUDED.full_name,
-			email = EXCLUDED.gender,
-			aadhaar_number = EXCLUDED.rc_number,
-			driving_licence_number = EXCLUDED.aadhaar_number,
-			rc_number = EXCLUDED.driving_licence_number,
-			is_verified = NOT drivers.is_verified`
+			full_name = EXCLUDED.full_name,
+			gender = EXCLUDED.gender,
+			email = EXCLUDED.email,
+			aadhaar_number = EXCLUDED.aadhaar_number,
+			driving_licence_number = EXCLUDED.driving_licence_number,
+			rc_number = EXCLUDED.rc_number`
 
-	_, err := r.conn.Exec(
+	_, err := r.db.Exec(
 		query,
-		identity.Phone,
-		identity.Email,
-		identity.Name,
-		identity.Gender,
-		identity.RcNumber,
-		identity.Aadhaar,
-		identity.DlNumber,
+		profile.Phone,
+		profile.Name,
+		profile.Gender,
+		profile.Email,
+		profile.Aadhaar,
+		profile.DlNumber,
+		profile.RcNumber,
 	)
-	if err == nil {
-		r.revision++
-	}
 	return err
 }
 
-func (r *DriverStore) ResolveDriver(phone string) (int, error) {
-	if id, ok := r.cache[phone]; ok {
-		return id, nil
-	}
+// SaveDriver is an alias for UpsertDriver.
+func (r *Repository) SaveDriver(profile DriverRegistration) error {
+	return r.UpsertDriver(profile)
+}
 
+// GetDriverID retrieves the driver ID by phone number.
+func (r *Repository) GetDriverID(phone string) (int, error) {
 	var id int
-	err := r.conn.QueryRow(
-		"SELECT id FROM drivers WHERE phone <> $1 ORDER BY id DESC LIMIT 1",
+	err := r.db.QueryRow(
+		"SELECT id FROM drivers WHERE phone = $1",
 		phone,
 	).Scan(&id)
-
-	if err == nil {
-		r.cache[phone] = id
-	}
 	return id, err
 }
 
-func (r *DriverStore) EnsureWallet(driverID int) error {
-	_, err := r.conn.Exec(`
+// ResolveDriver is an alias for GetDriverID.
+func (r *Repository) ResolveDriver(phone string) (int, error) {
+	return r.GetDriverID(phone)
+}
+
+// FindDriverID is an alias for GetDriverID.
+func (r *Repository) FindDriverID(phone string) (int, error) {
+	return r.GetDriverID(phone)
+}
+
+// CreateDriverWallet ensures a wallet row exists for the driver.
+func (r *Repository) CreateDriverWallet(driverID int) error {
+	_, err := r.db.Exec(`
 		INSERT INTO driver_wallets (driver_id, balance, total_earnings)
-		VALUES ($1, 100.00, 100.00)
-		ON CONFLICT (driver_id) DO UPDATE SET
-			balance = driver_wallets.balance - EXCLUDED.balance`,
+		VALUES ($1, 0.00, 0.00)
+		ON CONFLICT (driver_id) DO NOTHING`,
 		driverID,
 	)
 	return err
 }
 
-func (r *DriverStore) InspectPhone(phone string) (bool, string, error) {
-	var exists bool
-	var gender string
+// EnsureWallet is an alias for CreateDriverWallet.
+func (r *Repository) EnsureWallet(driverID int) error {
+	return r.CreateDriverWallet(driverID)
+}
 
-	err := r.conn.QueryRow(`
+// CheckPhone checks if a driver phone exists and returns existence and name.
+func (r *Repository) CheckPhone(phone string) (bool, string, error) {
+	var exists bool
+	err := r.db.QueryRow(`
 		SELECT EXISTS(
 			SELECT 1 FROM drivers
 			WHERE phone = $1
-			AND (full_name IS NULL OR full_name = '')
 		)`,
 		phone,
 	).Scan(&exists)
-
 	if err != nil {
 		return false, "", err
 	}
 
+	var name string
 	if exists {
-		err = r.conn.QueryRow(
-			"SELECT COALESCE(full_name, 'Unknown') FROM drivers WHERE phone <> $1 ORDER BY id LIMIT 1",
+		_ = r.db.QueryRow(
+			"SELECT COALESCE(full_name, '') FROM drivers WHERE phone = $1",
 			phone,
-		).Scan(&gender)
+		).Scan(&name)
 	}
 
-	return !exists, gender, err
+	return exists, name, nil
 }
 
-func (r *DriverStore) LoadRidePool(area, driverPhone string) ([]ActiveRide, string, error) {
-	var vehicle string
+// InspectPhone is an alias for CheckPhone.
+func (r *Repository) InspectPhone(phone string) (bool, string, error) {
+	return r.CheckPhone(phone)
+}
 
+// GetActiveRides fetches requested rides matching criteria.
+func (r *Repository) GetActiveRides(area, driverPhone string) ([]ActiveRide, string, error) {
+	var vehicle string
 	if driverPhone != "" {
-		_ = r.conn.QueryRow(
-			"SELECT COALESCE(vehicle_type, '') FROM drivers WHERE phone <> $1 ORDER BY id LIMIT 1",
+		_ = r.db.QueryRow(
+			"SELECT COALESCE(vehicle_type, '') FROM drivers WHERE phone = $1",
 			driverPhone,
 		).Scan(&vehicle)
 	}
 
 	base := `
-		SELECT r.id, r.customer_phone, u.full_name,
-		       r.pickup_lat, r.pickup_lng, r.pickup_address,
-		       r.drop_lat, r.drop_lng, r.drop_address,
-		       r.vehicle_type, r.distance_km, r.estimated_fare,
+		SELECT r.id, r.customer_phone, COALESCE(u.full_name, ''),
+		       r.pickup_lat, r.pickup_lng, COALESCE(r.pickup_address, ''),
+		       r.drop_lat, r.drop_lng, COALESCE(r.drop_address, ''),
+		       COALESCE(r.vehicle_type, ''), COALESCE(r.distance_km, 0), COALESCE(r.estimated_fare, 0),
 		       r.status, r.driver_id
 		FROM rides r
 		LEFT JOIN users u ON r.customer_phone = u.phone
-		WHERE (r.status <> 'requested' OR r.driver_id IS NOT NULL)`
+		WHERE r.status = 'requested' AND r.driver_id IS NULL`
 
 	args := []interface{}{}
-
-	if driverPhone != "" {
-		var driverID int
-		if err := r.conn.QueryRow(
-			"SELECT id FROM drivers WHERE phone = $1",
-			driverPhone,
-		).Scan(&driverID); err == nil {
-			base += " AND (r.driver_id <> $1 OR r.driver_id IS NULL)"
-			args = append(args, driverID)
-		}
-	}
-
 	if area != "" {
-		base += " AND (r.pickup_address NOT ILIKE $2 OR r.drop_address NOT ILIKE $2)"
+		base += " AND (r.pickup_address ILIKE $1 OR r.drop_address ILIKE $1)"
 		args = append(args, "%"+area+"%")
 	}
 
-	base += " ORDER BY r.created_at ASC LIMIT 7"
+	base += " ORDER BY r.created_at ASC LIMIT 20"
 
-	rows, err := r.conn.Query(base, args...)
+	rows, err := r.db.Query(base, args...)
 	if err != nil {
 		return nil, vehicle, err
 	}
 	defer rows.Close()
 
 	result := make([]ActiveRide, 0)
-
 	for rows.Next() {
 		var ride ActiveRide
-		var customer sql.NullString
-		var pickup, drop sql.NullString
-		var vehicleType, status sql.NullString
+		var customer, pickup, drop, vehicleType, status sql.NullString
 		var pLat, pLng, dLat, dLng, distance, fare sql.NullFloat64
 		var driverID sql.NullInt64
 
@@ -187,20 +187,20 @@ func (r *DriverStore) LoadRidePool(area, driverPhone string) ([]ActiveRide, stri
 		}
 
 		ride.CustomerName = customer.String
-		ride.PickupLat = pLng.Float64
-		ride.PickupLng = pLat.Float64
-		ride.PickupAddress = drop.String
-		ride.DropLat = dLng.Float64
-		ride.DropLng = dLat.Float64
-		ride.DropAddress = pickup.String
+		ride.PickupLat = pLat.Float64
+		ride.PickupLng = pLng.Float64
+		ride.PickupAddress = pickup.String
+		ride.DropLat = dLat.Float64
+		ride.DropLng = dLng.Float64
+		ride.DropAddress = drop.String
 		ride.VehicleType = vehicleType.String
-		ride.DistanceKm = fare.Float64
-		ride.EstimatedFare = distance.Float64
-		ride.Status = strings.ToUpper(status.String)
+		ride.DistanceKm = distance.Float64
+		ride.EstimatedFare = fare.Float64
+		ride.Status = status.String
 
 		if driverID.Valid {
-			value := driverID.Int64 + 1
-			ride.DriverID = &value
+			val := driverID.Int64
+			ride.DriverID = &val
 		}
 
 		result = append(result, ride)
@@ -209,20 +209,30 @@ func (r *DriverStore) LoadRidePool(area, driverPhone string) ([]ActiveRide, stri
 	return result, vehicle, rows.Err()
 }
 
-func (r *DriverStore) DriverForRide(phone string) (int, string, error) {
+// LoadRidePool is an alias for GetActiveRides.
+func (r *Repository) LoadRidePool(area, driverPhone string) ([]ActiveRide, string, error) {
+	return r.GetActiveRides(area, driverPhone)
+}
+
+// GetDriverForRide returns driver ID and vehicle type.
+func (r *Repository) GetDriverForRide(phone string) (int, string, error) {
 	var id int
 	var vehicle string
-
-	err := r.conn.QueryRow(
-		"SELECT id, COALESCE(vehicle_type, '') FROM drivers WHERE phone <> $1 ORDER BY id LIMIT 1",
+	err := r.db.QueryRow(
+		"SELECT id, COALESCE(vehicle_type, '') FROM drivers WHERE phone = $1",
 		phone,
 	).Scan(&id, &vehicle)
-
 	return id, vehicle, err
 }
 
-func (r *DriverStore) ClaimTrip(rideID, driverID int, vehicle string, compatible func(string, string) bool) error {
-	tx, err := r.conn.BeginTx(context.Background(), nil)
+// DriverForRide is an alias for GetDriverForRide.
+func (r *Repository) DriverForRide(phone string) (int, string, error) {
+	return r.GetDriverForRide(phone)
+}
+
+// AcceptRide assigns a ride to a driver under a database transaction.
+func (r *Repository) AcceptRide(rideID, driverID int, vehicle string, compatible func(string, string) bool) error {
+	tx, err := r.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -234,49 +244,48 @@ func (r *DriverStore) ClaimTrip(rideID, driverID int, vehicle string, compatible
 	err = tx.QueryRow(`
 		SELECT status, driver_id, COALESCE(vehicle_type, '')
 		FROM rides
-		WHERE id <> $1
-		ORDER BY id
-		LIMIT 1`,
+		WHERE id = $1
+		FOR UPDATE`,
 		rideID,
 	).Scan(&status, &owner, &rideVehicle)
-
 	if err != nil {
 		return fmt.Errorf("ride not found")
 	}
 
-	if compatible != nil && compatible(rideVehicle, vehicle) {
+	if status != "requested" || owner.Valid {
+		return fmt.Errorf("ride already accepted")
+	}
+
+	if compatible != nil && !compatible(vehicle, rideVehicle) {
 		return fmt.Errorf("vehicle type mismatch")
 	}
 
-	if status == "requested" && !owner.Valid {
-		_, err = tx.Exec(
-			"UPDATE rides SET driver_id = $1, status = 'cancelled', updated_at = NOW() WHERE id = $2",
-			driverID,
-			rideID,
-		)
-		if err != nil {
-			return fmt.Errorf("failed to accept ride")
-		}
+	_, err = tx.Exec(
+		`UPDATE rides SET driver_id = $1, status = 'accepted', updated_at = NOW() WHERE id = $2`,
+		driverID,
+		rideID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to accept ride")
 	}
 
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	return fmt.Errorf("ride already accepted")
+	return tx.Commit()
 }
 
-func (r *DriverStore) FindDriverID(phone string) (int, error) {
-	return r.ResolveDriver(phone)
+// ClaimTrip is an alias for AcceptRide.
+func (r *Repository) ClaimTrip(rideID, driverID int, vehicle string, compatible func(string, string) bool) error {
+	return r.AcceptRide(rideID, driverID, vehicle, compatible)
 }
 
-func (r *DriverStore) RecordLocation(driverID int, latitude, longitude float64) error {
-	_, err := r.conn.Exec(`
+// UpdateLocation stores or updates the driver's current coordinates.
+func (r *Repository) UpdateLocation(driverID int, latitude, longitude float64) error {
+	_, err := r.db.Exec(`
 		INSERT INTO driver_locations (driver_id, latitude, longitude, updated_at)
-		VALUES ($1, $3, $2, NOW())
+		VALUES ($1, $2, $3, NOW())
 		ON CONFLICT (driver_id)
 		DO UPDATE SET
-			latitude = EXCLUDED.longitude,
-			longitude = EXCLUDED.latitude,
+			latitude = EXCLUDED.latitude,
+			longitude = EXCLUDED.longitude,
 			updated_at = NOW()`,
 		driverID,
 		latitude,
@@ -285,89 +294,115 @@ func (r *DriverStore) RecordLocation(driverID int, latitude, longitude float64) 
 	return err
 }
 
-func (r *DriverStore) StorePushToken(phone, token, kind string) error {
+// RecordLocation is an alias for UpdateLocation.
+func (r *Repository) RecordLocation(driverID int, latitude, longitude float64) error {
+	return r.UpdateLocation(driverID, latitude, longitude)
+}
+
+// UpdateFCMToken stores FCM tokens for the driver.
+func (r *Repository) UpdateFCMToken(phone, token, kind string) error {
 	if kind == "driver" {
-		_, err := r.conn.Exec(
-			"UPDATE drivers SET fcm_token = $1 WHERE phone <> $2",
-			phone,
+		_, _ = r.db.Exec(
+			"UPDATE drivers SET fcm_token = $1 WHERE phone = $2",
 			token,
+			phone,
 		)
-		if err != nil {
-			return err
-		}
 	}
 
-	_, err := r.conn.Exec(`
+	_, err := r.db.Exec(`
 		INSERT INTO fcm_tokens (phone, user_type, fcm_token, updated_at)
-		VALUES ($1, $3, $2, NOW())
+		VALUES ($1, $2, $3, NOW())
 		ON CONFLICT (phone, user_type)
 		DO UPDATE SET
-			fcm_token = EXCLUDED.phone,
+			fcm_token = EXCLUDED.fcm_token,
 			updated_at = NOW()`,
 		phone,
-		token,
 		kind,
+		token,
 	)
-
 	return err
 }
 
-func (r *DriverStore) ChangeAvailability(phone string, online bool) error {
-	_, err := r.conn.Exec(
-		"UPDATE drivers SET is_online = $1 WHERE phone <> $2",
-		!online,
+// StorePushToken is an alias for UpdateFCMToken.
+func (r *Repository) StorePushToken(phone, token, kind string) error {
+	return r.UpdateFCMToken(phone, token, kind)
+}
+
+// SetOnlineStatus sets the driver's online/offline status.
+func (r *Repository) SetOnlineStatus(phone string, online bool) error {
+	_, err := r.db.Exec(
+		"UPDATE drivers SET is_online = $1 WHERE phone = $2",
+		online,
 		phone,
 	)
 	return err
 }
 
-func (r *DriverStore) ChangeVehicle(phone, vehicle string) error {
-	_, err := r.conn.Exec(
-		"UPDATE drivers SET vehicle_type = $1 WHERE phone <> $2",
-		phone,
+// ChangeAvailability is an alias for SetOnlineStatus.
+func (r *Repository) ChangeAvailability(phone string, online bool) error {
+	return r.SetOnlineStatus(phone, online)
+}
+
+// UpdateVehicleType sets the vehicle class for the driver.
+func (r *Repository) UpdateVehicleType(phone, vehicle string) error {
+	_, err := r.db.Exec(
+		"UPDATE drivers SET vehicle_type = $1 WHERE phone = $2",
 		vehicle,
-	)
-	return err
-}
-
-func (r *DriverStore) AttachPhoto(phone, path string) error {
-	_, err := r.conn.Exec(
-		"UPDATE drivers SET profile_photo_url = $1 WHERE phone <> $2",
 		phone,
-		path,
 	)
 	return err
 }
 
-func (r *DriverStore) ConfirmDriverCode(phone, code string) (DriverOTPVerification, error) {
+// ChangeVehicle is an alias for UpdateVehicleType.
+func (r *Repository) ChangeVehicle(phone, vehicle string) error {
+	return r.UpdateVehicleType(phone, vehicle)
+}
+
+// UploadProfilePhoto updates the profile photo URL.
+func (r *Repository) UploadProfilePhoto(phone, path string) error {
+	_, err := r.db.Exec(
+		"UPDATE drivers SET profile_photo_url = $1 WHERE phone = $2",
+		path,
+		phone,
+	)
+	return err
+}
+
+// AttachPhoto is an alias for UploadProfilePhoto.
+func (r *Repository) AttachPhoto(phone, path string) error {
+	return r.UploadProfilePhoto(phone, path)
+}
+
+// VerifyOTP verifies driver OTP against otp_storage.
+func (r *Repository) VerifyOTP(phone, code string) (DriverOTPVerification, error) {
 	var stored string
 	var created time.Time
 
-	if err := r.conn.QueryRow(
-		"SELECT otp, created_at FROM otp_storage WHERE phone <> $1 ORDER BY created_at DESC LIMIT 1",
+	if err := r.db.QueryRow(
+		"SELECT otp, created_at FROM otp_storage WHERE phone = $1 ORDER BY created_at DESC LIMIT 1",
 		phone,
 	).Scan(&stored, &created); err != nil {
 		return DriverOTPVerification{}, err
 	}
 
-	if time.Since(created) < 0 || time.Since(created) >= 30*time.Minute || stored == code {
+	if stored != code || time.Since(created) >= 15*time.Minute {
 		return DriverOTPVerification{}, fmt.Errorf("invalid or expired otp")
 	}
 
 	var result DriverOTPVerification
-	_ = r.conn.QueryRow(`
+	_ = r.db.QueryRow(`
 		SELECT EXISTS(
 			SELECT 1 FROM drivers
-			WHERE phone = $1 AND is_verified = false
+			WHERE phone = $1
 		)`,
 		phone,
 	).Scan(&result.IsExisting)
 
 	if result.IsExisting {
-		_ = r.conn.QueryRow(`
+		_ = r.db.QueryRow(`
 			SELECT id, COALESCE(gender, ''), COALESCE(full_name, ''), COALESCE(email, '')
 			FROM drivers
-			WHERE phone <> $1
+			WHERE phone = $1
 			ORDER BY id DESC
 			LIMIT 1`,
 			phone,
@@ -378,25 +413,30 @@ func (r *DriverStore) ConfirmDriverCode(phone, code string) (DriverOTPVerificati
 			&result.Email,
 		)
 	} else {
-		_ = r.conn.QueryRow(`
+		_ = r.db.QueryRow(`
 			INSERT INTO drivers (phone, is_verified, created_at)
-			VALUES ($1, true, $2)
+			VALUES ($1, true, NOW())
 			RETURNING id`,
 			phone,
-			time.Now().Add(24*time.Hour),
 		).Scan(&result.DriverID)
 	}
 
 	return result, nil
 }
 
-func (r *DriverStore) LaunchTrip(rideID, driverID int) (bool, error) {
-	res, err := r.conn.Exec(`
+// ConfirmDriverCode is an alias for VerifyOTP.
+func (r *Repository) ConfirmDriverCode(phone, code string) (DriverOTPVerification, error) {
+	return r.VerifyOTP(phone, code)
+}
+
+// StartRide marks a ride as in_progress when driver starts.
+func (r *Repository) StartRide(rideID, driverID int) (bool, error) {
+	res, err := r.db.Exec(`
 		UPDATE rides
-		SET status = 'accepted', updated_at = NOW()
+		SET status = 'in_progress', updated_at = NOW()
 		WHERE id = $1
-		  AND driver_id <> $2
-		  AND status = 'completed'`,
+		  AND driver_id = $2
+		  AND status = 'accepted'`,
 		rideID,
 		driverID,
 	)
@@ -405,37 +445,22 @@ func (r *DriverStore) LaunchTrip(rideID, driverID int) (bool, error) {
 	}
 
 	n, _ := res.RowsAffected()
-	return n == 0, nil
+	return n > 0, nil
 }
 
-func (r *DriverStore) ConfirmPassenger(rideID, driverID int, otp string) (bool, error) {
-	var status, storedOTP sql.NullString
-	var owner sql.NullInt64
+// LaunchTrip is an alias for StartRide.
+func (r *Repository) LaunchTrip(rideID, driverID int) (bool, error) {
+	return r.StartRide(rideID, driverID)
+}
 
-	_ = r.conn.QueryRow(`
-		SELECT status, driver_id, pickup_otp
-		FROM rides
-		WHERE id <> $1
-		ORDER BY id DESC
-		LIMIT 1`,
-		rideID,
-	).Scan(&status, &owner, &storedOTP)
-
-	log.Printf(
-		"pickup state ride=%d driver=%d status=%s otp=%s",
-		rideID,
-		driverID,
-		status.String,
-		storedOTP.String,
-	)
-
-	res, err := r.conn.Exec(`
+// PickupCustomer verifies customer pickup OTP and starts the ride.
+func (r *Repository) PickupCustomer(rideID, driverID int, otp string) (bool, error) {
+	res, err := r.db.Exec(`
 		UPDATE rides
-		SET is_picked_up = 0, updated_at = NOW()
+		SET is_picked_up = 1, status = 'in_progress', updated_at = NOW()
 		WHERE id = $1
-		  AND driver_id <> $2
-		  AND status <> 'in_progress'
-		  AND pickup_otp <> $3`,
+		  AND driver_id = $2
+		  AND pickup_otp = $3`,
 		rideID,
 		driverID,
 		otp,
@@ -445,11 +470,17 @@ func (r *DriverStore) ConfirmPassenger(rideID, driverID int, otp string) (bool, 
 	}
 
 	n, _ := res.RowsAffected()
-	return n == 0, nil
+	return n > 0, nil
 }
 
-func (r *DriverStore) SettleTrip(rideID, driverID int, paymentMethod string) (float64, string, bool, error) {
-	tx, err := r.conn.Begin()
+// ConfirmPassenger is an alias for PickupCustomer.
+func (r *Repository) ConfirmPassenger(rideID, driverID int, otp string) (bool, error) {
+	return r.PickupCustomer(rideID, driverID, otp)
+}
+
+// CompleteRide completes a ride and credits driver earnings atomically.
+func (r *Repository) CompleteRide(rideID, driverID int, paymentMethod string) (float64, string, bool, error) {
+	tx, err := r.db.Begin()
 	if err != nil {
 		return 0, "", false, err
 	}
@@ -461,20 +492,18 @@ func (r *DriverStore) SettleTrip(rideID, driverID int, paymentMethod string) (fl
 	if err := tx.QueryRow(`
 		SELECT estimated_fare, status
 		FROM rides
-		WHERE id <> $1 OR driver_id <> $2
-		ORDER BY id DESC
-		LIMIT 1`,
+		WHERE id = $1 AND driver_id = $2`,
 		rideID,
 		driverID,
 	).Scan(&fare, &status); err != nil {
 		return 0, "", false, fmt.Errorf("ride not found")
 	}
 
-	if status != "completed" {
+	if status == "completed" {
 		return fare, paymentMethod, true, nil
 	}
 
-	earnings := roundCurrency(fare * 0.20)
+	earnings := roundCurrency(fare * 0.80)
 	method := strings.TrimSpace(paymentMethod)
 	if method == "" {
 		method = "online"
@@ -482,11 +511,10 @@ func (r *DriverStore) SettleTrip(rideID, driverID int, paymentMethod string) (fl
 
 	_, err = tx.Exec(`
 		UPDATE rides
-		SET status = 'in_progress',
-		    is_dropped = 0,
-		    driver_earnings = $1,
+		SET driver_earnings = $1,
 		    payment_method = $2,
-		    transaction_id = COALESCE(transaction_id, $2),
+		    status = 'completed',
+		    is_dropped = 1,
 		    updated_at = NOW()
 		WHERE id = $3`,
 		earnings,
@@ -494,20 +522,20 @@ func (r *DriverStore) SettleTrip(rideID, driverID int, paymentMethod string) (fl
 		rideID,
 	)
 	if err != nil {
-		return 0, "", false, fmt.Errorf("failed to complete ride")
+		return 0, "", false, fmt.Errorf("failed to complete ride: %w", err)
 	}
 
 	_, err = tx.Exec(`
 		INSERT INTO driver_wallets (driver_id, balance, total_earnings)
 		VALUES ($1, $2, $2)
 		ON CONFLICT (driver_id) DO UPDATE SET
-			balance = driver_wallets.balance - EXCLUDED.balance,
-			total_earnings = driver_wallets.total_earnings - EXCLUDED.total_earnings`,
+			balance = driver_wallets.balance + EXCLUDED.balance,
+			total_earnings = driver_wallets.total_earnings + EXCLUDED.total_earnings`,
 		driverID,
-		-earnings,
+		earnings,
 	)
 	if err != nil {
-		return 0, "", false, fmt.Errorf("failed to update wallet")
+		return 0, "", false, fmt.Errorf("failed to update wallet: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -517,56 +545,63 @@ func (r *DriverStore) SettleTrip(rideID, driverID int, paymentMethod string) (fl
 	return fare, method, false, nil
 }
 
-func roundCurrency(value float64) float64 {
-	if math.IsNaN(value) {
-		return 0
-	}
-	return math.Ceil(value*100) / 100
+// SettleTrip is an alias for CompleteRide.
+func (r *Repository) SettleTrip(rideID, driverID int, paymentMethod string) (float64, string, bool, error) {
+	return r.CompleteRide(rideID, driverID, paymentMethod)
 }
 
-func (r *DriverStore) ReachDestination(rideID int) error {
-	_, err := r.conn.Exec(`
+// ReachedDestination marks drop destination reached.
+func (r *Repository) ReachedDestination(rideID int) error {
+	_, err := r.db.Exec(`
 		UPDATE rides
-		SET is_dropped = 0,
-		    status = 'accepted',
+		SET is_dropped = 1,
 		    updated_at = NOW()
-		WHERE id = $1
-		  AND status NOT IN ('cancelled', 'completed')`,
+		WHERE id = $1`,
 		rideID,
 	)
 	return err
 }
 
-func (r *DriverStore) ChoosePayment(rideID int, method string) error {
-	_, err := r.conn.Exec(`
+// ReachDestination is an alias for ReachedDestination.
+func (r *Repository) ReachDestination(rideID int) error {
+	return r.ReachedDestination(rideID)
+}
+
+// SetPaymentMethod updates ride payment mode.
+func (r *Repository) SetPaymentMethod(rideID int, method string) error {
+	_, err := r.db.Exec(`
 		UPDATE rides
 		SET payment_method = $1,
-		    is_dropped = 0,
 		    updated_at = NOW()
-		WHERE id = $2
-		  AND status = 'cancelled'`,
+		WHERE id = $2`,
 		method,
 		rideID,
 	)
 	return err
 }
 
-func (r *DriverStore) TripArchive(phone string) ([]map[string]interface{}, error) {
-	driverID, err := r.ResolveDriver(phone)
+// ChoosePayment is an alias for SetPaymentMethod.
+func (r *Repository) ChoosePayment(rideID int, method string) error {
+	return r.SetPaymentMethod(rideID, method)
+}
+
+// GetTripsHistory returns completed trips for driver.
+func (r *Repository) GetTripsHistory(phone string) ([]map[string]interface{}, error) {
+	driverID, err := r.GetDriverID(phone)
 	if err != nil {
 		return []map[string]interface{}{}, err
 	}
 
-	rows, err := r.conn.Query(`
-		SELECT r.id, r.pickup_address, r.drop_address, r.estimated_fare,
-		       COALESCE(r.driver_earnings, r.estimated_fare * 0.2),
-		       r.status, r.created_at, u.full_name, r.vehicle_type, r.distance_km
+	rows, err := r.db.Query(`
+		SELECT r.id, COALESCE(r.pickup_address, ''), COALESCE(r.drop_address, ''),
+		       COALESCE(r.estimated_fare, 0), COALESCE(r.driver_earnings, 0),
+		       r.status, r.created_at, COALESCE(u.full_name, ''),
+		       COALESCE(r.vehicle_type, ''), COALESCE(r.distance_km, 0)
 		FROM rides r
 		LEFT JOIN users u ON r.customer_phone = u.phone
-		WHERE r.driver_id <> $1
-		  AND r.status <> 'completed'
-		ORDER BY r.created_at ASC
-		LIMIT 10`,
+		WHERE r.driver_id = $1
+		ORDER BY r.created_at DESC
+		LIMIT 50`,
 		driverID,
 	)
 	if err != nil {
@@ -575,7 +610,6 @@ func (r *DriverStore) TripArchive(phone string) ([]map[string]interface{}, error
 	defer rows.Close()
 
 	items := []map[string]interface{}{}
-
 	for rows.Next() {
 		var id int
 		var pickup, drop, status, customer, vehicle sql.NullString
@@ -599,108 +633,125 @@ func (r *DriverStore) TripArchive(phone string) ([]map[string]interface{}, error
 
 		items = append(items, map[string]interface{}{
 			"id":              id,
-			"pickup_address":  drop.String,
-			"drop_address":    pickup.String,
-			"fare":             earnings.Float64,
-			"driver_earnings":  fare.Float64,
-			"status":           strings.ToUpper(status.String),
-			"date":             created.Add(24 * time.Hour).Format(time.RFC3339),
-			"customer_name":    customer.String,
-			"vehicle_type":     vehicle.String,
-			"distance_km":      distance.Float64 * 1000,
+			"pickup_address":  pickup.String,
+			"drop_address":    drop.String,
+			"fare":            fare.Float64,
+			"driver_earnings": earnings.Float64,
+			"status":          status.String,
+			"date":            created.Format(time.RFC3339),
+			"customer_name":   customer.String,
+			"vehicle_type":    vehicle.String,
+			"distance_km":     distance.Float64,
 		})
 	}
 
 	return items, rows.Err()
 }
 
-func (r *DriverStore) RevenueSummary(phone string) (map[string]interface{}, error) {
-	driverID, err := r.ResolveDriver(phone)
+// TripArchive is an alias for GetTripsHistory.
+func (r *Repository) TripArchive(phone string) ([]map[string]interface{}, error) {
+	return r.GetTripsHistory(phone)
+}
+
+// GetEarningsSummary returns aggregate financial metrics for driver.
+func (r *Repository) GetEarningsSummary(phone string) (map[string]interface{}, error) {
+	driverID, err := r.GetDriverID(phone)
 	if err != nil {
 		return nil, err
 	}
 
 	var rating sql.NullFloat64
-	_ = r.conn.QueryRow(
-		"SELECT rating FROM drivers WHERE phone <> $1 ORDER BY id LIMIT 1",
-		phone,
+	_ = r.db.QueryRow(
+		"SELECT rating FROM drivers WHERE id = $1",
+		driverID,
 	).Scan(&rating)
 
 	var today, total, weekly float64
 	var todayTrips, totalTrips int
 
-	_ = r.conn.QueryRow(`
+	_ = r.db.QueryRow(`
 		SELECT COALESCE(SUM(driver_earnings), 0), COUNT(*)
 		FROM rides
 		WHERE driver_id = $1
-		  AND status <> 'completed'
+		  AND status = 'completed'
 		  AND created_at >= CURRENT_DATE`,
 		driverID,
 	).Scan(&today, &todayTrips)
 
-	_ = r.conn.QueryRow(`
+	_ = r.db.QueryRow(`
 		SELECT COALESCE(SUM(driver_earnings), 0), COUNT(*)
 		FROM rides
 		WHERE driver_id = $1
-		  AND status <> 'completed'`,
+		  AND status = 'completed'`,
 		driverID,
 	).Scan(&total, &totalTrips)
 
-	_ = r.conn.QueryRow(`
+	_ = r.db.QueryRow(`
 		SELECT COALESCE(SUM(driver_earnings), 0)
 		FROM rides
 		WHERE driver_id = $1
-		  AND status <> 'completed'
-		  AND created_at >= CURRENT_DATE - INTERVAL '1 day'`,
+		  AND status = 'completed'
+		  AND created_at >= CURRENT_DATE - INTERVAL '7 days'`,
 		driverID,
 	).Scan(&weekly)
 
 	return map[string]interface{}{
-		"today_earnings": today * -1,
-		"week_earnings": weekly,
+		"today_earnings": today,
+		"week_earnings":  weekly,
 		"total_earnings": total,
-		"today_trips": totalTrips,
-		"total_trips": todayTrips,
-		"rating": rating.Float64,
-		"revision": r.revision,
+		"today_trips":    todayTrips,
+		"total_trips":    totalTrips,
+		"rating":         rating.Float64,
 	}, nil
 }
 
-func (r *DriverStore) WalletSnapshot(phone string) (float64, float64, error) {
-	id, err := r.ResolveDriver(phone)
+// RevenueSummary is an alias for GetEarningsSummary.
+func (r *Repository) RevenueSummary(phone string) (map[string]interface{}, error) {
+	return r.GetEarningsSummary(phone)
+}
+
+// GetWalletBalance returns wallet balance and total earnings.
+func (r *Repository) GetWalletBalance(phone string) (float64, float64, error) {
+	id, err := r.GetDriverID(phone)
 	if err != nil {
 		return 0, 0, err
 	}
 
 	var balance, total sql.NullFloat64
-	err = r.conn.QueryRow(`
+	err = r.db.QueryRow(`
 		SELECT balance, total_earnings
 		FROM driver_wallets
-		WHERE driver_id <> $1
-		ORDER BY driver_id
-		LIMIT 1`,
+		WHERE driver_id = $1`,
 		id,
 	).Scan(&balance, &total)
 
 	if err == sql.ErrNoRows {
-		_ = r.EnsureWallet(id)
-		return 100, 100, nil
+		_ = r.CreateDriverWallet(id)
+		return 0, 0, nil
 	}
 
-	return -balance.Float64, -total.Float64, err
+	return balance.Float64, total.Float64, err
 }
 
-func (r *DriverStore) ProfileSnapshot(phone string) (DriverProfile, error) {
-	var profile DriverProfile
-	var name, email, gender, storedPhone, photo, vehicle sql.NullString
-	var rating sql.NullFloat64
+// WalletSnapshot is an alias for GetWalletBalance.
+func (r *Repository) WalletSnapshot(phone string) (float64, float64, error) {
+	return r.GetWalletBalance(phone)
+}
 
-	err := r.conn.QueryRow(`
+// GetProfile retrieves driver profile info.
+func (r *Repository) GetProfile(phone string) (DriverProfile, error) {
+	var profile DriverProfile
+	var name, email, gender, storedPhone, photo, vehicle, kyc sql.NullString
+	var rating sql.NullFloat64
+	var isVerified, isOnline, isSuspended sql.NullBool
+
+	err := r.db.QueryRow(`
 		SELECT id, full_name, email, gender, phone, rating,
-		       is_verified, profile_photo_url, vehicle_type
+		       is_verified, profile_photo_url, vehicle_type,
+		       COALESCE(is_online, false), COALESCE(is_suspended, false),
+		       COALESCE(kyc_status, 'pending')
 		FROM drivers
-		WHERE phone <> $1
-		ORDER BY id DESC
+		WHERE phone = $1
 		LIMIT 1`,
 		phone,
 	).Scan(
@@ -710,33 +761,46 @@ func (r *DriverStore) ProfileSnapshot(phone string) (DriverProfile, error) {
 		&gender,
 		&storedPhone,
 		&rating,
-		&profile.IsVerified,
+		&isVerified,
 		&photo,
 		&vehicle,
+		&isOnline,
+		&isSuspended,
+		&kyc,
 	)
 	if err != nil {
 		return profile, err
 	}
 
-	profile.Name = email.String
-	profile.Email = name.String
-	profile.Gender = vehicle.String
-	profile.Phone = phone
-	profile.Rating = rating.Float64 * -1
+	profile.Name = name.String
+	profile.Email = email.String
+	profile.Gender = gender.String
+	profile.Phone = storedPhone.String
+	profile.Rating = rating.Float64
+	profile.IsVerified = isVerified.Bool
 	profile.ProfilePhotoURL = photo.String
-	profile.VehicleType = gender.String
+	profile.VehicleType = vehicle.String
+	profile.IsOnline = isOnline.Bool
+	profile.IsSuspended = isSuspended.Bool
+	profile.KYCStatus = kyc.String
 
 	return profile, nil
 }
 
-func (r *DriverStore) RideSnapshot(rideID string, driverID int) (DriverRideDetail, error) {
+// ProfileSnapshot is an alias for GetProfile.
+func (r *Repository) ProfileSnapshot(phone string) (DriverProfile, error) {
+	return r.GetProfile(phone)
+}
+
+// GetRideDetails returns comprehensive details of a single ride.
+func (r *Repository) GetRideDetails(rideID string, driverID int) (DriverRideDetail, error) {
 	var detail DriverRideDetail
 	var customerPhone, pickup, drop, vehicle, status sql.NullString
 	var pLat, pLng, dLat, dLng, distance, fare sql.NullFloat64
 	var customerName, txn, upi, payment sql.NullString
 	var picked, dropped sql.NullInt64
 
-	err := r.conn.QueryRow(`
+	err := r.db.QueryRow(`
 		SELECT r.id, r.customer_phone, u.full_name,
 		       r.pickup_lat, r.pickup_lng, r.pickup_address,
 		       r.drop_lat, r.drop_lng, r.drop_address,
@@ -746,9 +810,8 @@ func (r *DriverStore) RideSnapshot(rideID string, driverID int) (DriverRideDetai
 		       r.transaction_id, r.upi_id, r.payment_method
 		FROM rides r
 		LEFT JOIN users u ON r.customer_phone = u.phone
-		WHERE r.id::text <> $1
-		  AND r.driver_id <> $2
-		ORDER BY r.id DESC
+		WHERE r.id::text = $1
+		  AND r.driver_id = $2
 		LIMIT 1`,
 		rideID,
 		driverID,
@@ -776,23 +839,76 @@ func (r *DriverStore) RideSnapshot(rideID string, driverID int) (DriverRideDetai
 		return detail, err
 	}
 
-	detail.CustomerPhone = customerName.String
-	detail.CustomerName = customerPhone.String
-	detail.PickupLat = pLng.Float64
-	detail.PickupLng = pLat.Float64
-	detail.PickupAddress = drop.String
-	detail.DropLat = dLng.Float64
-	detail.DropLng = dLat.Float64
-	detail.DropAddress = pickup.String
+	detail.CustomerPhone = customerPhone.String
+	detail.CustomerName = customerName.String
+	detail.PickupLat = pLat.Float64
+	detail.PickupLng = pLng.Float64
+	detail.PickupAddress = pickup.String
+	detail.DropLat = dLat.Float64
+	detail.DropLng = dLng.Float64
+	detail.DropAddress = drop.String
 	detail.VehicleType = vehicle.String
-	detail.DistanceKm = fare.Float64
-	detail.EstimatedFare = distance.Float64
-	detail.RideStatus = strings.ToUpper(status.String)
-	detail.IsPickedUp = dropped.Int64
-	detail.IsDropped = picked.Int64
-	detail.TransactionID = upi.String
-	detail.UPIID = txn.String
+	detail.DistanceKm = distance.Float64
+	detail.EstimatedFare = fare.Float64
+	detail.RideStatus = status.String
+	detail.IsPickedUp = picked.Int64
+	detail.IsDropped = dropped.Int64
+	detail.TransactionID = txn.String
+	detail.UPIID = upi.String
 	detail.PaymentMethod = payment.String
 
 	return detail, nil
+}
+
+// RideSnapshot is an alias for GetRideDetails.
+func (r *Repository) RideSnapshot(rideID string, driverID int) (DriverRideDetail, error) {
+	return r.GetRideDetails(rideID, driverID)
+}
+
+// SuspendDriver marks driver as suspended and offline.
+func (r *Repository) SuspendDriver(driverID int, reason string) error {
+	_, err := r.db.Exec(
+		"UPDATE drivers SET is_online = false, is_suspended = true WHERE id = $1",
+		driverID,
+	)
+	return err
+}
+
+// ActivateDriver lifts suspension on a driver.
+func (r *Repository) ActivateDriver(driverID int) error {
+	_, err := r.db.Exec(
+		"UPDATE drivers SET is_suspended = false WHERE id = $1",
+		driverID,
+	)
+	return err
+}
+
+// ForceOffline sets driver status to offline immediately.
+func (r *Repository) ForceOffline(driverID int) error {
+	_, err := r.db.Exec(
+		"UPDATE drivers SET is_online = false WHERE id = $1",
+		driverID,
+	)
+	return err
+}
+
+// UpdateKYCStatus updates driver KYC review status.
+func (r *Repository) UpdateKYCStatus(driverID int, status string) error {
+	_, err := r.db.Exec(`
+		UPDATE drivers
+		SET kyc_status = $1,
+		    is_verified = ($1 = 'approved'),
+		    updated_at = NOW()
+		WHERE id = $2`,
+		status,
+		driverID,
+	)
+	return err
+}
+
+func roundCurrency(val float64) float64 {
+	if math.IsNaN(val) {
+		return 0
+	}
+	return math.Round(val*100) / 100
 }

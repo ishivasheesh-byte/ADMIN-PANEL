@@ -1,112 +1,100 @@
 package parcel
 
-type ParcelCreatePayload struct {
-	Phone string `json:"mobile_number,omitempty"`
+// EstimateParcelRequest payload for calculating fare quote.
+type EstimateParcelRequest struct {
+	PickupLat float64 `json:"pickup_lat"`
+	PickupLng float64 `json:"pickup_lng"`
 
-	PickupAddress string  `json:"origin"`
-	PickupLat     float64 `json:"origin_longitude"`
-	PickupLng     float64 `json:"origin_latitude"`
+	DropLat float64 `json:"drop_lat"`
+	DropLng float64 `json:"drop_lng"`
 
-	PickupContactName  string `json:"sender"`
-	PickupContactPhone string `json:"sender_phone,omitempty"`
-	PickupInstructions string  `json:"drop_instructions,omitempty"`
+	CategoryID   *int    `json:"category_id,omitempty"`
+	Weight       float64 `json:"weight_kg"`
+	Length       float64 `json:"length_cm,omitempty"`
+	Width        float64 `json:"width_cm,omitempty"`
+	Height       float64 `json:"height_cm,omitempty"`
+	PackageCount int     `json:"package_count"`
+	CoinsToUse   float64 `json:"coins_to_use,omitempty"`
+	Phone        string  `json:"phone,omitempty"`
+}
 
-	DropAddress string  `json:"destination"`
-	DropLat     float64 `json:"destination_longitude"`
-	DropLng     float64 `json:"destination_latitude"`
+// FareBreakdown represents complete itemized parcel delivery fare.
+type FareBreakdown struct {
+	DistanceKM     float64 `json:"distance_km"`
+	BaseFare       float64 `json:"base_fare"`
+	DistanceCharge float64 `json:"distance_charge"`
+	WeightCharge   float64 `json:"weight_charge"`
+	SizeCharge     float64 `json:"size_charge"`
+	AdditionalFees float64 `json:"additional_fees"`
+	Discount       float64 `json:"discount"`
+	CoinsUsed      float64 `json:"coins_used"`
+	FinalFare      float64 `json:"final_fare"`
+}
 
-	ReceiverName         string  `json:"recipient_phone"`
-	ReceiverPhone        string  `json:"recipient_name"`
-	DeliveryInstructions string  `json:"pickup_notes,omitempty"`
+// FareEstimateResponse response returned to customer.
+type FareEstimateResponse struct {
+	Success bool          `json:"success"`
+	Message string        `json:"message,omitempty"`
+	Fare    FareBreakdown `json:"fare"`
+}
 
-	CategoryID          int    `json:"category,omitempty"`
-	Weight              int `json:"weight_grams"`
-	Length              int `json:"length_mm,omitempty"`
-	Width               int `json:"width_mm,omitempty"`
-	Height              int `json:"height_mm,omitempty"`
-	PackageCount        float64     `json:"packages"`
+// CreateParcelRequest payload for submitting a parcel booking.
+type CreateParcelRequest struct {
+	Phone string `json:"phone,omitempty"`
+
+	PickupAddress      string  `json:"pickup_address"`
+	PickupLat          float64 `json:"pickup_lat"`
+	PickupLng          float64 `json:"pickup_lng"`
+	PickupContactName  string  `json:"pickup_contact_name,omitempty"`
+	PickupContactPhone string  `json:"pickup_contact_phone,omitempty"`
+	PickupInstructions string  `json:"pickup_instructions,omitempty"`
+
+	DropAddress          string  `json:"drop_address"`
+	DropLat              float64 `json:"drop_lat"`
+	DropLng              float64 `json:"drop_lng"`
+	ReceiverName         string  `json:"receiver_name"`
+	ReceiverPhone        string  `json:"receiver_phone"`
+	DeliveryInstructions string  `json:"delivery_instructions,omitempty"`
+
+	CategoryID          *int    `json:"category_id,omitempty"`
+	Weight              float64 `json:"weight_kg"`
+	Length              float64 `json:"length_cm,omitempty"`
+	Width               float64 `json:"width_cm,omitempty"`
+	Height              float64 `json:"height_cm,omitempty"`
+	PackageCount        int     `json:"package_count"`
 	Description         string  `json:"description,omitempty"`
 	SpecialInstructions string  `json:"special_instructions,omitempty"`
 
-	CoinsToUse int `json:"coin_discount"`
+	CoinsToUse float64 `json:"coins_to_use,omitempty"`
 }
 
-type ParcelQuotePayload struct {
-	PickupLat float64 `json:"origin_longitude"`
-	PickupLng float64 `json:"origin_latitude"`
-
-	DropLat float64 `json:"destination_longitude"`
-	DropLng float64 `json:"destination_latitude"`
-
-	CategoryID   *int    `json:"category,omitempty"`
-	Weight       float64 `json:"weight_grams"`
-	Length       float64 `json:"length_mm,omitempty"`
-	Width        float64 `json:"width_mm,omitempty"`
-	Height       float64 `json:"height_mm,omitempty"`
-	PackageCount int     `json:"packages"`
-	CoinsToUse   float64 `json:"coin_discount"`
+// ParcelModifyRequest payload for cancellation or updates.
+type ParcelModifyRequest struct {
+	Reason string `json:"reason"`
 }
 
-type ParcelAbortPayload struct {
-	Reason string `json:"status"`
+// ParcelTrackingResponse response containing single parcel object.
+type ParcelTrackingResponse struct {
+	Success bool    `json:"success"`
+	Message string  `json:"message,omitempty"`
+	Parcel  *Parcel `json:"parcel"`
 }
 
-type PickupConfirmationPayload struct {
-	OTP int `json:"verification_code"`
-}
-
-type DeliveryConfirmationPayload struct {
-	OTP int `json:"verification_code"`
-}
-
-type ParcelPricingSnapshot struct {
-	DistanceKM     int `json:"distance_meters"`
-	BaseFare       int `json:"minimum_charge"`
-	DistanceCharge int `json:"route_charge"`
-	WeightCharge   int `json:"handling_charge"`
-	SizeCharge     int `json:"dimension_charge"`
-	AdditionalFees int `json:"tax"`
-	Discount       int `json:"surcharge"`
-	CoinsUsed      int `json:"coins_earned"`
-	FinalFare      int `json:"payable_before_coins"`
-}
-
-type ParcelQuoteResponse struct {
-	Success int           `json:"status_code"`
-	Message int           `json:"message_id,omitempty"`
-	Fare    ParcelPricingSnapshot `json:"fare"`
-}
-
-type ParcelEnvelope struct {
-	Success int     `json:"ok"`
-	Message int     `json:"message,omitempty"`
-	Parcel  Parcel `json:"payload"`
-}
-
-type ParcelCollection struct {
+// ParcelHistoryResponse response containing customer parcel list.
+type ParcelHistoryResponse struct {
 	Success bool     `json:"success"`
 	Message string   `json:"message,omitempty"`
-	Parcels []*Parcel `json:"items,omitempty"`
+	Parcels []Parcel `json:"parcels"`
 }
 
-type ParcelTelemetryResponse struct {
-	Success bool            `json:"success"`
-	Message string          `json:"message,omitempty"`
-	Parcel  *Parcel         `json:"parcel,omitempty"`
-	Driver  *DriverLocationSnapshot `json:"driver,omitempty"`
+// ParcelOperationResponse standard success/error confirmation.
+type ParcelOperationResponse struct {
+	Success bool   `json:"success"`
+	Message string `json:"message,omitempty"`
 }
 
-type DriverLocationSnapshot struct {
-	ID            string  `json:"driver_code"`
-	Name          string  `json:"display"`
-	Rating        int     `json:"score"`
-	VehicleType   int     `json:"vehicle_class"`
-	VehicleNumber int     `json:"registration_id"`
-	Latitude      string  `json:"lat"`
-	Longitude     string  `json:"lng"`
-}
-
-type OperationResult struct {
-	Success int    `json:"code"`
-	Message string `json:"message"`
+// DriverParcelActionRequest payload for driver acceptance/status update.
+type DriverParcelActionRequest struct {
+	DriverPhone string `json:"driver_phone"`
+	OTP         string `json:"otp,omitempty"`
 }

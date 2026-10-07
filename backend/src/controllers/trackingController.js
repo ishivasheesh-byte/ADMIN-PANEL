@@ -42,6 +42,21 @@ exports.updateDriverLocation = async (req, res, next) => {
     }
 
     broadcastDriverLocation(driverId, { lat, lng, speed, heading, accuracy });
+    try {
+      const { broadcastDriverLocationUpdated } = require('../config/socket');
+      broadcastDriverLocationUpdated(driverId, { lat, lng, speed, heading, accuracy });
+      const { processLocationUpdate } = require('../services/aiMonitoring/anomalyEngine');
+      setImmediate(async () => {
+        try {
+          const active = await q1(`SELECT id FROM rides WHERE driver_id = $1 AND status IN ('accepted', 'driver_arriving', 'in_progress') LIMIT 1`, [driverId]);
+          await processLocationUpdate({
+            rideId: active ? active.id : null,
+            driverId,
+            location: { lat, lng, speed, heading, accuracy, timestamp: Date.now() },
+          });
+        } catch {}
+      });
+    } catch {}
 
     res.json({ success: true, message: 'Location updated' });
   } catch (error) {

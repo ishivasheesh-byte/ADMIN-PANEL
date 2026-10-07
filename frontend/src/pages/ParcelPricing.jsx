@@ -54,6 +54,16 @@ export default function ParcelPricing() {
     fetchPricingRules();
   }, [fetchPricingRules]);
 
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setEditingRule(null);
+    };
+    if (editingRule) {
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }
+  }, [editingRule]);
+
   const filteredRules = useMemo(() => {
     return rules.filter((rule) => {
       const vType = (rule.vehicle_type || rule.vehicleType || '').toLowerCase();
@@ -515,7 +525,7 @@ export default function ParcelPricing() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="brand-gradient text-white px-5 py-2 text-xs font-bold rounded-xl shadow-soft flex items-center gap-1.5"
+                  className="app-button app-button-primary px-5 py-2 text-xs font-bold rounded-xl shadow-soft flex items-center gap-1.5"
                 >
                   {saving ? (
                     <>

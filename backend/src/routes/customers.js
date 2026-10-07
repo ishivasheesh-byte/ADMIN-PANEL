@@ -11,7 +11,7 @@ router.get('/', authorizePermission('customers.read'), [
   query('limit').optional().isInt({ min: 1, max: 100 }),
   query('search').optional().trim(),
   query('city').optional().trim(),
-  query('status').optional().isIn(['active', 'suspended', 'inactive']),
+  query('status').optional().isIn(['active', 'suspended', 'inactive', 'blocked']),
   query('sortBy').optional().isIn(['name', 'email', 'createdAt', 'totalRides', 'avgRating']),
   query('sortOrder').optional().isIn(['asc', 'desc']),
   validate,
@@ -32,7 +32,7 @@ router.put('/:id', authorizePermission('customers.update'), [
   body('email').optional().isEmail().normalizeEmail(),
   body('phone').optional().trim(),
   body('city').optional().trim(),
-  body('status').optional().isIn(['active', 'suspended', 'inactive']),
+  body('status').optional().isIn(['active', 'suspended', 'inactive', 'blocked']),
   validate,
 ], customerController.update);
 

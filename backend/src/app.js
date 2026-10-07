@@ -131,36 +131,14 @@ app.use((req, res, next) => {
   next();
 });
 
-// CORS: configurable via CORS_ORIGINS (comma-separated). Production defaults to
-// the real admin panel origin (admin.torkk.in). Rejected origins are logged in dev.
-const rawCors = (process.env.CORS_ORIGINS || "").replace(/^["']|["']$/g, "");
-const corsOrigins = rawCors
-  ? rawCors
-      .split(",")
-      .map((s) => s.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, ""))
-      .filter(Boolean)
-  : process.env.NODE_ENV === "production"
-    ? ["https://admin.torkk.in"]
-    : [
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://localhost:5174",
-      ];
-
-// Always ensure production domain is in allowed origins
-if (!corsOrigins.includes("https://admin.torkk.in")) {
-  corsOrigins.push("https://admin.torkk.in");
-}
+// CORS: configurable via CORS_ORIGINS (comma-separated). Supports Vercel preview/production domains and localhost.
+const { getCorsOrigins, isAllowedOrigin } = require("./config/corsHelper");
+const corsOrigins = getCorsOrigins();
 
 app.use(
   cors({
     origin(origin, callback) {
-      // Allow non-browser clients (curl, server-to-server) and same-origin requests
-      if (!origin || corsOrigins.includes(origin) || corsOrigins.includes("*")) {
-        return callback(null, true);
-      }
-      const cleanOrigin = origin.replace(/\/+$/, "");
-      if (corsOrigins.includes(cleanOrigin)) {
+      if (isAllowedOrigin(origin, corsOrigins)) {
         return callback(null, true);
       }
       if (process.env.NODE_ENV !== "production") {
@@ -284,6 +262,9 @@ app.get(
 );
 
 // ─── API Routes ──────────────────────────────────────────────────
+const apiV1Routes = require("./routes/apiV1");
+app.use("/api/v1", apiV1Routes);
+
 const razorpayRoutes = require("./routes/razorpay");
 app.use("/api/razorpay", razorpayRoutes);
 app.use("/api/auth", authLimiter, authRoutes);

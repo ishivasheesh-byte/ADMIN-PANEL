@@ -16,6 +16,8 @@ export function SocketProvider({ children }) {
   const [paymentUpdates, setPaymentUpdates] = useState([]);
   const [sosAlerts, setSosAlerts] = useState([]);
   const [unreadSosCount, setUnreadSosCount] = useState(0);
+  const [aiAlerts, setAiAlerts] = useState([]);
+  const [unreadAiAlertCount, setUnreadAiAlertCount] = useState(0);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [liveNotifications, setLiveNotifications] = useState([]);
   const socketRef = useRef(null);
@@ -33,6 +35,8 @@ export function SocketProvider({ children }) {
         setPaymentUpdates([]);
         setSosAlerts([]);
         setUnreadSosCount(0);
+        setAiAlerts([]);
+        setUnreadAiAlertCount(0);
         setUnreadNotifCount(0);
         setLiveNotifications([]);
       }
@@ -70,7 +74,8 @@ export function SocketProvider({ children }) {
       setConnected(false);
     });
 
-    s.on('driver:location_update', (data) => {
+    const handleDriverLocation = (data) => {
+      if (!data?.driverId) return;
       setDriverLocations((prev) => {
         const next = new Map(prev);
         const existing = next.get(data.driverId) || {};
@@ -82,17 +87,74 @@ export function SocketProvider({ children }) {
           battery: existing.battery,
           network: existing.network,
           timestamp: data.timestamp ?? Date.now(),
+          rideId: data.rideId ?? existing.rideId,
         });
         return next;
       });
-    });
+    };
 
-    s.on('ride:update', (data) => {
+    s.on('driver:location_update', handleDriverLocation);
+    s.on('driver.location_updated', handleDriverLocation);
+
+    const handleRideUpdate = (data) => {
+      const rideId = data.rideId || data.id;
+      if (!rideId) return;
       setRideUpdates((prev) => {
         const next = new Map(prev);
-        next.set(data.rideId, data);
+        next.set(rideId, { ...(next.get(rideId) || {}), ...data });
         return next;
       });
+    };
+
+    s.on('ride:update', handleRideUpdate);
+    s.on('ride.created', handleRideUpdate);
+    s.on('ride.updated', handleRideUpdate);
+    s.on('ride.status_changed', handleRideUpdate);
+    s.on('ride.eta_updated', handleRideUpdate);
+
+    // AI Safety Anomaly Alerts
+    const handleAlertCreated = (data) => {
+      const alert = data.alert || data;
+      if (!alert?.id) return;
+      setAiAlerts((prev) => {
+        if (prev.some((a) => a.id === alert.id)) return prev;
+        return [alert, ...prev];
+      });
+      setUnreadAiAlertCount((c) => c + 1);
+
+      const isHighPriority = alert.severity === 'critical' || alert.severity === 'high';
+      setLiveNotifications((prev) => [{
+        id: Date.now(),
+        type: 'ai_alert',
+        title: `AI Safety Alert: ${alert.title || alert.type?.replace(/_/g, ' ')}`,
+        message: alert.explanation || alert.summary || `Alert on ride #${alert.ride_id}`,
+        priority: alert.severity || 'warning',
+        timestamp: alert.created_at || Date.now(),
+        alertId: alert.id,
+        rideId: alert.ride_id,
+      }, ...prev].slice(0, 30));
+
+      if (isHighPriority) {
+        playCriticalSound();
+      } else {
+        playNotificationSound();
+      }
+
+      if (Notification.permission === 'granted') {
+        new Notification(`AI Safety Alert: ${alert.title || alert.type}`, {
+          body: alert.explanation || alert.summary || `Ride #${alert.ride_id}`,
+          icon: '/favicon.ico',
+        });
+      }
+    };
+
+    s.on('ride.alert_created', handleAlertCreated);
+    s.on('ai:anomaly_alert', handleAlertCreated);
+
+    s.on('ride.alert_updated', (data) => {
+      const alert = data.alert || data;
+      if (!alert?.id) return;
+      setAiAlerts((prev) => prev.map((a) => (a.id === alert.id ? { ...a, ...alert } : a)));
     });
 
     s.on('driver:telemetry_update', (data) => {
@@ -141,37 +203,48 @@ export function SocketProvider({ children }) {
       }, ...prev].slice(0, 20));
     });
 
-    s.on('sos:alert', (data) => {
-      setSosAlerts((prev) => [data, ...prev]);
+    const handleSosAlert = (data) => {
+      setSosAlerts((prev) => {
+        if (prev.some((a) => (a.sosId || a.id) === (data.sosId || data.id))) return prev;
+        return [data, ...prev];
+      });
       setUnreadSosCount((c) => c + 1);
       setLiveNotifications((prev) => [{
         id: Date.now(),
         type: 'sos',
         title: 'SOS Emergency',
-        message: `Emergency on ride #${data.rideId}: ${data.reason}`,
+        message: `Emergency on ride #${data.rideId || data.rideNumber}: ${data.reason || 'SOS Triggered'}`,
         priority: 'critical',
-        timestamp: data.timestamp,
+        timestamp: data.timestamp || Date.now(),
       }, ...prev].slice(0, 20));
       playCriticalSound();
       if (Notification.permission === 'granted') {
         new Notification('SOS Emergency Alert', {
-          body: `Emergency on ride #${data.rideId}: ${data.reason}`,
+          body: `Emergency on ride #${data.rideId || data.rideNumber}: ${data.reason || 'SOS Triggered'}`,
           icon: '/favicon.ico',
         });
       }
-    });
+    };
+
+    s.on('sos:alert', handleSosAlert);
+    s.on('ride.sos_triggered', handleSosAlert);
 
     s.on('sos:acknowledged', (data) => {
       setSosAlerts((prev) => prev.map((a) =>
-        a.sosId === data.sosId ? { ...a, status: 'acknowledged', acknowledgedBy: data.acknowledgedBy } : a
+        (a.sosId || a.id) === (data.sosId || data.id) ? { ...a, status: 'acknowledged', acknowledgedBy: data.acknowledgedBy } : a
       ));
     });
 
-    s.on('sos:resolved', (data) => {
+    const handleSosResolved = (data) => {
       setSosAlerts((prev) => prev.map((a) =>
-        a.sosId === data.sosId ? { ...a, status: 'resolved', resolvedBy: data.resolvedBy } : a
+        (a.sosId || a.id) === (data.sosId || data.id) || a.rideId === data.rideId
+          ? { ...a, status: 'resolved', resolvedBy: data.resolvedBy }
+          : a
       ));
-    });
+    };
+
+    s.on('sos:resolved', handleSosResolved);
+    s.on('ride.sos_resolved', handleSosResolved);
 
     s.on('sos:response', (data) => {
       setLiveNotifications((prev) => [{
@@ -256,6 +329,8 @@ export function SocketProvider({ children }) {
 
   const clearUnreadSos = useCallback(() => setUnreadSosCount(0), []);
 
+  const clearUnreadAiAlerts = useCallback(() => setUnreadAiAlertCount(0), []);
+
   const clearUnreadNotifs = useCallback(() => setUnreadNotifCount(0), []);
 
   const dismissNotification = useCallback((id) => {
@@ -276,6 +351,7 @@ export function SocketProvider({ children }) {
         socket, connected, driverLocations, rideUpdates,
         telemetryUpdates, paymentUpdates,
         sosAlerts, unreadSosCount, clearUnreadSos,
+        aiAlerts, unreadAiAlertCount, clearUnreadAiAlerts,
         unreadNotifCount, clearUnreadNotifs,
         liveNotifications, dismissNotification,
         subscribeToRide, unsubscribeFromRide,

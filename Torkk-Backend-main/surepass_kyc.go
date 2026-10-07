@@ -48,8 +48,18 @@ type SurepassSubmitOTPRes struct {
 const surepassAadhaarBaseURL = "https://kyc-api.surepass.io/api/v1/aadhaar-v2"
 const surepassRCBaseURL = "https://kyc-api.surepass.app/api/v1/rc"
 
+func surepassToken() string {
+	if cfg != nil {
+		if cfg.SurepassAPIToken != "" {
+			return cfg.SurepassAPIToken
+		}
+		return cfg.SurepassAPIKey
+	}
+	return ""
+}
+
 func callSurepassAPI(method, fullURL string, body []byte) ([]byte, error) {
-	token := cfg.SurepassAPIToken
+	token := surepassToken()
 	if token == "" {
 		return nil, fmt.Errorf("SUREPASS_API_TOKEN is not set")
 	}

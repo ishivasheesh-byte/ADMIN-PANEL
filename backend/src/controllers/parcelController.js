@@ -12,6 +12,7 @@ const parcelSettlementService = require('../services/parcelSettlementService');
 const parcelDisputeService = require('../services/parcelDisputeService');
 const { getDriverLocation } = require('../config/redis');
 const { isValidCoordinate } = require('../utils/locationFreshness');
+const goBackendClient = require('../services/goBackend/client');
 
 // ─── GET /api/parcels (List Parcels) ──────────────────────────
 exports.listParcels = async (req, res, next) => {
@@ -779,17 +780,16 @@ exports.addProof = async (req, res, next) => {
 exports.cancelParcel = async (req, res, next) => {
   try {
     const { reason } = req.body;
-    const updated = await parcelStateMachine.transition(req.params.id, 'ADMIN_CANCELLED', {
-      actorType: 'admin',
+    const goRes = await goBackendClient.cancelParcel(req.params.id, {
+      reason: reason || 'Cancelled by admin',
       actorId: req.admin?.id,
-      cancellationReason: reason || 'Cancelled by admin',
     });
 
     logActivity(req, 'parcel_cancelled', { parcelId: req.params.id, reason });
     res.json({
       success: true,
       message: 'Parcel cancelled successfully.',
-      data: updated,
+      data: goRes?.data || { id: req.params.id, status: 'ADMIN_CANCELLED' },
     });
   } catch (err) {
     next(err);
@@ -928,26 +928,9 @@ exports.getCategories = async (req, res, next) => {
 exports.updateCategory = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { maxWeightKg, allowedVehicleTypes, requiresProofOfDelivery, requiresPickupOtp, requiresDeliveryOtp, isActive } = req.body;
-
-    const updated = await q1(`
-      UPDATE parcel_categories
-      SET 
-        max_weight_kg = COALESCE($1, max_weight_kg),
-        allowed_vehicle_types = COALESCE($2, allowed_vehicle_types),
-        requires_proof_of_delivery = COALESCE($3, requires_proof_of_delivery),
-        requires_pickup_otp = COALESCE($4, requires_pickup_otp),
-        requires_delivery_otp = COALESCE($5, requires_delivery_otp),
-        is_active = COALESCE($6, is_active),
-        updated_at = NOW()
-      WHERE id = $7
-      RETURNING *
-    `, [maxWeightKg, allowedVehicleTypes, requiresProofOfDelivery, requiresPickupOtp, requiresDeliveryOtp, isActive, id]);
-
-    if (!updated) throw new AppError(`Category #${id} not found`, 404);
-
+    const goRes = await goBackendClient.updateParcelCategory(id, req.body);
     logActivity(req, 'parcel_category_updated', { categoryId: id });
-    res.json({ success: true, message: 'Category updated', data: updated });
+    res.json({ success: true, message: 'Category updated', data: goRes?.data });
   } catch (err) {
     next(err);
   }
@@ -974,47 +957,9 @@ exports.getPricingRules = async (req, res, next) => {
 exports.updatePricingRule = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const {
-      baseFare,
-      baseDistanceKm,
-      perKmRate,
-      baseWeightKg,
-      perKgRate,
-      platformFee,
-      waitingChargePerMin,
-      peakMultiplier,
-      cancellationFee,
-      returnFeePercent,
-      isActive,
-    } = req.body;
-
-    const updated = await q1(`
-      UPDATE parcel_pricing_rules
-      SET 
-        base_fare = COALESCE($1, base_fare),
-        base_distance_km = COALESCE($2, base_distance_km),
-        per_km_rate = COALESCE($3, per_km_rate),
-        base_weight_kg = COALESCE($4, base_weight_kg),
-        per_kg_rate = COALESCE($5, per_kg_rate),
-        platform_fee = COALESCE($6, platform_fee),
-        waiting_charge_per_min = COALESCE($7, waiting_charge_per_min),
-        peak_multiplier = COALESCE($8, peak_multiplier),
-        cancellation_fee = COALESCE($9, cancellation_fee),
-        return_fee_percent = COALESCE($10, return_fee_percent),
-        is_active = COALESCE($11, is_active),
-        updated_at = NOW()
-      WHERE id = $12
-      RETURNING *
-    `, [
-      baseFare, baseDistanceKm, perKmRate, baseWeightKg, perKgRate,
-      platformFee, waitingChargePerMin, peakMultiplier, cancellationFee, returnFeePercent,
-      isActive, id,
-    ]);
-
-    if (!updated) throw new AppError(`Pricing rule #${id} not found`, 404);
-
+    const goRes = await goBackendClient.updateParcelPricing(id, req.body);
     logActivity(req, 'parcel_pricing_updated', { ruleId: id });
-    res.json({ success: true, message: 'Pricing rule updated', data: updated });
+    res.json({ success: true, message: 'Pricing rule updated', data: goRes?.data });
   } catch (err) {
     next(err);
   }

@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS users (
   current_latitude         DECIMAL(10,8),
   current_longitude        DECIMAL(11,8),
   current_location_address TEXT,
+  city                     VARCHAR(100),
   is_active                BOOLEAN           DEFAULT TRUE,
   created_at               TIMESTAMP         DEFAULT NOW(),
   updated_at               TIMESTAMP         DEFAULT NOW()

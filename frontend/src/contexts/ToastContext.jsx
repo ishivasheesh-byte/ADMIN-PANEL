@@ -3,6 +3,10 @@ import { createContext, useContext, useState, useRef, useCallback, useEffect } f
 const ToastContext = createContext(null)
 
 const TOAST_COLORS = {
+  success:             { border: '#22C55E', bg: '#F0FDF4' },
+  error:               { border: '#EF4444', bg: '#FEF2F2' },
+  warning:             { border: '#F59E0B', bg: '#FFFBEB' },
+  info:                { border: '#3B82F6', bg: '#EFF6FF' },
   new_ride:            { border: '#3B82F6', bg: '#EFF6FF' },
   ride_accepted:       { border: '#22C55E', bg: '#F0FDF4' },
   ride_started:        { border: '#F97316', bg: '#FFF7ED' },
@@ -29,6 +33,10 @@ const TOAST_COLORS = {
 }
 
 const TYPE_ICONS = {
+  success:             'check_circle',
+  error:               'error',
+  warning:             'warning',
+  info:                'info',
   new_ride:            'local_taxi',
   ride_accepted:       'check_circle',
   ride_started:        'play_arrow',
@@ -66,9 +74,47 @@ export function ToastProvider({ children }) {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
-  const addToast = useCallback(({ type, title, message, targetUrl, targetId, priority, actionLabel }) => {
+  const addToast = useCallback((arg1, arg2, arg3) => {
+    let type = 'info'
+    let title = ''
+    let message = ''
+    let targetUrl = undefined
+    let targetId = undefined
+    let priority = 'normal'
+    let actionLabel = undefined
+
+    if (typeof arg1 === 'string') {
+      message = arg1
+      type = typeof arg2 === 'string' ? arg2 : 'info'
+      title = typeof arg3 === 'string' ? arg3 : (
+        type === 'success' ? 'Success' :
+        type === 'error' ? 'Notice' :
+        type === 'warning' ? 'Attention' :
+        'Notification'
+      )
+    } else if (arg1 && typeof arg1 === 'object') {
+      type = arg1.type || 'info'
+      message = arg1.message || (typeof arg1.title === 'string' && arg1.title !== 'Notification' ? arg1.title : '')
+      title = arg1.title || (
+        type === 'success' ? 'Success' :
+        type === 'error' ? 'Notice' :
+        type === 'warning' ? 'Attention' :
+        'Notification'
+      )
+      if (!message && title) {
+        message = title
+      }
+      targetUrl = arg1.targetUrl
+      targetId = arg1.targetId
+      priority = arg1.priority || 'normal'
+      actionLabel = arg1.actionLabel
+    } else {
+      message = String(arg1 || 'Notification')
+      title = 'Notification'
+    }
+
     const id = Date.now() + Math.random()
-    const colors = TOAST_COLORS[type] || { border: '#6B7280', bg: '#F9FAFB' }
+    const colors = TOAST_COLORS[type] || { border: '#3B82F6', bg: '#EFF6FF' }
     const icon = TYPE_ICONS[type] || 'notifications'
     const isCritical = priority === 'critical'
 
@@ -100,6 +146,11 @@ export function ToastProvider({ children }) {
     return id
   }, [removeToast])
 
+  const showSuccess = useCallback((msg, title) => addToast(msg, 'success', title), [addToast])
+  const showError = useCallback((msg, title) => addToast(msg, 'error', title), [addToast])
+  const showWarning = useCallback((msg, title) => addToast(msg, 'warning', title), [addToast])
+  const showInfo = useCallback((msg, title) => addToast(msg, 'info', title), [addToast])
+
   const pauseToast = useCallback((id) => {
     if (timerRefs.current[id]) {
       clearTimeout(timerRefs.current[id])
@@ -129,7 +180,17 @@ export function ToastProvider({ children }) {
   }, [])
 
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast, pauseToast, resumeToast }}>
+    <ToastContext.Provider value={{
+      toasts,
+      addToast,
+      showSuccess,
+      showError,
+      showWarning,
+      showInfo,
+      removeToast,
+      pauseToast,
+      resumeToast
+    }}>
       {children}
     </ToastContext.Provider>
   )

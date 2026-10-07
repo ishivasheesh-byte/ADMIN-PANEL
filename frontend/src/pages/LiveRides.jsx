@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon'
 import MapView from '../components/MapView'
 import { useSocket } from '../contexts/SocketContext'
@@ -6,6 +7,42 @@ import { useTracking } from '../hooks/useTracking'
 import api from '../lib/api'
 import { formatTime } from '../lib/formatDate'
 import { DEFAULT_OPERATIONAL_REGION, isWithinOperationalRegion } from '../constants/region'
+
+const HEALTH_CONFIG = {
+  Healthy: {
+    label: 'Healthy',
+    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
+    dot: 'bg-emerald-500',
+    icon: 'check_circle',
+  },
+  Monitoring: {
+    label: 'Monitoring',
+    badge: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30',
+    dot: 'bg-blue-500',
+    icon: 'info',
+  },
+  'Attention Required': {
+    label: 'Attention Required',
+    badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 font-semibold',
+    dot: 'bg-amber-500',
+    icon: 'report_problem',
+  },
+  Critical: {
+    label: 'Critical',
+    badge: 'bg-red-500/20 text-red-600 dark:text-red-300 border-red-500/40 font-bold animate-pulse',
+    dot: 'bg-red-500',
+    icon: 'warning',
+  },
+}
+
+function getGpsFreshness(ts) {
+  if (!ts) return { label: 'No GPS', class: 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-300' }
+  const s = (Date.now() - new Date(ts).getTime()) / 1000
+  if (s < 15) return { label: 'Fresh (<15s)', class: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' }
+  if (s < 30) return { label: 'Aging (15-30s)', class: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30' }
+  if (s < 60) return { label: 'Stale (>30s)', class: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30' }
+  return { label: 'Critical (>60s)', class: 'bg-red-500/20 text-red-600 dark:text-red-300 border-red-500/40 font-bold' }
+}
 
 const STATUS_COLORS = {
   in_progress: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20',
@@ -110,7 +147,9 @@ export default function LiveRides() {
   const nearbyRadiusKm = opRadius
 
   // Filters & Control State
+  const [searchParams] = useSearchParams()
   const [sideTab, setSideTab] = useState('fleet') // 'fleet' | 'details'
+  const [presetFilter, setPresetFilter] = useState('all') // 'all' | 'active' | 'delayed' | 'deviation' | 'gps_issue' | 'sos' | 'critical'
   const [filterCity, setFilterCity] = useState('')
   const [filterPayment, setFilterPayment] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
@@ -367,6 +406,11 @@ export default function LiveRides() {
         requestedAt: ride.requestedAt,
         startedAt: ride.startedAt,
         telemetry: tele || { battery: null, network: null, accuracy: null, heading: validLiveLocation?.heading || socketLoc?.heading },
+        health: ride.health || { status: 'Healthy', signals: [] },
+        activeAlertCount: ride.activeAlertCount || (ride.activeAlerts ? ride.activeAlerts.length : 0),
+        activeAlerts: ride.activeAlerts || [],
+        plannedRoute: ride.plannedRoute || (ride.planned_polyline ? { polyline: ride.planned_polyline } : null),
+        riskScore: ride.risk_score || 0,
       }
     })
 
@@ -453,6 +497,21 @@ export default function LiveRides() {
     if (filterPayment) result = result.filter(d => d.paymentMethod === filterPayment)
     if (filterVehicle) result = result.filter(d => d.vehicle?.vehicleType === filterVehicle)
 
+    // Preset Operational Filters
+    if (presetFilter === 'active') {
+      result = result.filter(d => ['driver_assigned', 'driver_arriving', 'arrived_pickup', 'waiting_for_otp', 'accepted', 'in_progress'].includes(d.status))
+    } else if (presetFilter === 'delayed') {
+      result = result.filter(d => d.health?.signals?.some(s => s.type === 'eta_delay') || (d.driverEta?.minutes && d.driverEta.minutes > 20))
+    } else if (presetFilter === 'deviation') {
+      result = result.filter(d => d.health?.signals?.some(s => s.type === 'route_deviation'))
+    } else if (presetFilter === 'gps_issue') {
+      result = result.filter(d => d.isStale || d.health?.signals?.some(s => s.type === 'gps_issue'))
+    } else if (presetFilter === 'sos') {
+      result = result.filter(d => d.hasActiveSos)
+    } else if (presetFilter === 'critical') {
+      result = result.filter(d => d.health?.status === 'Critical' || d.hasActiveSos)
+    }
+
     result.sort((a, b) => {
       switch (sortBy) {
         case 'oldest': return (a.requestedAt || '').localeCompare(b.requestedAt || '')
@@ -498,14 +557,30 @@ export default function LiveRides() {
       setRouteSummary(null)
     }
 
-    const [detail, timeline] = await Promise.all([
-      fetchRideById(ride.rideId),
-      fetchRideTimeline(ride.rideId),
-    ])
-    setSelectedRideDetail(detail)
-    setSelectedTimeline(timeline?.timeline || [])
-    if (detail?.route) {
-      setRouteSummary(prev => prev || detail.route)
+    // Fetch authoritative operational details from /v1/rides/:rideId
+    try {
+      const { data: v1Res } = await api.get(`/v1/rides/${ride.rideId}`)
+      if (v1Res.success && v1Res.data) {
+        setSelectedRideDetail(v1Res.data)
+        if (v1Res.data.timeline) setSelectedTimeline(v1Res.data.timeline)
+        if (v1Res.data.plannedRoute?.polyline && !routeData) {
+          setRouteData([{ overview_polyline: { points: v1Res.data.plannedRoute.polyline } }])
+        }
+      } else {
+        const [detail, timeline] = await Promise.all([
+          fetchRideById(ride.rideId),
+          fetchRideTimeline(ride.rideId),
+        ])
+        setSelectedRideDetail(detail)
+        setSelectedTimeline(timeline?.timeline || [])
+      }
+    } catch {
+      const [detail, timeline] = await Promise.all([
+        fetchRideById(ride.rideId),
+        fetchRideTimeline(ride.rideId),
+      ])
+      setSelectedRideDetail(detail)
+      setSelectedTimeline(timeline?.timeline || [])
     }
 
     if (!telemetryUpdates.get(ride.id)) {
@@ -516,7 +591,18 @@ export default function LiveRides() {
         }
       } catch {}
     }
-  }, [subscribeToRide, getRoute, fetchRideById, fetchRideTimeline, fetchDriverTelemetry, telemetryUpdates])
+  }, [subscribeToRide, getRoute, fetchRideById, fetchRideTimeline, fetchDriverTelemetry, telemetryUpdates, routeData])
+
+  // Auto-select ride if rideId query parameter is present in URL
+  const initialRideId = searchParams.get('rideId')
+  useEffect(() => {
+    if (initialRideId && driversWithLocation.length > 0 && !selectedRide) {
+      const matched = driversWithLocation.find(d => String(d.rideId) === String(initialRideId) || String(d.rideNumber) === String(initialRideId))
+      if (matched) {
+        handleSelectRide(matched)
+      }
+    }
+  }, [initialRideId, driversWithLocation, selectedRide, handleSelectRide])
 
   // Real-time telemetry sync for selected driver
   useEffect(() => {
@@ -617,6 +703,44 @@ export default function LiveRides() {
       showToast(err.response?.data?.message || 'Failed to resolve SOS', 'error')
     }
   }, [refreshAllData])
+
+  const handleAcknowledgeAlert = useCallback(async (alertId) => {
+    try {
+      const { data } = await api.post(`/v1/alerts/${alertId}/acknowledge`)
+      if (data?.success) {
+        showToast('Alert acknowledged', 'success')
+        if (selectedRide?.rideId) {
+          const { data: v1Res } = await api.get(`/v1/rides/${selectedRide.rideId}`)
+          if (v1Res?.success) setSelectedRideDetail(v1Res.data)
+        }
+        refreshAllData()
+      } else {
+        showToast(data?.message || 'Failed to acknowledge alert', 'error')
+      }
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to acknowledge alert', 'error')
+    }
+  }, [selectedRide, refreshAllData])
+
+  const handleResolveAlert = useCallback(async (alertId, resolutionNote) => {
+    try {
+      const { data } = await api.post(`/v1/alerts/${alertId}/resolve`, {
+        resolutionNote: resolutionNote || 'Resolved by operations supervisor from Live Rides control center',
+      })
+      if (data?.success) {
+        showToast('Alert resolved and logged in audit history', 'success')
+        if (selectedRide?.rideId) {
+          const { data: v1Res } = await api.get(`/v1/rides/${selectedRide.rideId}`)
+          if (v1Res?.success) setSelectedRideDetail(v1Res.data)
+        }
+        refreshAllData()
+      } else {
+        showToast(data?.message || 'Failed to resolve alert', 'error')
+      }
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to resolve alert', 'error')
+    }
+  }, [selectedRide, refreshAllData])
 
   const handleNotifySafetyTeam = useCallback(async (ride) => {
     try {
@@ -1051,6 +1175,36 @@ export default function LiveRides() {
                   )}
                 </div>
 
+                {/* Operational Preset Tabs */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] font-semibold" style={{ scrollbarWidth: 'none' }}>
+                  {[
+                    { id: 'all', label: 'All', icon: 'apps' },
+                    { id: 'active', label: 'Active Rides', icon: 'play_circle' },
+                    { id: 'delayed', label: 'Delayed', icon: 'schedule' },
+                    { id: 'deviation', label: 'Deviation', icon: 'alt_route' },
+                    { id: 'gps_issue', label: 'GPS Issue', icon: 'gps_off' },
+                    { id: 'sos', label: 'SOS', icon: 'emergency' },
+                    { id: 'critical', label: 'Critical', icon: 'warning' },
+                  ].map((preset) => {
+                    const isSelected = presetFilter === preset.id
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setPresetFilter(preset.id)}
+                        className={`px-2 py-1 rounded-lg shrink-0 inline-flex items-center gap-1 transition-all ${
+                          isSelected
+                            ? 'bg-primary text-white shadow-xs font-bold'
+                            : 'bg-surface-container-low hover:bg-surface-container text-secondary hover:text-on-surface border border-outline-variant/50'
+                        }`}
+                      >
+                        <Icon name={preset.icon} size={13} />
+                        <span>{preset.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
                 {/* Filter Actions */}
                 <div className="flex items-center justify-between gap-2 pt-0.5">
                   <button
@@ -1213,6 +1367,31 @@ export default function LiveRides() {
                           </div>
                         </div>
 
+                        {/* Row 1.5: AI Health & GPS Telemetry Pills */}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          {(() => {
+                            const healthStatus = ride.health?.status || 'Healthy'
+                            const hConfig = HEALTH_CONFIG[healthStatus] || HEALTH_CONFIG.Healthy
+                            const gpsHealth = getGpsFreshness(ride.location?.timestamp || ride.lastLocation?.timestamp)
+                            return (
+                              <>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 ${hConfig.badge}`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${hConfig.dot}`} />
+                                  {hConfig.label}
+                                </span>
+                                <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded border ${gpsHealth.class}`}>
+                                  {gpsHealth.label}
+                                </span>
+                                {ride.activeAlertCount > 0 && (
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white animate-pulse">
+                                    {ride.activeAlertCount} {ride.activeAlertCount === 1 ? 'Anomaly' : 'Anomalies'}
+                                  </span>
+                                )}
+                              </>
+                            )
+                          })()}
+                        </div>
+
                         {/* Row 2: Route Origin → Destination */}
                         <div className="space-y-1 p-2 rounded-lg bg-surface-container-low/40 border border-outline-variant/40 text-xs">
                           <div className="flex items-start gap-2">
@@ -1308,6 +1487,105 @@ export default function LiveRides() {
                       <Icon name="close" size={16} />
                     </button>
                   </div>
+
+                  {/* ── AI Ride Health & Anomaly Diagnostics ── */}
+                  {(() => {
+                    const healthData = selectedRideDetail?.health || selectedRide.health || { status: 'Healthy', signals: [] }
+                    const hConfig = HEALTH_CONFIG[healthData.status] || HEALTH_CONFIG.Healthy
+                    const alertsList = selectedRideDetail?.activeAlerts || selectedRide.activeAlerts || []
+
+                    return (
+                      <div className="p-3.5 rounded-xl border border-outline-variant/70 bg-surface space-y-3 shadow-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-secondary uppercase tracking-wider flex items-center gap-1.5">
+                            <Icon name="psychology" size={14} className="text-primary" />
+                            AI Ride Health & Telemetry
+                          </span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${hConfig.badge}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${hConfig.dot}`} />
+                            {hConfig.label}
+                          </span>
+                        </div>
+
+                        {/* Contributing Signals */}
+                        {healthData.signals && healthData.signals.length > 0 ? (
+                          <div className="space-y-1.5 pt-1">
+                            <p className="text-[10px] font-semibold text-secondary uppercase tracking-wider">Contributing Signals:</p>
+                            <div className="space-y-1">
+                              {healthData.signals.map((sig, idx) => (
+                                <div key={idx} className="flex items-start gap-2 p-2 rounded-lg bg-surface-container-low/60 border border-outline-variant/40 text-xs">
+                                  <span className={`w-2 h-2 rounded-full mt-1 shrink-0 ${sig.severity === 'critical' ? 'bg-red-500 animate-pulse' : sig.severity === 'high' ? 'bg-orange-500' : 'bg-amber-500'}`} />
+                                  <div className="min-w-0 flex-1">
+                                    <span className="font-semibold text-on-surface">{sig.type?.replace(/_/g, ' ').toUpperCase()}: </span>
+                                    <span className="text-secondary">{sig.description}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-secondary italic">
+                            All telemetry within normal bounds. GPS tracking fresh and on route.
+                          </p>
+                        )}
+
+                        {/* Active AI Alerts on Ride */}
+                        {alertsList.length > 0 && (
+                          <div className="pt-2 border-t border-outline-variant/40 space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center gap-1">
+                                <Icon name="warning" size={13} />
+                                Active Anomaly Alerts ({alertsList.length})
+                              </span>
+                            </div>
+
+                            {alertsList.map((al) => (
+                              <div key={al.id} className="p-3 rounded-xl border border-red-500/30 bg-red-500/5 text-xs space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-on-surface">{al.title || al.type?.replace(/_/g, ' ')}</span>
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white uppercase">
+                                    {al.severity}
+                                  </span>
+                                </div>
+
+                                <p className="text-secondary text-[11px] leading-relaxed">
+                                  {al.explanation || al.description}
+                                </p>
+
+                                {al.recommended_action && (
+                                  <div className="p-2 rounded-lg bg-primary/5 border border-primary/20 text-[11px]">
+                                    <span className="font-bold text-primary">Advisory Action: </span>
+                                    <span className="text-on-surface">{al.recommended_action}</span>
+                                  </div>
+                                )}
+
+                                <div className="flex items-center justify-end gap-2 pt-1 border-t border-red-500/20">
+                                  {al.status === 'active' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAcknowledgeAlert(al.id)}
+                                      className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+                                    >
+                                      Acknowledge
+                                    </button>
+                                  )}
+                                  {al.status !== 'resolved' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleResolveAlert(al.id)}
+                                      className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                                    >
+                                      Resolve Alert
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
 
                   {/* ── Section 10: Route Stepper (Pickup ↓ Driver ↓ Destination) ── */}
                   <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface-container-low/40 space-y-3">
@@ -1568,6 +1846,63 @@ export default function LiveRides() {
                       <p className="text-[11px] text-secondary">
                         An emergency alert was broadcast for this ride. Immediate supervisor oversight is required.
                       </p>
+                    </div>
+                  )}
+
+                  {/* ── Operational Timeline ── */}
+                  <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface space-y-2.5">
+                    <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">
+                      Operational Timeline
+                    </span>
+                    {selectedTimeline && selectedTimeline.length > 0 ? (
+                      <div className="relative pl-5 space-y-2.5 before:absolute before:left-2 before:top-1.5 before:bottom-1.5 before:w-0.5 before:bg-outline-variant">
+                        {selectedTimeline.map((item, idx) => (
+                          <div key={idx} className="relative text-xs">
+                            <span className="absolute -left-5 top-1 w-2 h-2 rounded-full bg-primary ring-2 ring-surface" />
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="font-semibold text-on-surface">
+                                {item.event?.replace(/_/g, ' ') || item.title || item.status}
+                              </span>
+                              <span className="text-[10px] font-mono text-secondary shrink-0">
+                                {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                              </span>
+                            </div>
+                            {item.description && (
+                              <p className="text-[11px] text-secondary mt-0.5">{item.description}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-secondary italic">Timeline initializing...</p>
+                    )}
+                  </div>
+
+                  {/* ── Operator Audit History ── */}
+                  {selectedRideDetail?.auditHistory && selectedRideDetail.auditHistory.length > 0 && (
+                    <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface space-y-2.5">
+                      <span className="text-[10px] font-bold text-secondary uppercase tracking-wider flex items-center gap-1.5">
+                        <Icon name="manage_search" size={14} className="text-primary" />
+                        Operator Audit History
+                      </span>
+                      <div className="space-y-2 text-xs">
+                        {selectedRideDetail.auditHistory.map((log, idx) => (
+                          <div key={idx} className="p-2 rounded-lg bg-surface-container-low/60 border border-outline-variant/40 space-y-0.5">
+                            <div className="flex items-center justify-between">
+                              <span className="font-semibold text-on-surface font-mono">{log.action?.toUpperCase()}</span>
+                              <span className="text-[10px] text-secondary font-mono">
+                                {log.timestamp ? new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-secondary">
+                              Operator: <span className="font-medium text-on-surface">{log.admin_name || log.admin_id || 'System'}</span>
+                            </div>
+                            {log.details && (
+                              <p className="text-[10px] text-secondary font-mono">{typeof log.details === 'string' ? log.details : JSON.stringify(log.details)}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
 

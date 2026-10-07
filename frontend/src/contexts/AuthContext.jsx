@@ -38,6 +38,7 @@ export function AuthProvider({ children }) {
       } catch {
         if (!controller.signal.aborted) {
           localStorage.removeItem('accessToken');
+          localStorage.removeItem('refreshToken');
           setAdmin(null);
         }
       } finally {
@@ -57,6 +58,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const handleLogout = () => {
       localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
       setAdmin(null);
       setLoading(false);
     };
@@ -70,6 +72,9 @@ export function AuthProvider({ children }) {
     }
     const { data } = await api.post('/auth/login', { email, password });
     localStorage.setItem('accessToken', data.data.accessToken);
+    if (data.data.refreshToken) {
+      localStorage.setItem('refreshToken', data.data.refreshToken);
+    }
     setAdmin(data.data.admin);
     setLoading(false);
     return data.data;
@@ -79,12 +84,14 @@ export function AuthProvider({ children }) {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
+    const refreshToken = localStorage.getItem('refreshToken');
     try {
-      await api.post('/auth/logout');
+      await api.post('/auth/logout', { refreshToken });
     } catch {
       // ignore — clear locally regardless
     }
     localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
     setAdmin(null);
     setLoading(false);
   }, []);

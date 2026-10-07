@@ -1,9 +1,11 @@
 const prisma = require('../config/database');
-const { query, q1, tx } = require('../config/pg');
+const pg = require('../config/pg');
+const { query, q1, tx } = pg;
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { sendToDriver } = require('../services/pushService');
 const { createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
+const { goBackendClient } = require('../services/goBackend/client');
 
 const DRIVER_SELECT = `
   d.id,
@@ -268,94 +270,239 @@ exports.getById = async (req, res, next) => {
 exports.update = async (req, res, next) => {
   try {
     const { name, email, phone, status, city } = req.body;
-    const sets = [];
-    const params = [];
-    if (name) { params.push(name); sets.push(`full_name = $${params.length}`); }
-    if (email) { params.push(email); sets.push(`email = $${params.length}`); }
-    if (phone) { params.push(phone); sets.push(`phone = $${params.length}`); }
-    if (city !== undefined) { params.push(city); sets.push(`city = $${params.length}`); }
-    if (status === 'online' || status === 'offline' || status === 'suspended' || status === 'active') {
-      if (status === 'suspended') { params.push(false); sets.push(`is_active = $${params.length}`); }
-      else {
-        params.push(true); sets.push(`is_active = $${params.length}`);
-        if (status === 'online') { params.push(true); sets.push(`is_online = $${params.length}`); }
-        if (status === 'offline') { params.push(false); sets.push(`is_online = $${params.length}`); }
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+    const requestOptions = {
+      adminContext,
+      headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    };
+
+    let statusMutated = false;
+
+    // 1. Authoritative status mutation delegated to Go backend
+    if (status) {
+      if (status === 'suspended') {
+        const goRes = await goBackendClient.suspendDriver(
+          req.params.id,
+          {
+            reason: req.body?.reason || 'Status updated to suspended via admin panel',
+            suspendedBy: req.admin?.id || 'admin',
+            notifyDriver: true,
+          },
+          requestOptions
+        );
+        statusMutated = true;
+        const driverName = goRes.data?.fullName || name || 'Driver Partner';
+        const driverCode = `DRV-${String(req.params.id).padStart(4, '0')}`;
+
+        sendToDriver(req.params.id, 'Account Suspended', 'Your driver account has been suspended. Please contact support for more information.', { status: 'suspended' }).catch(() => {});
+        createNotificationForAllAdmins({
+          type: 'system_alert',
+          title: 'Driver Suspended',
+          message: `${driverName} (${driverCode}) has been suspended`,
+          metadata: { targetId: Number(req.params.id) },
+        });
+      } else if (status === 'active') {
+        const goRes = await goBackendClient.activateDriver(
+          req.params.id,
+          {
+            reason: req.body?.reason || 'Status updated to active via admin panel',
+            activatedBy: req.admin?.id || 'admin',
+          },
+          requestOptions
+        );
+        statusMutated = true;
+        const driverName = goRes.data?.fullName || name || 'Driver Partner';
+        const driverCode = `DRV-${String(req.params.id).padStart(4, '0')}`;
+
+        sendToDriver(req.params.id, 'Account Activated', 'Your driver account has been reactivated. You can now go online and accept rides.', { status: 'active' }).catch(() => {});
+        createNotificationForAllAdmins({
+          type: 'driver_approved',
+          title: 'Driver Activated',
+          message: `${driverName} (${driverCode}) has been activated`,
+          metadata: { targetId: Number(req.params.id) },
+        });
+      } else if (status === 'offline') {
+        await goBackendClient.forceOfflineDriver(
+          req.params.id,
+          {
+            reason: req.body?.reason || 'Status updated to offline via admin panel',
+            forcedBy: req.admin?.id || 'admin',
+          },
+          requestOptions
+        );
+        statusMutated = true;
       }
     }
-    if (sets.length === 0) throw new AppError('No fields to update.', 400);
 
-    params.push(req.params.id);
-    const driver = await q1(`
-      UPDATE drivers SET ${sets.join(', ')} WHERE id = $${params.length}
-      RETURNING id, full_name AS "name", phone, city,
+    // 2. Authoritative profile updates delegated to Go backend
+    if (name || email || phone || city !== undefined) {
+      await goBackendClient.updateDriver(
+        req.params.id,
+        { name, email, phone, city },
+        requestOptions
+      );
+    } else if (!statusMutated) {
+      throw new AppError('No fields to update.', 400);
+    }
+
+    const driver = await pg.q1(`
+      SELECT id, full_name AS "name", phone, city,
         CASE WHEN NOT COALESCE(is_active, TRUE) THEN 'suspended'
              WHEN COALESCE(is_online, FALSE) THEN 'online' ELSE 'offline' END AS status
-    `, params);
+      FROM drivers WHERE id = $1
+    `, [req.params.id]);
+
     if (!driver) throw new AppError('Driver not found.', 404);
     res.json({ success: true, message: 'Driver updated', data: driver });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
 
 exports.suspend = async (req, res, next) => {
   try {
-    const driver = await q1(`
-      UPDATE drivers SET is_active = FALSE, is_online = FALSE WHERE id = $1
-      RETURNING id, full_name AS "name", phone, CONCAT('DRV-', LPAD(id::text, 4, '0')) AS "driverCode"
-    `, [req.params.id]);
-    if (!driver) throw new AppError('Driver not found.', 404);
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
 
-    sendToDriver(driver.id, 'Account Suspended', 'Your driver account has been suspended. Please contact support for more information.', { status: 'suspended' }).catch(() => {});
+    const goResponse = await goBackendClient.suspendDriver(
+      req.params.id,
+      {
+        reason: req.body?.reason || 'Driver suspended by administrator',
+        suspendedBy: req.admin?.id || 'admin',
+        notifyDriver: req.body?.notifyDriver !== false,
+      },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    const driverData = goResponse.data || {};
+    const driverId = Number(req.params.id);
+    const driverName = driverData.fullName || 'Driver Partner';
+    const driverCode = `DRV-${String(driverId).padStart(4, '0')}`;
+
+    sendToDriver(driverId, 'Account Suspended', 'Your driver account has been suspended. Please contact support for more information.', { status: 'suspended' }).catch(() => {});
     createNotificationForAllAdmins({
       type: 'system_alert',
       title: 'Driver Suspended',
-      message: `${driver.name} (${driver.driverCode}) has been suspended`,
-      metadata: { targetId: driver.id },
+      message: `${driverName} (${driverCode}) has been suspended`,
+      metadata: { targetId: driverId },
     });
-    res.json({ success: true, message: 'Driver suspended', data: { id: driver.id, status: 'suspended' } });
+    res.json({ success: true, message: 'Driver suspended', data: { id: driverId, status: 'suspended' } });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
 
 exports.activate = async (req, res, next) => {
   try {
-    const driver = await q1(`
-      UPDATE drivers SET is_active = TRUE WHERE id = $1
-      RETURNING id, full_name AS "name", phone, CONCAT('DRV-', LPAD(id::text, 4, '0')) AS "driverCode"
-    `, [req.params.id]);
-    if (!driver) throw new AppError('Driver not found.', 404);
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
 
-    sendToDriver(driver.id, 'Account Activated', 'Your driver account has been reactivated. You can now go online and accept rides.', { status: 'active' }).catch(() => {});
+    const goResponse = await goBackendClient.activateDriver(
+      req.params.id,
+      {
+        reason: req.body?.reason || 'Driver activated by administrator',
+        activatedBy: req.admin?.id || 'admin',
+      },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    const driverData = goResponse.data || {};
+    const driverId = Number(req.params.id);
+    const driverName = driverData.fullName || 'Driver Partner';
+    const driverCode = `DRV-${String(driverId).padStart(4, '0')}`;
+
+    sendToDriver(driverId, 'Account Activated', 'Your driver account has been reactivated. You can now go online and accept rides.', { status: 'active' }).catch(() => {});
     createNotificationForAllAdmins({
       type: 'driver_approved',
       title: 'Driver Activated',
-      message: `${driver.name} (${driver.driverCode}) has been activated`,
-      metadata: { targetId: driver.id },
+      message: `${driverName} (${driverCode}) has been activated`,
+      metadata: { targetId: driverId },
     });
-    res.json({ success: true, message: 'Driver activated', data: { id: driver.id, status: 'active' } });
+    res.json({ success: true, message: 'Driver activated', data: { id: driverId, status: 'active' } });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
 
 exports.pause = async (req, res, next) => {
   try {
-    const driver = await q1(`UPDATE drivers SET is_online = FALSE WHERE id = $1 RETURNING id`, [req.params.id]);
-    if (!driver) throw new AppError('Driver not found.', 404);
-    res.json({ success: true, message: 'Driver paused (set to offline)', data: { id: driver.id, status: 'offline' } });
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.forceOfflineDriver(
+      req.params.id,
+      {
+        reason: req.body?.reason || 'Driver paused (forced offline) by administrator',
+        forcedBy: req.admin?.id || 'admin',
+      },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    res.json({ success: true, message: 'Driver paused (set to offline)', data: { id: Number(req.params.id), status: 'offline' } });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
 
 exports.deactivate = async (req, res, next) => {
   try {
-    const driver = await q1(`UPDATE drivers SET is_active = FALSE, is_online = FALSE WHERE id = $1 RETURNING id`, [req.params.id]);
-    if (!driver) throw new AppError('Driver not found.', 404);
-    res.json({ success: true, message: 'Driver deactivated', data: { id: driver.id, status: 'suspended' } });
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.suspendDriver(
+      req.params.id,
+      {
+        reason: req.body?.reason || 'Driver deactivated by administrator',
+        suspendedBy: req.admin?.id || 'admin',
+      },
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
+    res.json({ success: true, message: 'Driver deactivated', data: { id: Number(req.params.id), status: 'suspended' } });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
@@ -387,16 +534,29 @@ exports.exportCsv = async (req, res, next) => {
 
 exports.remove = async (req, res, next) => {
   try {
-    const driver = await q1(`
-      UPDATE drivers SET is_active = FALSE, is_online = FALSE, full_name = COALESCE(full_name, '') || ' (deleted)'
-      WHERE id = $1 RETURNING id
-    `, [req.params.id]);
-    if (!driver) throw new AppError('Driver not found.', 404);
+    const adminContext = req.admin ? {
+      id: req.admin.id,
+      role: req.admin.role,
+      email: req.admin.email,
+    } : null;
+
+    await goBackendClient.deleteDriver(
+      req.params.id,
+      {
+        adminContext,
+        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+      }
+    );
+
     res.json({ success: true, message: 'Driver deleted' });
   } catch (error) {
+    if (error.isGoBackendError) {
+      return next(new AppError(error.message, error.status));
+    }
     next(error);
   }
 };
+
 
 exports.sendEmailToDriver = async (req, res, next) => {
   try {

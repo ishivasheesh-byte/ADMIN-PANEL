@@ -1,7 +1,8 @@
 const prisma = require('../config/database');
-const { query, q1, tx } = require('../config/pg');
+const { query, q1 } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse, generateTransactionId } = require('../utils/helpers');
+const goBackendClient = require('../services/goBackend/client');
 
 const TX_SELECT = `
   t.id,
@@ -86,33 +87,23 @@ exports.topUp = async (req, res, next) => {
   try {
     const { customerId, amount, method } = req.body;
 
-    const customer = await q1(`SELECT phone FROM users WHERE id = $1`, [customerId]);
+    const customer = await q1(`SELECT id, phone FROM users WHERE id = $1`, [customerId]);
     if (!customer) throw new AppError('Customer not found.', 404);
 
-    const newBalance = await tx(async (c) => {
-      const wallet = await c.q1(`SELECT id, balance, customer_phone AS "customerPhone" FROM customer_wallets WHERE customer_phone = $1`, [customer.phone]);
-      let walletId;
-      let balance;
-      if (!wallet) {
-        const created = await c.q1(`INSERT INTO customer_wallets (customer_phone, balance, created_at, updated_at) VALUES ($1, 0.00, NOW(), NOW()) RETURNING id, balance`, [customer.phone]);
-        walletId = created.id;
-        balance = parseFloat(created.balance);
-      } else {
-        walletId = wallet.id;
-        balance = parseFloat(wallet.balance);
-      }
-      const updated = balance + parseFloat(amount);
-      await c.query(`UPDATE customer_wallets SET balance = $1, updated_at = NOW() WHERE id = $2`, [updated, walletId]);
-      return c.q1(`
-        INSERT INTO customer_wallet_transactions (customer_phone, type, amount, balance_after, description, razorpay_payment_id, status, created_at)
-        VALUES ($1, 'credit', $2, $3, $4, $5, 'completed', NOW())
-        RETURNING id, type, amount, balance_after AS "balanceAfter", description, razorpay_payment_id AS "razorpayPaymentId", status, created_at AS "createdAt"
-      `, [customer.phone, parseFloat(amount), updated, `Wallet top-up via ${method || 'admin'}`, generateTransactionId()]);
+    const txRef = generateTransactionId();
+    const goRes = await goBackendClient.creditCustomerWallet({
+      customerId: Number(customer.id),
+      phone: customer.phone,
+      amount: parseFloat(amount),
+      reason: `Wallet top-up via ${method || 'admin'}`,
+      paymentId: txRef,
     });
+
+    const resultData = goRes?.data || {};
 
     await prisma.payment.create({
       data: {
-        transactionId: newBalance.razorpayPaymentId || generateTransactionId(),
+        transactionId: String(resultData.transactionId || txRef),
         customerId: String(customerId),
         type: 'wallet_topup',
         amount: parseFloat(amount),
@@ -124,7 +115,20 @@ exports.topUp = async (req, res, next) => {
       },
     }).catch(() => {});
 
-    res.json({ success: true, message: 'Wallet topped up', data: newBalance });
+    res.json({
+      success: true,
+      message: 'Wallet topped up',
+      data: {
+        id: resultData.transactionId || txRef,
+        type: 'credit',
+        amount: parseFloat(amount),
+        balanceAfter: resultData.balanceAfter,
+        description: `Wallet top-up via ${method || 'admin'}`,
+        razorpayPaymentId: txRef,
+        status: 'completed',
+        createdAt: new Date().toISOString(),
+      },
+    });
   } catch (error) {
     next(error);
   }
@@ -134,26 +138,33 @@ exports.withdraw = async (req, res, next) => {
   try {
     const { customerId, amount } = req.body;
 
-    const customer = await q1(`SELECT phone FROM users WHERE id = $1`, [customerId]);
+    const customer = await q1(`SELECT id, phone FROM users WHERE id = $1`, [customerId]);
     if (!customer) throw new AppError('Customer not found.', 404);
 
-    const wallet = await q1(`SELECT * FROM customer_wallets WHERE customer_phone = $1`, [customer.phone]);
-    if (!wallet) throw new AppError('Wallet not found.', 404);
-    if (parseFloat(wallet.balance) < parseFloat(amount)) throw new AppError('Insufficient balance.', 400);
-
-    const newBalance = parseFloat(wallet.balance) - parseFloat(amount);
-
-    const transaction = await tx(async (c) => {
-      await c.query(`UPDATE customer_wallets SET balance = $1, updated_at = NOW() WHERE id = $2`, [newBalance, wallet.id]);
-      return c.q1(`
-        INSERT INTO customer_wallet_transactions (customer_phone, type, amount, balance_after, description, status, created_at)
-        VALUES ($1, 'debit', $2, $3, 'Wallet withdrawal', 'completed', NOW())
-        RETURNING id, type, amount, balance_after AS "balanceAfter", description, status, created_at AS "createdAt"
-      `, [customer.phone, parseFloat(amount), newBalance]);
+    const goRes = await goBackendClient.debitCustomerWallet({
+      customerId: Number(customer.id),
+      phone: customer.phone,
+      amount: parseFloat(amount),
+      reason: 'Wallet withdrawal',
     });
 
-    res.json({ success: true, message: 'Withdrawal processed', data: transaction });
+    const resultData = goRes?.data || {};
+
+    res.json({
+      success: true,
+      message: 'Withdrawal processed',
+      data: {
+        id: resultData.transactionId,
+        type: 'debit',
+        amount: parseFloat(amount),
+        balanceAfter: resultData.balanceAfter,
+        description: 'Wallet withdrawal',
+        status: 'completed',
+        createdAt: new Date().toISOString(),
+      },
+    });
   } catch (error) {
     next(error);
   }
 };
+

@@ -123,10 +123,10 @@ const logActivity = async (adminId, action, resource, resourceId, req) => {
   try {
     await prisma.adminActivityLog.create({
       data: {
-        adminId,
+        adminId: String(adminId),
         action,
         resource,
-        resourceId: resourceId || null,
+        resourceId: resourceId ? String(resourceId) : null,
         ipAddress: req?.ip || null,
         userAgent: req?.headers?.['user-agent'] || null,
       },
@@ -169,24 +169,22 @@ const generateTokens = (admin, permissions = []) => {
 const REFRESH_COOKIE_NAME = 'refreshToken';
 
 const setRefreshCookie = (res, token, maxAgeMs) => {
-  const isCrossDomain = process.env.CORS_ORIGINS && process.env.CORS_ORIGINS.includes('://') &&
-    !process.env.CORS_ORIGINS.includes('localhost');
+  const isProd = process.env.NODE_ENV === 'production';
   res.cookie(REFRESH_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: isCrossDomain ? 'none' : 'lax',
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
     maxAge: maxAgeMs,
     path: '/',
   });
 };
 
 const clearRefreshCookie = (res) => {
-  const isCrossDomain = process.env.CORS_ORIGINS && process.env.CORS_ORIGINS.includes('://') &&
-    !process.env.CORS_ORIGINS.includes('localhost');
+  const isProd = process.env.NODE_ENV === 'production';
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: isCrossDomain ? 'none' : 'lax',
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
     path: '/',
   });
 };

@@ -3,12 +3,10 @@ package coin
 import (
 	"backend/internal/config"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"os"
 	"regexp"
-	"sync"
 	"testing"
 	"time"
 
@@ -551,3 +549,5 @@ func TestRedeemCoins_ConcurrentRequestsCannotOverspend(t *testing.T) {
 
 	if err := db.Ping(); err != nil {
 		t.Fatalf("failed to connect to PostgreSQL: %v", err)
+	}
+}

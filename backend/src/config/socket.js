@@ -6,21 +6,16 @@ const redis = require('./redis');
 
 let io = null;
 
-function initSocketIO(server) {
-  const rawCors = (process.env.CORS_ORIGINS || '').replace(/^["']|["']$/g, '');
-  const corsOrigins = rawCors
-    ? rawCors.split(',').map((s) => s.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '')).filter(Boolean)
-    : process.env.NODE_ENV === 'production'
-      ? ['https://admin.torkk.in']
-      : ['http://localhost:5173', 'http://localhost:3000', 'http://localhost:5174'];
+const { getCorsOrigins, isAllowedOrigin } = require('./corsHelper');
 
-  if (!corsOrigins.includes('https://admin.torkk.in')) {
-    corsOrigins.push('https://admin.torkk.in');
-  }
+function initSocketIO(server) {
+  const corsOrigins = getCorsOrigins();
 
   io = new Server(server, {
     cors: {
-      origin: corsOrigins.includes('*') ? '*' : corsOrigins,
+      origin(origin, callback) {
+        callback(null, isAllowedOrigin(origin, corsOrigins));
+      },
       methods: ['GET', 'POST'],
       credentials: true,
     },
@@ -221,7 +216,7 @@ function getIO() {
   return io;
 }
 
-// ─── Emit helpers ──────────────────────────────────────────────
+// ─── Legacy Emit helpers (backwards compatibility) ─────────────────
 function broadcastDriverLocation(driverId, locationData) {
   if (!io) return;
   io.to('live_rides').emit('driver:location_update', {
@@ -253,4 +248,107 @@ function broadcastPaymentCompleted(rideId, paymentData) {
   io.to('live_rides').emit('payment:completed', { rideId, ...paymentData, timestamp: Date.now() });
 }
 
-module.exports = { initSocketIO, getIO, broadcastDriverLocation, broadcastRideUpdate, broadcastToAdmins, broadcastToCity, broadcastPaymentCompleted };
+// ─── Normalized Realtime Emit Helpers ─────────────────────────
+function broadcastRideCreated(rideData) {
+  if (!io) return;
+  const payload = { ...rideData, timestamp: Date.now() };
+  io.to('live_rides').emit('ride.created', payload);
+  io.to('admins').emit('ride.created', payload);
+  broadcastRideUpdate(rideData.id || rideData.rideId, { event: 'ride_created', ...rideData });
+}
+
+function broadcastRideUpdated(rideId, rideData) {
+  if (!io) return;
+  const payload = { rideId, ...rideData, timestamp: Date.now() };
+  io.to(`ride:${rideId}`).emit('ride.updated', payload);
+  io.to('live_rides').emit('ride.updated', payload);
+  broadcastRideUpdate(rideId, rideData);
+}
+
+function broadcastRideStatusChanged(rideId, status, meta = {}) {
+  if (!io) return;
+  const payload = { rideId, status, ...meta, timestamp: Date.now() };
+  io.to(`ride:${rideId}`).emit('ride.status_changed', payload);
+  io.to('live_rides').emit('ride.status_changed', payload);
+  io.to('admins').emit('ride.status_changed', payload);
+  broadcastRideUpdate(rideId, { event: 'status_changed', status, ...meta });
+}
+
+function broadcastDriverLocationUpdated(driverId, locationData) {
+  if (!io) return;
+  const payload = { driverId, ...locationData, timestamp: Date.now() };
+  io.to('live_rides').emit('driver.location_updated', payload);
+  broadcastDriverLocation(driverId, locationData);
+}
+
+function broadcastRideEtaUpdated(rideId, etaData) {
+  if (!io) return;
+  const payload = { rideId, ...etaData, timestamp: Date.now() };
+  io.to(`ride:${rideId}`).emit('ride.eta_updated', payload);
+  io.to('live_rides').emit('ride.eta_updated', payload);
+}
+
+function broadcastRideAlertCreated(alertData) {
+  if (!io) return;
+  const payload = { alert: alertData, timestamp: Date.now() };
+  const rId = alertData.ride_id || alertData.rideId;
+  if (rId) io.to(`ride:${rId}`).emit('ride.alert_created', payload);
+  io.to('live_rides').emit('ride.alert_created', payload);
+  io.to('admins').emit('ride.alert_created', payload);
+}
+
+function broadcastRideAlertUpdated(alertData) {
+  if (!io) return;
+  const payload = { alert: alertData, timestamp: Date.now() };
+  const rId = alertData.ride_id || alertData.rideId;
+  if (rId) io.to(`ride:${rId}`).emit('ride.alert_updated', payload);
+  io.to('live_rides').emit('ride.alert_updated', payload);
+  io.to('admins').emit('ride.alert_updated', payload);
+}
+
+function broadcastRideSosTriggered(sosData) {
+  if (!io) return;
+  const payload = { ...sosData, timestamp: Date.now() };
+  const rId = sosData.rideId || sosData.ride_id;
+  if (rId) io.to(`ride:${rId}`).emit('ride.sos_triggered', payload);
+  io.to('live_rides').emit('ride.sos_triggered', payload);
+  io.to('admins').emit('ride.sos_triggered', payload);
+  io.to('admins').emit('sos:alert', payload);
+}
+
+function broadcastRideSosResolved(sosData) {
+  if (!io) return;
+  const payload = { ...sosData, timestamp: Date.now() };
+  const rId = sosData.rideId || sosData.ride_id;
+  if (rId) io.to(`ride:${rId}`).emit('ride.sos_resolved', payload);
+  io.to('live_rides').emit('ride.sos_resolved', payload);
+  io.to('admins').emit('ride.sos_resolved', payload);
+  io.to('admins').emit('sos:resolved', payload);
+}
+
+function broadcastAiAnomalyAlert(alertData) {
+  if (!io) return;
+  const payload = { alert: alertData, timestamp: Date.now() };
+  io.to('live_rides').emit('ai:anomaly_alert', payload);
+  io.to('admins').emit('ai:anomaly_alert', payload);
+}
+
+module.exports = {
+  initSocketIO,
+  getIO,
+  broadcastDriverLocation,
+  broadcastRideUpdate,
+  broadcastToAdmins,
+  broadcastToCity,
+  broadcastPaymentCompleted,
+  broadcastRideCreated,
+  broadcastRideUpdated,
+  broadcastRideStatusChanged,
+  broadcastDriverLocationUpdated,
+  broadcastRideEtaUpdated,
+  broadcastRideAlertCreated,
+  broadcastRideAlertUpdated,
+  broadcastRideSosTriggered,
+  broadcastRideSosResolved,
+  broadcastAiAnomalyAlert,
+};

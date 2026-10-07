@@ -10,29 +10,27 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # DATABASE_URL must point to the SAME operational database (torkk_db) used by
-      # the customer/driver app backend (trokk-user-BE). This is a shared database —
-      # do NOT provision a separate one (that would create duplicate app data).
-      # Set the full connection string manually in the Render dashboard, e.g.
-      # postgresql://user:pass@host:5432/torkk_db?sslmode=require
+      # DATABASE_URL: Point to your Render PostgreSQL instance.
+      # Use either Render's Internal Database URL (if backend is in same Render region)
+      # or External Database URL (sslmode=require is auto-handled).
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      # Allowed origins: Includes your Vercel frontend URL, custom domains, and admin.torkk.in
       - key: CORS_ORIGINS
-        value: "https://admin.torkk.in"
+        value: "https://*.vercel.app,https://admin.torkk.in"
       - key: PORT
         value: 5000
       # ─── Required: Super Admin credentials ─────────────────────
-      # Set these manually in Render dashboard (never commit secrets):
+      # Set these in Render dashboard (or use fallback torkk@admin.in / Torkkwomen@2026#):
       # - key: SUPER_ADMIN_EMAIL       value: admin@yourdomain.com
       # - key: SUPER_ADMIN_PASSWORD    value: <strong-password>
       # - key: SUPER_ADMIN_NAME        value: "Super Admin"
-      # Without these, no admin user will exist and login is impossible.
       # ────────────────────────────────────────────────────────────
       # REDIS_URL (or UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN)
-      # Set manually in Render dashboard — auto-converts to rediss:// for ioredis
+      # Set manually in Render dashboard if using managed Redis. (Gracefully degraded if omitted)
       - key: REDIS_URL
         sync: false

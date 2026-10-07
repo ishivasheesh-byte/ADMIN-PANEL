@@ -16,7 +16,7 @@ const PROGRESS_COLORS = {
   '#6B7280': 'bg-gray-500',
 }
 
-function ProgressBar({ startTime, duration, isCritical }) {
+function ProgressBar({ startTime, duration, isCritical, color }) {
   const [elapsed, setElapsed] = useState(0)
 
   useEffect(() => {
@@ -32,10 +32,10 @@ function ProgressBar({ startTime, duration, isCritical }) {
   const pct = Math.max(0, 100 - (elapsed / duration) * 100)
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 h-1 bg-gray-200 rounded-b-xl overflow-hidden">
+    <div className="absolute bottom-0 left-0 right-0 h-1 bg-gray-200/60 rounded-b-xl overflow-hidden">
       <div
         className="h-full rounded-b-xl transition-all duration-100 ease-linear"
-        style={{ width: `${pct}%`, backgroundColor: '#3B82F6' }}
+        style={{ width: `${pct}%`, backgroundColor: color || '#3B82F6' }}
       />
     </div>
   )
@@ -60,23 +60,31 @@ export default function ToastContainer() {
             onClick={() => {
               if (toast.targetUrl) navigate(toast.targetUrl)
             }}
-            className={`pointer-events-auto relative w-full max-w-[360px] rounded-xl shadow-lg border-l-4 overflow-hidden
+            className={`pointer-events-auto relative w-full max-w-[380px] rounded-xl shadow-xl border-l-4 overflow-hidden
               transition-all duration-300 ease-out cursor-pointer
-              bg-white hover:shadow-xl hover:scale-[1.02] active:scale-[0.98]
-              ${isHovered ? 'shadow-xl' : ''}
+              bg-white hover:shadow-2xl hover:scale-[1.01] active:scale-[0.99]
+              ${isHovered ? 'shadow-2xl' : ''}
               animate-slide-in-right`}
             style={{ borderLeftColor: toast.borderColor, backgroundColor: toast.bgColor }}
           >
             <div className="flex items-start gap-3 p-4">
               <div
-                className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white"
+                className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-white shadow-xs"
                 style={{ backgroundColor: toast.borderColor }}
               >
                 <Icon name={toast.icon} size={18} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-gray-900 truncate">{toast.title}</p>
-                <p className="text-xs text-gray-600 mt-0.5 line-clamp-2">{toast.message}</p>
+                {toast.title && (
+                  <p className="text-sm font-bold text-slate-900 leading-tight">
+                    {toast.title}
+                  </p>
+                )}
+                {toast.message && toast.message !== toast.title && (
+                  <p className="text-xs text-slate-700 mt-1 leading-relaxed break-words">
+                    {toast.message}
+                  </p>
+                )}
                 {toast.actionLabel && (
                   <span
                     className="inline-block mt-1.5 text-xs font-semibold"
@@ -87,13 +95,19 @@ export default function ToastContainer() {
                 )}
               </div>
               <button
+                type="button"
                 onClick={(e) => { e.stopPropagation(); removeToast(toast.id) }}
-                className="shrink-0 text-gray-400 hover:text-gray-700 transition-colors p-0.5"
+                className="shrink-0 text-slate-400 hover:text-slate-700 transition-colors p-1 rounded-md hover:bg-black/5"
               >
                 <Icon name="close" size={16} />
               </button>
             </div>
-            <ProgressBar startTime={toast.createdAt} duration={toast.remaining || 5000} isCritical={toast.isCritical} />
+            <ProgressBar
+              startTime={toast.createdAt}
+              duration={toast.remaining || 5000}
+              isCritical={toast.isCritical}
+              color={toast.borderColor}
+            />
           </div>
         )
       })}

@@ -7,6 +7,7 @@ const { generateTransactionId, calculatePagination, formatPaginationResponse } =
 const { logActivity } = require('../middleware/auth');
 const { broadcastToAdmins } = require('../config/socket');
 const { getDynamicPlanCatalog } = require('./subscriptionController');
+const goBackendClient = require('../services/goBackend/client');
 
 const PLAN_CATALOG = [
   { vehicleType: 'bike', planType: 'daily', price: 35 },
@@ -285,25 +286,19 @@ exports.handleWebhook = async (req, res, next) => {
         const rechargeAmount = parseFloat(subscriptionEntity.notes.rechargeAmount);
 
         if (driverId && rechargeAmount) {
-          const wallet = await q1(`SELECT * FROM driver_wallets WHERE driver_id = $1`, [driverId]);
-          if (wallet) {
-            const newBalance = parseFloat(wallet.balance) + rechargeAmount;
-            await tx(async (c) => {
-              await c.query(`UPDATE driver_wallets SET balance = $1 WHERE wallet_id = $2`, [newBalance, wallet.walletId]);
-              await prisma.driverWalletTransaction.create({
-                data: {
-                  walletId: String(wallet.walletId), driverId, type: 'topup', amount: rechargeAmount,
-                  balanceAfter: newBalance, method: 'auto_recharge', status: 'completed',
-                  description: `Auto-debit recharge: ₹${rechargeAmount} (webhook confirmed)`,
-                  reference: subscriptionEntity.id,
-                },
-              });
-              await prisma.autoRechargeSetting.update({
-                where: { driverId }, data: { lastRechargedAt: new Date() },
-              });
-            });
-            console.log(`Webhook: Auto-recharge completed for driver ${driverId}, ₹${rechargeAmount}`);
-          }
+          const txRef = String(subscriptionEntity.id || generateTransactionId());
+          await goBackendClient.creditDriverWallet({
+            driverId: Number(driverId),
+            amount: rechargeAmount,
+            type: 'topup',
+            reason: `Auto-debit recharge: ₹${rechargeAmount} (webhook confirmed)`,
+            paymentId: 'auto_recharge',
+            referenceId: txRef,
+          });
+          await prisma.autoRechargeSetting.update({
+            where: { driverId }, data: { lastRechargedAt: new Date() },
+          }).catch(() => {});
+          console.log(`Webhook: Auto-recharge completed for driver ${driverId}, ₹${rechargeAmount}`);
         }
       }
     }
@@ -446,26 +441,14 @@ async function activateSubscription(paymentRecordId, razorpayOrderId, razorpayPa
       },
     });
 
-    // 4. Credit driver wallet with subscription amount as earning record
-    let wallet = await q1(`SELECT * FROM driver_wallets WHERE driver_id = $1`, [String(driverId)]);
-    if (!wallet) {
-      wallet = await q1(`INSERT INTO driver_wallets (driver_id, balance, total_earnings) VALUES ($1, 0.00, 0.00) RETURNING wallet_id AS "walletId", balance`, [String(driverId)]);
-    }
-
-    const newBalance = parseFloat(wallet.balance) + price;
-    await query(`UPDATE driver_wallets SET balance = $1 WHERE wallet_id = $2`, [newBalance, wallet.walletId]);
-
-    await prisma.driverWalletTransaction.create({
-      data: {
-        walletId: String(wallet.walletId),
-        driverId: String(driverId),
-        type: 'earning',
-        amount: price,
-        balanceAfter: newBalance,
-        method: 'razorpay',
-        status: 'completed',
-        description: `Subscription payment: ${vehicleType} ${planType}`,
-      },
+    // 4. Credit driver wallet via Go Core Backend
+    await goBackendClient.creditDriverWallet({
+      driverId: Number(driverId),
+      amount: price,
+      type: 'earning',
+      reason: `Subscription payment: ${vehicleType} ${planType}`,
+      paymentId: 'razorpay',
+      referenceId: paymentId || orderId,
     });
 
     return { subscription, paymentRecordId, razorpayOrderId, razorpayPaymentId };

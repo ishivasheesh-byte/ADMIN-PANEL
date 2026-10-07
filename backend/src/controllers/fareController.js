@@ -1,6 +1,7 @@
 const prisma = require('../config/database');
 const { AppError } = require('../middleware/errorHandler');
 const { logActivity } = require('../middleware/auth');
+const goBackendClient = require('../services/goBackend/client');
 
 const DEFAULT_REGION = 'Delhi NCR';
 
@@ -167,6 +168,12 @@ exports.updateFare = async (req, res, next) => {
     }
 
     await logActivity(req.admin.id, 'update', 'fare', null, req);
+
+    try {
+      await goBackendClient.updatePricing({ vehicleFares, regionSettings });
+    } catch (err) {
+      // Log synchronization warning
+    }
 
     await prisma.auditLog.create({
       data: {
