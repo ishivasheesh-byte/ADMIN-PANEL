@@ -352,9 +352,9 @@ export default function Dashboard() {
             </div>
 
             {/* Content: Left Legend Breakdown + Right Interactive SVG Wave Chart */}
-            <div className="pt-4 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+            <div className="pt-4 grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-8 items-center">
               {/* Legend & Numbers (md: 4 cols) */}
-              <div className="md:col-span-4 space-y-3 pr-2">
+              <div className="md:col-span-4 space-y-3 pr-0 md:pr-6 md:border-r md:border-slate-100 md:dark:border-slate-800/80">
                 <div className="space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
@@ -416,7 +416,7 @@ export default function Dashboard() {
               </div>
 
               {/* Smooth Area Wave Chart (md: 8 cols) */}
-              <div className="md:col-span-8 relative">
+              <div className="md:col-span-8 relative pl-9 sm:pl-11 pr-1 sm:pr-2">
                 <div className="w-full h-48 sm:h-52 relative">
                   <svg
                     viewBox="0 0 540 200"
@@ -451,10 +451,10 @@ export default function Dashboard() {
                           strokeDasharray={idx === 4 ? '' : '3 3'}
                         />
                         <text
-                          x="-8"
+                          x="-10"
                           y={y + 4}
                           textAnchor="end"
-                          className="text-[10px] fill-slate-400 dark:fill-slate-500"
+                          className="text-[10px] sm:text-[11px] font-medium fill-slate-400 dark:fill-slate-500 tabular-nums select-none"
                         >
                           {400 - idx * 100}
                         </text>
@@ -562,13 +562,13 @@ export default function Dashboard() {
             </div>
 
             {/* Bottom Card Bar */}
-            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <div className="flex items-center gap-1.5">
-                <Icon name="schedule" size={15} className="text-slate-400" />
+            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Icon name="schedule" size={15} className="text-slate-400 shrink-0" />
                 <span>Peak hours: 8 AM – 10 AM and 6 PM – 8 PM</span>
               </div>
-              <div className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
                 <span>Data updates every 30 seconds</span>
               </div>
             </div>

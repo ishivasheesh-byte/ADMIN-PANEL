@@ -203,15 +203,39 @@ export default function Sidebar({ open, onClose }) {
           isCollapsed ? 'w-64 lg:w-20 p-4 lg:px-2.5 lg:py-4' : 'w-64 lg:w-64 p-4'
         }`}
       >
-        {/* Floating circular toggle button centered on right border near top (Desktop) */}
+        {/* Modern Sidebar Collapse / Expand Toggle Button (Desktop) */}
         <button
           type="button"
           onClick={toggleSidebar}
           aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -right-3.5 top-6 z-30 hidden lg:flex items-center justify-center w-7 h-7 rounded-full border border-slate-700 bg-[#0b112c] text-slate-300 shadow-sm hover:bg-[#151f4d] hover:text-white transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          className="group absolute -right-3 top-6 z-30 hidden lg:flex items-center justify-center w-6 h-6 rounded-full border border-slate-700 bg-[#0b112c] text-slate-300 shadow-md hover:border-blue-500/60 hover:bg-[#151f4d] hover:text-white transition-all duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20 active:scale-95"
         >
-          <Icon name={isCollapsed ? 'chevron_right' : 'chevron_left'} size={16} />
+          {isCollapsed ? (
+            <svg
+              className="w-3.5 h-3.5 text-slate-300 group-hover:text-white transition-transform duration-200 group-hover:translate-x-0.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          ) : (
+            <svg
+              className="w-3.5 h-3.5 text-slate-300 group-hover:text-white transition-transform duration-200 group-hover:-translate-x-0.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          )}
         </button>
 
         {/* Mobile close button */}
@@ -270,15 +294,15 @@ export default function Sidebar({ open, onClose }) {
                   onClick={() => toggleSection(sectionKey)}
                   aria-expanded={isOpen}
                   aria-controls={`sidebar-section-${sectionSlug}`}
-                  className={`w-full flex items-center justify-between px-2.5 py-1 text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors focus:outline-none select-none cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-1.5 text-[15px] font-semibold uppercase tracking-[0.04em] text-slate-300 hover:text-white rounded-lg hover:bg-white/5 transition-colors focus:outline-none select-none cursor-pointer ${
                     isCollapsed ? 'lg:hidden' : ''
                   }`}
-                  style={{ fontSize: '11px', lineHeight: '18px', letterSpacing: '0.07em' }}
+                  style={{ fontSize: '15px', lineHeight: '22px', letterSpacing: '0.04em' }}
                 >
                   <span className="truncate">{group.label}</span>
                   <Icon
                     name="expand_more"
-                    size={15}
+                    size={17}
                     className={`inline-block shrink-0 transition-transform duration-200 ${
                       isOpen ? 'rotate-0' : '-rotate-90'
                     }`}

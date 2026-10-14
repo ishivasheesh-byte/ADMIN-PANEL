@@ -68,7 +68,7 @@ function getNotifIcon(n) {
 
 export default function TopBar({ onMenuClick }) {
   const { admin, logout } = useAuth()
-  const { isCollapsed } = useSidebar()
+  const { isCollapsed, toggleSidebar } = useSidebar()
   const { connected, unreadSosCount, clearUnreadSos, unreadNotifCount, clearUnreadNotifs, liveNotifications, dismissNotification } = useSocket()
   const { activeCount } = useSos()
   const { toggleTheme, isDark } = useTheme()
@@ -304,6 +304,23 @@ export default function TopBar({ onMenuClick }) {
           <span className="hidden sm:inline font-headline-md text-headline-md font-bold brand-gradient-text leading-none truncate">Torkk Admin</span>
         </div>
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="w-8 h-8 -ml-2 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer mr-1"
+          >
+            {isCollapsed ? (
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            )}
+          </button>
           <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">{breadcrumbs.module}</span>
           <Icon name="chevron_right" size={16} className="text-slate-500 dark:text-slate-500 shrink-0" />
           <span className="text-sm font-bold text-on-surface whitespace-nowrap">{breadcrumbs.page}</span>
