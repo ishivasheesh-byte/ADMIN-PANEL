@@ -1194,7 +1194,7 @@ export default function LiveRides() {
                         onClick={() => setPresetFilter(preset.id)}
                         className={`px-2 py-1 rounded-lg shrink-0 inline-flex items-center gap-1 transition-all ${
                           isSelected
-                            ? 'bg-primary text-white shadow-xs font-bold'
+                            ? 'brand-gradient text-white shadow-soft font-bold'
                             : 'bg-surface-container-low hover:bg-surface-container text-secondary hover:text-on-surface border border-outline-variant/50'
                         }`}
                       >

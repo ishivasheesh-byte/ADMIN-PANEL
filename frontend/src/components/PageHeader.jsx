@@ -16,17 +16,17 @@ export default function PageHeader({ title, description, icon, actions, eyebrow,
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-[28px] lg:text-[30px] font-bold tracking-tight text-on-surface leading-tight">
+            <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
               {title}
             </h1>
             {badge && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-container text-slate-700 dark:text-slate-300 border border-outline-variant/60">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 {badge}
               </span>
             )}
           </div>
           {description && (
-            <p className="mt-1 max-w-3xl text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 font-normal sm:font-medium leading-relaxed">
+            <p className="mt-1 max-w-3xl text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal leading-relaxed">
               {description}
             </p>
           )}

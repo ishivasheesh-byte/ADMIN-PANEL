@@ -312,20 +312,20 @@ export default function TopBar({ onMenuClick }) {
 
       {/* ── Global Search Bar ── */}
       <div className="relative hidden md:flex items-center justify-center min-w-0 px-2">
-        <div className="relative flex items-center w-80 md:w-96 rounded-full bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 shadow-sm focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-purple-500/20 focus-within:border-purple-600 transition-all">
-          <Icon name="search" size={16} className="pointer-events-none absolute left-3.5 text-slate-400 w-4 h-4 shrink-0" />
+        <div className="relative flex items-center w-80 md:w-96 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow-xs focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all">
+          <Icon name="search" size={17} className="pointer-events-none absolute left-3.5 text-slate-400 w-4 h-4 shrink-0" />
           <input
             ref={searchRef}
             value={searchQuery}
             onChange={(event) => handleSearchChange(event.target.value)}
             onFocus={() => setShowSearchResults(true)}
             onKeyDown={handleSearchKeyDown}
-            aria-label="Search admin pages"
-            placeholder="Search operations, rides, drivers..."
-            className="w-full h-9 bg-transparent pl-10 pr-12 text-xs text-on-surface placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+            aria-label="Search rides, drivers, orders, tickets"
+            placeholder="Search rides, drivers, orders, tickets..."
+            className="w-full h-9 bg-transparent pl-10 pr-12 text-sm text-on-surface placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
           />
-          <div className="pointer-events-none absolute right-2.5 flex items-center">
-            <kbd className="inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-medium text-slate-500 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded shadow-xs"> / </kbd>
+          <div className="pointer-events-none absolute right-2.5 flex items-center gap-0.5">
+            <kbd className="inline-flex items-center px-1.5 py-0.5 text-xs font-mono font-medium text-slate-500 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded shadow-2xs">⌘ K</kbd>
           </div>
         </div>
       </div>
@@ -351,7 +351,7 @@ export default function TopBar({ onMenuClick }) {
                 onChange={(event) => handleSearchChange(event.target.value)}
                 onKeyDown={handleSearchKeyDown}
                 aria-label="Search pages, rides, and drivers"
-                placeholder="Search pages, rides, drivers..."
+                placeholder="Search rides, drivers, orders, tickets..."
                 className="min-w-0 flex-1 bg-transparent text-sm text-on-surface outline-none placeholder:text-secondary/75"
               />
               <kbd className="hidden shrink-0 rounded-md border border-outline-variant bg-surface-container-low px-2 py-1 text-[10px] font-semibold text-secondary sm:block">ESC</kbd>
@@ -394,20 +394,33 @@ export default function TopBar({ onMenuClick }) {
       )}
 
       {/* ── Right: action group ── */}
-      <div className="flex items-center gap-1 sm:gap-3 lg:gap-5 h-full shrink-0">
-        {/* Clock / Calendar Widget */}
+      <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 h-full shrink-0">
+        {/* Date pill */}
         <div
-          className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 shadow-xs cursor-default select-none"
+          className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 shadow-2xs select-none"
           title={fullDateTooltip}
         >
-          <Icon name="schedule" size={14} className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <Icon name="calendar_today" size={14} className="text-slate-400 shrink-0" />
+          <span className="font-semibold text-slate-800 dark:text-slate-200">
+            {pillDateStr}
+          </span>
+        </div>
+
+        {/* Time pill */}
+        <div
+          className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-[13px] text-slate-700 dark:text-slate-300 shadow-2xs select-none"
+          title={fullDateTooltip}
+        >
+          <Icon name="schedule" size={14} className="text-slate-400 shrink-0" />
           <span className="font-semibold text-slate-900 dark:text-white tabular-nums">
             {pillTimeStr}
           </span>
-          <span className="text-slate-300 dark:text-slate-600">·</span>
-          <span className="font-medium text-slate-500 dark:text-slate-400">
-            {pillDateStr}
-          </span>
+        </div>
+
+        {/* Scope selector */}
+        <div className="hidden lg:flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-slate-300 shadow-2xs select-none cursor-default">
+          <span>All Operations</span>
+          <Icon name="expand_more" size={16} className="text-slate-400" />
         </div>
 
         {/* Theme toggle */}

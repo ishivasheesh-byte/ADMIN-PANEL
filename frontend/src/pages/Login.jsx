@@ -95,9 +95,9 @@ export default function Login() {
             <button
               type="submit"
               disabled={submitting}
-              className="app-button app-button-primary flex w-full items-center justify-center gap-2 py-2.5 disabled:cursor-not-allowed disabled:opacity-50"
+              className="app-btn-primary flex w-full items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold shadow-soft hover:brightness-105 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer transition-all"
             >
-              {submitting && <div className="w-4 h-4 border-2 border-on-primary border-t-transparent rounded-full animate-spin" />}
+              {submitting && <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
               Sign In
             </button>
           </form>

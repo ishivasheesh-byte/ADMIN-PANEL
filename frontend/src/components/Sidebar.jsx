@@ -197,7 +197,7 @@ export default function Sidebar({ open, onClose }) {
         />
       )}
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-dvh-safe max-w-[85vw] flex-col border-r border-outline-variant bg-surface transition-all duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed left-0 top-0 z-50 flex h-dvh-safe max-w-[85vw] flex-col border-r border-[#172147] bg-[#0b112c] text-white transition-all duration-300 ease-in-out lg:translate-x-0 ${
           open ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
         } ${
           isCollapsed ? 'w-64 lg:w-20 p-4 lg:px-2.5 lg:py-4' : 'w-64 lg:w-64 p-4'
@@ -209,7 +209,7 @@ export default function Sidebar({ open, onClose }) {
           onClick={toggleSidebar}
           aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -right-3.5 top-6 z-30 hidden lg:flex items-center justify-center w-7 h-7 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+          className="absolute -right-3.5 top-6 z-30 hidden lg:flex items-center justify-center w-7 h-7 rounded-full border border-slate-700 bg-[#0b112c] text-slate-300 shadow-sm hover:bg-[#151f4d] hover:text-white transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/20"
         >
           <Icon name={isCollapsed ? 'chevron_right' : 'chevron_left'} size={16} />
         </button>
@@ -218,7 +218,7 @@ export default function Sidebar({ open, onClose }) {
         <button
           onClick={onClose}
           aria-label="Close menu"
-          className="absolute right-3 top-3.5 z-10 lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-300 hover:bg-surface-container-high transition-colors"
+          className="absolute right-3 top-3.5 z-10 lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:bg-white/10 transition-colors"
         >
           <Icon name="close" size={20} />
         </button>
@@ -228,7 +228,7 @@ export default function Sidebar({ open, onClose }) {
           className={`mb-4 flex items-center pt-1 transition-all duration-300 ${
             isCollapsed ? 'lg:justify-center lg:px-0 px-2 gap-3' : 'px-2 gap-3'
           }`}
-          title={isCollapsed ? 'Torkk Admin · Operations Control' : undefined}
+          title={isCollapsed ? 'Operations · Control Center' : undefined}
         >
           <div className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl p-[2px] shadow-soft">
             <img
@@ -238,11 +238,11 @@ export default function Sidebar({ open, onClose }) {
             />
           </div>
           <div className={`min-w-0 flex-1 transition-opacity duration-200 ${isCollapsed ? 'lg:hidden' : ''}`}>
-            <h1 className="truncate text-base font-bold tracking-tight text-on-surface">
-              Torkk Admin
+            <h1 className="truncate text-base font-bold tracking-tight text-white leading-none">
+              Operations
             </h1>
-            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-400">
-              Operations Control
+            <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 mt-1">
+              Control Center
             </p>
           </div>
         </div>
@@ -270,7 +270,7 @@ export default function Sidebar({ open, onClose }) {
                   onClick={() => toggleSection(sectionKey)}
                   aria-expanded={isOpen}
                   aria-controls={`sidebar-section-${sectionSlug}`}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 rounded-lg hover:bg-surface-container/50 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-purple-500/40 select-none cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors focus:outline-none select-none cursor-pointer ${
                     isCollapsed ? 'lg:hidden' : ''
                   }`}
                 >
@@ -286,7 +286,7 @@ export default function Sidebar({ open, onClose }) {
 
                 {/* Subtle divider in compact desktop rail */}
                 {isCollapsed && groupIndex > 0 && (
-                  <div className="hidden lg:block my-2 mx-2 border-t border-outline-variant/30" />
+                  <div className="hidden lg:block my-2 mx-2 border-t border-white/10" />
                 )}
 
                 {/* Animated Accordion Container */}
@@ -323,7 +323,7 @@ export default function Sidebar({ open, onClose }) {
                         onClick={onClose}
                         title={tooltipText}
                         aria-label={item.label}
-                        className={`group relative flex items-center rounded-xl text-[13.5px] leading-5 font-medium transition-all duration-200 active:scale-[0.98] ${
+                        className={`group relative flex items-center rounded-xl text-sm leading-5 font-medium transition-all duration-200 active:scale-[0.98] ${
                           isCollapsed
                             ? 'lg:justify-center lg:w-11 lg:h-11 lg:mx-auto lg:p-0 px-3 py-2 gap-3'
                             : 'gap-3 px-3 py-2'
@@ -331,10 +331,10 @@ export default function Sidebar({ open, onClose }) {
                           active
                             ? 'brand-gradient text-white shadow-soft brand-glow font-semibold'
                             : hasActiveSos
-                            ? 'bg-red-950/25 border border-red-500/40 text-red-400 hover:bg-red-900/30 hover:text-red-300 font-semibold'
+                            ? 'bg-red-950/40 border border-red-500/40 text-red-300 hover:bg-red-900/40 hover:text-white font-semibold'
                             : hasActiveAiAlerts
-                            ? 'bg-amber-950/25 border border-amber-500/40 text-amber-500 hover:bg-amber-900/30 font-semibold'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-surface-container hover:text-on-surface'
+                            ? 'bg-amber-950/40 border border-amber-500/40 text-amber-300 hover:bg-amber-900/40 font-semibold'
+                            : 'text-slate-300 hover:bg-white/8 hover:text-white'
                         }`}
                       >
                         {active && (
@@ -351,13 +351,13 @@ export default function Sidebar({ open, onClose }) {
                             name={item.icon}
                             size={18}
                             className={`shrink-0 transition-colors ${
-                              active ? 'text-white' : hasActiveAiAlerts ? 'text-amber-500' : 'text-slate-700 dark:text-slate-300 group-hover:text-primary'
+                              active ? 'text-white' : hasActiveAiAlerts ? 'text-amber-400' : 'text-slate-400 group-hover:text-white'
                             }`}
                           />
                         )}
                         {/* Menu Item Label (Hidden when collapsed) */}
                         <span
-                          className={`truncate ${hasActiveSos && !active ? 'text-red-400 font-bold' : hasActiveAiAlerts && !active ? 'text-amber-500 font-bold' : ''} ${
+                          className={`truncate ${hasActiveSos && !active ? 'text-red-300 font-bold' : hasActiveAiAlerts && !active ? 'text-amber-300 font-bold' : ''} ${
                             isCollapsed ? 'lg:hidden' : ''
                           }`}
                         >
@@ -366,7 +366,7 @@ export default function Sidebar({ open, onClose }) {
                         {/* Expanded Alert Counts */}
                         {hasActiveSos && (
                           <span
-                            className={`ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-[10px] font-black bg-red-600 text-white shadow-sm animate-pulse tracking-wide tabular-nums ${
+                            className={`ml-auto inline-flex items-center justify-center min-w-[22px] h-[20px] px-1.5 rounded-full text-xs font-black bg-red-600 text-white shadow-sm animate-pulse tracking-wide tabular-nums ${
                               isCollapsed ? 'lg:hidden' : ''
                             }`}
                           >
@@ -403,7 +403,7 @@ export default function Sidebar({ open, onClose }) {
         </nav>
 
         {/* User profile & logout footer */}
-        <div className="mt-auto pt-3 border-t border-outline-variant/70">
+        <div className="mt-auto pt-3 border-t border-white/10">
           {/* Collapsed View (Desktop Icon Rail) */}
           {isCollapsed ? (
             <div className="hidden lg:flex flex-col items-center gap-2 py-1">
@@ -415,7 +415,7 @@ export default function Sidebar({ open, onClose }) {
                   <img
                     src={admin.avatarUrl}
                     alt=""
-                    className="w-9 h-9 rounded-full object-cover border border-outline-variant shrink-0"
+                    className="w-9 h-9 rounded-full object-cover border border-white/20 shrink-0"
                   />
                 ) : (
                   <div className="brand-gradient w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-soft">
@@ -428,7 +428,7 @@ export default function Sidebar({ open, onClose }) {
                 onClick={logout}
                 title="Sign out"
                 aria-label="Sign out"
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-error hover:bg-surface-container transition-colors shrink-0"
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-white/10 transition-colors shrink-0"
               >
                 <Icon name="logout" size={18} />
               </button>
@@ -437,7 +437,7 @@ export default function Sidebar({ open, onClose }) {
 
           {/* Full View (Desktop Expanded & Mobile Drawer) */}
           <div
-            className={`flex items-center gap-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low p-2.5 ${
+            className={`flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#12193b] p-2.5 ${
               isCollapsed ? 'lg:hidden' : ''
             }`}
           >
@@ -445,7 +445,7 @@ export default function Sidebar({ open, onClose }) {
               <img
                 src={admin.avatarUrl}
                 alt=""
-                className="w-9 h-9 rounded-full object-cover border border-outline-variant shrink-0"
+                className="w-9 h-9 rounded-full object-cover border border-white/20 shrink-0"
               />
             ) : (
               <div className="brand-gradient w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-soft">
@@ -453,8 +453,11 @@ export default function Sidebar({ open, onClose }) {
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-on-surface truncate">
+              <p className="text-sm font-semibold text-white truncate">
                 {admin?.name || 'Admin User'}
+              </p>
+              <p className="text-xs text-slate-400 font-medium truncate">
+                Super Admin
               </p>
             </div>
             <button
@@ -462,7 +465,7 @@ export default function Sidebar({ open, onClose }) {
               onClick={logout}
               title="Sign out"
               aria-label="Sign out"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-700 dark:text-slate-300 hover:text-error hover:bg-surface-container transition-colors shrink-0"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-white/10 transition-colors shrink-0"
             >
               <Icon name="logout" size={18} />
             </button>
