@@ -146,6 +146,29 @@ export default function LiveRides() {
   const opRadius = operationalLocation?.radiusKm ?? DEFAULT_OPERATIONAL_REGION.radiusKm
   const nearbyRadiusKm = opRadius
 
+  // Reconcile display city: If coordinates are around 28.614, 77.209, city must be Delhi NCR
+  const displayCity = useMemo(() => {
+    const lat = Number(opLat)
+    const lng = Number(opLng)
+    if (Math.abs(lat - 28.6139) < 0.6 && Math.abs(lng - 77.2090) < 0.6) {
+      if (!operationalLocation?.city || operationalLocation.city.toLowerCase().includes('bengaluru') || operationalLocation.city.toLowerCase().includes('bangalore')) {
+        return 'Delhi NCR'
+      }
+    }
+    return operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city
+  }, [operationalLocation, opLat, opLng])
+
+  const displayAddress = useMemo(() => {
+    const lat = Number(opLat)
+    const lng = Number(opLng)
+    if (Math.abs(lat - 28.6139) < 0.6 && Math.abs(lng - 77.2090) < 0.6) {
+      if (!operationalLocation?.address || operationalLocation.address.toLowerCase().includes('bengaluru') || operationalLocation.address.toLowerCase().includes('karnataka')) {
+        return DEFAULT_OPERATIONAL_REGION.address
+      }
+    }
+    return operationalLocation?.address || DEFAULT_OPERATIONAL_REGION.address
+  }, [operationalLocation, opLat, opLng])
+
   // Filters & Control State
   const [searchParams] = useSearchParams()
   const [sideTab, setSideTab] = useState('fleet') // 'fleet' | 'details'
@@ -892,7 +915,7 @@ export default function LiveRides() {
                   Operational Region
                 </span>
                 <span className="text-xs font-bold text-on-surface leading-tight flex items-center gap-1">
-                  {operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city}
+                  {displayCity}
                   <span className="font-mono text-[10px] text-secondary font-normal">
                     ({Number(opLat).toFixed(2)}, {Number(opLng).toFixed(2)})
                   </span>
@@ -971,7 +994,7 @@ export default function LiveRides() {
             <div className="px-3 py-1.5 rounded-xl bg-surface/90 dark:bg-gray-900/90 backdrop-blur-md border border-outline-variant/70 shadow-sm flex items-center gap-2 text-xs">
               <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
               <span className="font-semibold text-on-surface">
-                Operational Region: {operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city}
+                Operational Region: {displayCity}
               </span>
               <span className="text-[10px] font-mono text-secondary">
                 {Number(opLat).toFixed(3)}, {Number(opLng).toFixed(3)}
@@ -1026,7 +1049,7 @@ export default function LiveRides() {
                 setOrigin(null)
                 setDestination(null)
                 setRouteData(null)
-                showToast(`Centered on ${operationalLocation?.city || 'Operational Hub'}`, 'info')
+                showToast(`Centered on ${displayCity || 'Operational Hub'}`, 'info')
               }}
               className="w-9 h-9 bg-surface/95 dark:bg-gray-900/95 backdrop-blur-md rounded-xl shadow-md flex items-center justify-center hover:bg-surface-container text-primary transition-colors border border-outline-variant"
               title="Center Map on Configured Operational Hub"
@@ -1106,10 +1129,10 @@ export default function LiveRides() {
                 <Icon name="explore" size={20} />
               </div>
               <h4 className="font-semibold text-on-surface text-body-sm">
-                No active drivers in {operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city}
+                No active drivers in {displayCity}
               </h4>
               <p className="text-xs text-secondary mt-1 leading-relaxed">
-                The operations map is centered on {operationalLocation?.address || operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.address}. Drivers will appear here when active within {nearbyRadiusKm} km of the operational center.
+                The operations map is centered on {displayAddress}. Drivers will appear here when active within {nearbyRadiusKm} km of the operational center.
               </p>
             </div>
           )}
@@ -1239,7 +1262,7 @@ export default function LiveRides() {
                       onChange={(e) => setFilterCity(e.target.value)}
                       className="app-input text-xs"
                     >
-                      <option value="">Hub ({operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city})</option>
+                      <option value="">Hub ({displayCity})</option>
                       <option value="all">All Regions (Pan-India)</option>
                       <option value="delhi">Delhi NCR</option>
                       <option value="mumbai">Mumbai</option>
@@ -1293,7 +1316,7 @@ export default function LiveRides() {
                         ? 'No active rides across all regions'
                         : filterCity
                         ? `No active rides in ${filterCity.toUpperCase()}`
-                        : `No active drivers in ${operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city}`}
+                        : `No active drivers in ${displayCity}`}
                     </p>
                     <p className="text-[11px] text-secondary">
                       {searchQuery || filterStatus || filterVehicle || filterDriverGender
@@ -1302,7 +1325,7 @@ export default function LiveRides() {
                         ? 'There are currently no active or searching rides.'
                         : filterCity
                         ? `No active rides found for "${filterCity}". Try selecting "All Regions" or your Operational Hub.`
-                        : `No active rides in the ${operationalLocation?.city || DEFAULT_OPERATIONAL_REGION.city} operational region. Select "All Regions" in Filters to view other areas.`}
+                        : `No active rides in the ${displayCity} operational region. Select "All Regions" in Filters to view other areas.`}
                     </p>
                   </div>
                 ) : (

@@ -229,13 +229,13 @@
 .bg-tertiary-fixed .text-on-surface { color: var(--color-on-tertiary-fixed); }
 
 html {
-  font-size: 16.5px;
+  font-size: 16px;
   -webkit-text-size-adjust: 100%;
 }
 
 @media (min-width: 1440px) {
   html {
-    font-size: 17px;
+    font-size: 16px;
   }
 }
 
@@ -267,26 +267,11 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* ─── Global Legibility Scaling: Eliminate microscopic fonts completely ─── */
+/* ─── Minimum Legibility Floor: Protect against unreadable microscopic text ─── */
 .text-\[9px\],
 .text-\[9\.5px\],
-.text-\[10px\],
-.text-\[10\.5px\] {
-  font-size: 0.825rem !important;
-  line-height: 1.35 !important;
-}
-
-.text-\[11px\],
-.text-\[11\.5px\],
-.text-\[12px\] {
-  font-size: 0.8875rem !important;
-  line-height: 1.4 !important;
-}
-
-.text-\[13px\],
-.text-\[13\.5px\] {
-  font-size: 0.95rem !important;
-  line-height: 1.45 !important;
+.text-\[10px\] {
+  font-size: 11px;
 }
 
 .tabular-nums,

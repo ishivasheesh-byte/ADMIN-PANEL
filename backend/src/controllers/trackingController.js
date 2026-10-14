@@ -537,8 +537,8 @@ exports.getOperationalLocation = async (req, res, next) => {
       'chandigarh': { lat: 30.7333, lng: 76.7794, label: 'Chandigarh' },
     };
 
-    const city = (map.platform_city || '').trim();
-    const address = (map.platform_address || '').trim();
+    let city = (map.platform_city || '').trim();
+    let address = (map.platform_address || '').trim();
     let lat = parseFloat(map.platform_latitude);
     let lng = parseFloat(map.platform_longitude);
 
@@ -548,6 +548,17 @@ exports.getOperationalLocation = async (req, res, next) => {
       if (matched) {
         lat = matched.lat;
         lng = matched.lng;
+      }
+    }
+
+    // Auto-reconcile coordinate/city mismatches: if coordinates are around Delhi NCR (28.614, 77.209)
+    if (!isNaN(lat) && !isNaN(lng)) {
+      const distFromDelhi = Math.sqrt((lat - 28.6139) ** 2 + (lng - 77.2090) ** 2);
+      if (distFromDelhi < 0.6 && (!city || city.toLowerCase().includes('bengaluru') || city.toLowerCase().includes('bangalore'))) {
+        city = 'Delhi NCR';
+        if (!address || address.toLowerCase().includes('bengaluru') || address.toLowerCase().includes('karnataka')) {
+          address = 'Connaught Place, New Delhi, Delhi NCR, India';
+        }
       }
     }
 

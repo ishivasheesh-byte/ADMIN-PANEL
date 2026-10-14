@@ -148,9 +148,6 @@ export default function MapView({
     longitude: 77.2090,
   };
 
-  const resolvedCity = operationalLocation?.city || DEFAULT_OPERATIONAL_REGION?.city || SAFE_DELHI_COORDS.city;
-  const resolvedAddress = operationalLocation?.address || DEFAULT_OPERATIONAL_REGION?.address || SAFE_DELHI_COORDS.address;
-
   const rawOpLat = operationalLocation?.latitude ?? operationalLocation?.lat ?? DEFAULT_OPERATIONAL_REGION?.latitude ?? SAFE_DELHI_COORDS.latitude;
   const rawOpLng = operationalLocation?.longitude ?? operationalLocation?.lng ?? DEFAULT_OPERATIONAL_REGION?.longitude ?? SAFE_DELHI_COORDS.longitude;
   const parsedOpLat = Number(rawOpLat);
@@ -159,6 +156,17 @@ export default function MapView({
   const opLat = hasOpLocation ? parsedOpLat : SAFE_DELHI_COORDS.latitude;
   const opLng = hasOpLocation ? parsedOpLng : SAFE_DELHI_COORDS.longitude;
   const operationalCenter = { lat: opLat, lng: opLng };
+
+  const rawResolvedCity = operationalLocation?.city || DEFAULT_OPERATIONAL_REGION?.city || SAFE_DELHI_COORDS.city;
+  const isNearDelhi = Math.abs(opLat - 28.6139) < 0.6 && Math.abs(opLng - 77.2090) < 0.6;
+  const resolvedCity = (isNearDelhi && (!rawResolvedCity || rawResolvedCity.toLowerCase().includes('bengaluru') || rawResolvedCity.toLowerCase().includes('bangalore')))
+    ? 'Delhi NCR'
+    : rawResolvedCity;
+
+  const rawResolvedAddress = operationalLocation?.address || DEFAULT_OPERATIONAL_REGION?.address || SAFE_DELHI_COORDS.address;
+  const resolvedAddress = (isNearDelhi && (!rawResolvedAddress || rawResolvedAddress.toLowerCase().includes('bengaluru') || rawResolvedAddress.toLowerCase().includes('karnataka')))
+    ? SAFE_DELHI_COORDS.address
+    : rawResolvedAddress;
 
   const effectiveCenter = (center?.lat != null && center?.lng != null && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng)))
     ? { lat: Number(center.lat), lng: Number(center.lng) }
