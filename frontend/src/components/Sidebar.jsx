@@ -270,14 +270,14 @@ export default function Sidebar({ open, onClose }) {
                   onClick={() => toggleSection(sectionKey)}
                   aria-expanded={isOpen}
                   aria-controls={`sidebar-section-${sectionSlug}`}
-                  className={`w-full flex items-center justify-between px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors focus:outline-none select-none cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 py-1.5 text-[13px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors focus:outline-none select-none cursor-pointer ${
                     isCollapsed ? 'lg:hidden' : ''
                   }`}
                 >
                   <span className="truncate">{group.label}</span>
                   <Icon
                     name="expand_more"
-                    size={16}
+                    size={17}
                     className={`inline-block shrink-0 transition-transform duration-200 ${
                       isOpen ? 'rotate-0' : '-rotate-90'
                     }`}
@@ -323,13 +323,13 @@ export default function Sidebar({ open, onClose }) {
                         onClick={onClose}
                         title={tooltipText}
                         aria-label={item.label}
-                        className={`group relative flex items-center rounded-xl text-sm leading-5 font-medium transition-all duration-200 active:scale-[0.98] ${
+                        className={`group relative flex items-center rounded-xl text-[15px] leading-6 font-semibold transition-all duration-200 active:scale-[0.98] ${
                           isCollapsed
-                            ? 'lg:justify-center lg:w-11 lg:h-11 lg:mx-auto lg:p-0 px-3 py-2 gap-3'
-                            : 'gap-3 px-3 py-2'
+                            ? 'lg:justify-center lg:w-11 lg:h-11 lg:mx-auto lg:p-0 px-3 py-2.5 gap-3'
+                            : 'gap-3 px-3 py-2.5'
                         } ${
                           active
-                            ? 'brand-gradient text-white shadow-soft brand-glow font-semibold'
+                            ? 'brand-gradient text-white shadow-soft brand-glow font-bold'
                             : hasActiveSos
                             ? 'bg-red-950/40 border border-red-500/40 text-red-300 hover:bg-red-900/40 hover:text-white font-semibold'
                             : hasActiveAiAlerts
@@ -345,11 +345,11 @@ export default function Sidebar({ open, onClose }) {
                           />
                         )}
                         {hasActiveSos ? (
-                          <span className="shrink-0 text-sm animate-bounce">🚨</span>
+                          <span className="shrink-0 text-base animate-bounce">🚨</span>
                         ) : (
                           <Icon
                             name={item.icon}
-                            size={18}
+                            size={19}
                             className={`shrink-0 transition-colors ${
                               active ? 'text-white' : hasActiveAiAlerts ? 'text-amber-400' : 'text-slate-400 group-hover:text-white'
                             }`}

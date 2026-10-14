@@ -209,17 +209,17 @@ export default function Dashboard() {
               fetchDashboard()
             }}
             title="Refresh Dashboard"
-            className="app-btn-secondary px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
+            className="app-btn-secondary px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-2xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer"
           >
-            <Icon name="refresh" size={16} />
+            <Icon name="refresh" size={18} />
             <span>Refresh Data</span>
           </button>
 
           <button
             onClick={() => navigate('/live-rides')}
-            className="app-btn-primary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-soft hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
+            className="app-btn-primary px-4.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-soft hover:brightness-105 active:scale-[0.98] transition-all cursor-pointer"
           >
-            <Icon name="location_on" size={16} />
+            <Icon name="location_on" size={18} />
             <span>Open Live Map</span>
           </button>
         </div>
@@ -325,12 +325,12 @@ export default function Dashboard() {
 
               <div className="flex items-center gap-2 self-start sm:self-auto">
                 {/* Segmented Filter Pills */}
-                <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-xs font-semibold">
+                <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-sm font-semibold">
                   {['Today', '7D', '30D'].map((range) => (
                     <button
                       key={range}
                       onClick={() => setTimeRange(range)}
-                      className={`px-2.5 py-1 rounded-md transition-all text-xs font-semibold cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-md transition-all text-xs sm:text-[13px] font-semibold cursor-pointer ${
                         timeRange === range
                           ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs font-bold'
                           : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
@@ -1138,7 +1138,7 @@ export default function Dashboard() {
             <div className="pt-2 flex justify-end">
               <button
                 onClick={() => setActiveInfoModal(null)}
-                className="app-btn-primary px-4 py-2 rounded-xl text-xs font-bold"
+                className="app-btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
               >
                 Close Breakdown
               </button>
@@ -1210,14 +1210,14 @@ export default function Dashboard() {
                   setActiveInfoModal(null)
                   navigate('/drivers')
                 }}
-                className="text-primary text-xs font-bold hover:underline flex items-center gap-1"
+                className="text-primary text-sm font-bold hover:underline flex items-center gap-1"
               >
                 <span>View Driver Fleet</span>
-                <Icon name="arrow_forward" size={14} />
+                <Icon name="arrow_forward" size={16} />
               </button>
               <button
                 onClick={() => setActiveInfoModal(null)}
-                className="app-btn-primary px-4 py-2 rounded-xl text-xs font-bold"
+                className="app-btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
               >
                 Done
               </button>

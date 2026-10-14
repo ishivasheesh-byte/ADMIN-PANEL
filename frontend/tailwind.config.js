@@ -7,11 +7,11 @@ export default {
   darkMode: "class",
   theme: {
     fontFamily: {
-      sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'system-ui', 'sans-serif'],
+      sans: ['"Plus Jakarta Sans"', 'Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
       display: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
-      'body-md': ['Inter', 'sans-serif'],
-      'body-lg': ['Inter', 'sans-serif'],
-      'body-sm': ['Inter', 'sans-serif'],
+      'body-md': ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+      'body-lg': ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
+      'body-sm': ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
       'headline-md': ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
       'headline-lg': ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
       serif: ['Lora', 'serif'],
@@ -37,7 +37,7 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'system-ui', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
         display: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
         serif: ['Lora', 'serif'],
       },
@@ -235,17 +235,21 @@ export default {
         soft: "0 2px 8px rgba(0, 0, 0, 0.04)",
       },
       fontSize: {
-        xs: ['0.8125rem', { lineHeight: '1.25rem' }], // 13px baseline for xs
-        sm: ['0.875rem', { lineHeight: '1.375rem' }], // 14px baseline for sm
-        base: ['1rem', { lineHeight: '1.5rem' }],     // 16px
-        display: ["32px", { lineHeight: "40px", letterSpacing: "-0.02em", fontWeight: "600" }],
-        "body-md": ["14.5px", { lineHeight: "22px", fontWeight: "400" }],
-        "label-md": ["13px", { lineHeight: "18px", letterSpacing: "0.01em", fontWeight: "500" }],
-        "body-lg": ["16.5px", { lineHeight: "25px", fontWeight: "400" }],
-        "body-sm": ["13.5px", { lineHeight: "19px", fontWeight: "400" }],
-        "headline-md": ["22px", { lineHeight: "30px", letterSpacing: "-0.01em", fontWeight: "600" }],
-        "mono-data": ["13px", { lineHeight: "18px", fontWeight: "500" }],
-        "headline-lg": ["26px", { lineHeight: "34px", letterSpacing: "-0.015em", fontWeight: "600" }]
+        xs: ['0.875rem', { lineHeight: '1.35rem' }],
+        sm: ['0.95rem', { lineHeight: '1.45rem' }],
+        base: ['1.05rem', { lineHeight: '1.6rem' }],
+        lg: ['1.15rem', { lineHeight: '1.75rem' }],
+        xl: ['1.35rem', { lineHeight: '1.9rem' }],
+        '2xl': ['1.65rem', { lineHeight: '2.15rem' }],
+        '3xl': ['2rem', { lineHeight: '2.5rem' }],
+        display: ["34px", { lineHeight: "42px", letterSpacing: "-0.02em", fontWeight: "700" }],
+        "body-md": ["15.5px", { lineHeight: "24px", fontWeight: "450" }],
+        "label-md": ["14px", { lineHeight: "20px", letterSpacing: "0.01em", fontWeight: "600" }],
+        "body-lg": ["17.5px", { lineHeight: "26px", fontWeight: "450" }],
+        "body-sm": ["14.5px", { lineHeight: "21px", fontWeight: "450" }],
+        "headline-md": ["23px", { lineHeight: "32px", letterSpacing: "-0.01em", fontWeight: "700" }],
+        "mono-data": ["14px", { lineHeight: "20px", fontWeight: "500" }],
+        "headline-lg": ["28px", { lineHeight: "36px", letterSpacing: "-0.015em", fontWeight: "700" }]
       }
     }
   },

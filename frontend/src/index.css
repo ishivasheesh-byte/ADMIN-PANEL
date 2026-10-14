@@ -228,6 +228,17 @@
 .bg-tertiary-fixed .text-tertiary,
 .bg-tertiary-fixed .text-on-surface { color: var(--color-on-tertiary-fixed); }
 
+html {
+  font-size: 16.5px;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (min-width: 1440px) {
+  html {
+    font-size: 17px;
+  }
+}
+
 html,
 body,
 button,
@@ -235,17 +246,20 @@ input,
 optgroup,
 select,
 textarea {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  font-size: 0.9375rem;
-  line-height: 1.5;
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 1rem;
+  font-weight: 450;
+  line-height: 1.55;
   background: var(--color-background);
   color: var(--color-on-background);
   -webkit-font-smoothing: antialiased;
@@ -253,20 +267,26 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* ─── Global Legibility Scaling: Protect badges and micro labels from being unreadably small ─── */
-.text-\[9px\], .text-\[9\.5px\] {
-  font-size: 11px !important;
-  line-height: 1.3 !important;
-}
-
-.text-\[10px\], .text-\[10\.5px\] {
-  font-size: 12px !important;
+/* ─── Global Legibility Scaling: Eliminate microscopic fonts completely ─── */
+.text-\[9px\],
+.text-\[9\.5px\],
+.text-\[10px\],
+.text-\[10\.5px\] {
+  font-size: 0.825rem !important;
   line-height: 1.35 !important;
 }
 
-.text-\[11px\], .text-\[11\.5px\] {
-  font-size: 12.5px !important;
+.text-\[11px\],
+.text-\[11\.5px\],
+.text-\[12px\] {
+  font-size: 0.8875rem !important;
   line-height: 1.4 !important;
+}
+
+.text-\[13px\],
+.text-\[13\.5px\] {
+  font-size: 0.95rem !important;
+  line-height: 1.45 !important;
 }
 
 .tabular-nums,
@@ -278,7 +298,7 @@ body {
 .table-id,
 .app-table-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -286,19 +306,19 @@ body {
 
 .section-heading,
 .app-section-title {
-  font-size: 1.25rem;
-  line-height: 1.75rem;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-size: 1.35rem;
+  line-height: 1.85rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--color-on-surface);
 }
 
 .section-subtitle,
 .app-section-desc {
-  font-size: 0.875rem;
-  line-height: 1.35rem;
+  font-size: 0.9375rem;
+  line-height: 1.45rem;
   color: var(--color-secondary);
-  font-weight: 400;
+  font-weight: 450;
 }
 
 button,
@@ -383,10 +403,10 @@ textarea:focus-visible {
   }
 
   .app-input {
-    min-height: 40px;
-    padding: 0.5rem 0.875rem;
-    font-size: 14px;
-    line-height: 1.45;
+    min-height: 44px;
+    padding: 0.625rem 1rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
     border: 1px solid var(--color-outline-variant);
     border-radius: var(--app-radius-sm);
     background: var(--color-surface-container-lowest);
@@ -404,13 +424,20 @@ textarea:focus-visible {
     outline: none;
   }
 
+  /* ─── Global Button Baseline Sizing ─── */
+  button,
+  [role="button"] {
+    font-family: inherit;
+  }
+
   .app-button,
   .app-btn {
-    min-height: 38px;
+    min-height: 42px;
     border-radius: var(--app-radius-sm);
-    font-size: 14px;
+    font-size: 0.9375rem;
     font-weight: 600;
     letter-spacing: -0.01em;
+    padding: 0.55rem 1.15rem;
     transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
   }
 
@@ -427,12 +454,13 @@ textarea:focus-visible {
     border-radius: 0.75rem;
     box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
     cursor: pointer;
-    font-size: 14px;
+    font-size: 0.9375rem;
     font-weight: 600;
+    min-height: 42px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.5rem 1.15rem;
+    padding: 0.6rem 1.35rem;
     transition: all 160ms ease;
   }
 
@@ -456,12 +484,13 @@ textarea:focus-visible {
     color: #0f172a;
     border-radius: 0.75rem;
     cursor: pointer;
-    font-size: 14px;
+    font-size: 0.9375rem;
     font-weight: 600;
+    min-height: 42px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0.5rem 1rem;
+    padding: 0.6rem 1.25rem;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
     transition: all 160ms ease;
   }
@@ -544,19 +573,19 @@ textarea:focus-visible {
 
   .app-table-wrap th {
     color: var(--color-secondary);
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    padding: 0.75rem 1rem;
-    line-height: 1.25rem;
+    padding: 0.85rem 1.15rem;
+    line-height: 1.35rem;
   }
 
   .app-table-wrap td {
-    font-size: 14px;
-    line-height: 1.45rem;
+    font-size: 0.95rem;
+    line-height: 1.55rem;
     color: var(--color-on-surface);
-    padding: 0.85rem 1rem;
+    padding: 0.95rem 1.15rem;
   }
 
   .app-table-wrap tbody tr {

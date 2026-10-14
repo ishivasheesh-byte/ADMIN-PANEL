@@ -31,18 +31,18 @@ export default function StatCard({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs sm:text-[13px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 leading-tight">
+              <span className="text-sm font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 leading-tight">
                 {displayTitle}
               </span>
               {live && (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 text-[11px] font-bold shrink-0">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40 text-xs font-bold shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   Live
                 </span>
               )}
               {badge && (
                 typeof badge === 'string' ? (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40 shrink-0">
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40 shrink-0">
                     {badge}
                   </span>
                 ) : (
@@ -51,12 +51,12 @@ export default function StatCard({
               )}
             </div>
             <div className="mt-2.5 flex items-baseline gap-2.5">
-              <span className="text-2xl sm:text-[28px] lg:text-[32px] font-bold tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
+              <span className="text-3xl sm:text-[34px] lg:text-[36px] font-bold tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
                 {value ?? '—'}
               </span>
               {trend && (
                 <span
-                  className={`inline-flex items-center text-xs font-semibold tabular-nums ${
+                  className={`inline-flex items-center text-sm font-bold tabular-nums ${
                     trend.direction === 'up'
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : 'text-red-600 dark:text-red-400'
@@ -64,7 +64,7 @@ export default function StatCard({
                 >
                   <Icon
                     name={trend.direction === 'up' ? 'trending_up' : 'trending_down'}
-                    size={15}
+                    size={16}
                     className="mr-0.5"
                   />
                   {trend.value}%
@@ -81,7 +81,7 @@ export default function StatCard({
                   e.stopPropagation()
                   setShowInfo(!showInfo)
                 }}
-                className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 title="More info"
               >
                 <span className="text-xs font-bold leading-none">i</span>
@@ -89,16 +89,16 @@ export default function StatCard({
             )}
             {icon && (
               <div
-                className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${iconBg} ${iconColor}`}
+                className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${iconBg} ${iconColor}`}
               >
-                <Icon name={icon} size={22} />
+                <Icon name={icon} size={24} />
               </div>
             )}
           </div>
         </div>
 
         {sub && (
-          <p className="mt-2 text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed font-normal">
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 leading-relaxed font-normal">
             {sub}
           </p>
         )}
@@ -109,12 +109,12 @@ export default function StatCard({
           {footer.map((f, i) => (
             <div key={i} className="min-w-0">
               <p
-                className="text-xs font-medium tracking-tight text-slate-400 dark:text-slate-500 truncate block"
+                className="text-xs sm:text-[13px] font-medium tracking-tight text-slate-400 dark:text-slate-500 truncate block"
                 title={f.label}
               >
                 {f.label}
               </p>
-              <p className={`text-xs sm:text-sm font-bold mt-0.5 tabular-nums ${f.valColor || 'text-slate-800 dark:text-slate-200'}`}>
+              <p className={`text-sm sm:text-base font-bold mt-0.5 tabular-nums ${f.valColor || 'text-slate-800 dark:text-slate-200'}`}>
                 {f.val ?? '—'}
               </p>
             </div>
@@ -125,7 +125,7 @@ export default function StatCard({
       {showInfo && info && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line"
+          className="mt-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line"
         >
           {info}
         </div>

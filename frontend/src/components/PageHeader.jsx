@@ -5,28 +5,28 @@ export default function PageHeader({ title, description, icon, actions, eyebrow,
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-1">
       <div className="flex min-w-0 items-start gap-3.5">
         {icon && (
-          <div className="brand-gradient hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-soft text-white sm:flex">
-            <Icon name={icon} size={22} />
+          <div className="brand-gradient hidden h-12 w-12 shrink-0 items-center justify-center rounded-xl shadow-soft text-white sm:flex">
+            <Icon name={icon} size={24} />
           </div>
         )}
         <div className="min-w-0">
           {eyebrow && (
-            <p className="brand-gradient-text mb-1 text-[11px] font-bold uppercase tracking-[0.14em]">
+            <p className="brand-gradient-text mb-1 text-xs font-bold uppercase tracking-[0.14em]">
               {eyebrow}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
               {title}
             </h1>
             {badge && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs sm:text-sm font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                 {badge}
               </span>
             )}
           </div>
           {description && (
-            <p className="mt-1 max-w-3xl text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-normal leading-relaxed">
+            <p className="mt-1.5 max-w-3xl text-sm sm:text-base text-slate-500 dark:text-slate-400 font-normal leading-relaxed">
               {description}
             </p>
           )}
