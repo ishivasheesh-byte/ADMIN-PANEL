@@ -259,7 +259,14 @@ export default function ParcelCategories() {
         placeholder="Search category name, code, or description…"
         searchQuery={search}
         onSearchChange={setSearch}
-      />
+        className="!mb-0"
+      >
+        {!loading && !error && (
+          <span className="ml-auto text-xs font-medium text-secondary tabular-nums">
+            Showing {filteredCategories.length} {filteredCategories.length === 1 ? 'category' : 'categories'}
+          </span>
+        )}
+      </SearchToolbar>
 
       {/* Content State */}
       {loading ? (
@@ -291,7 +298,7 @@ export default function ParcelCategories() {
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 xl:gap-6">
           {filteredCategories.map((cat) => {
             const vehicles = Array.isArray(cat.allowed_vehicle_types || cat.allowedVehicleTypes)
               ? (cat.allowed_vehicle_types || cat.allowedVehicleTypes)
@@ -314,13 +321,13 @@ export default function ParcelCategories() {
                 className="app-card rounded-2xl overflow-hidden border border-outline-variant/60 bg-surface flex flex-col justify-between hover:shadow-card-hover transition-all duration-200"
               >
                 {/* Clean, Non-Overflowing Header */}
-                <div className="p-5 sm:p-6 pb-4 flex items-start justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/30">
+                <div className="p-4 pb-3 flex min-h-[88px] items-start justify-between gap-3 border-b border-outline-variant/40 bg-surface-container-low/30">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0 border border-primary/20 shadow-xs">
                       <Icon name={cat.icon || 'inventory_2'} size={22} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-bold text-on-surface truncate tracking-tight">{cat.name}</h4>
+                      <h4 className="text-sm font-bold text-on-surface line-clamp-2 leading-snug tracking-tight">{cat.name}</h4>
                       <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-container-high font-semibold text-secondary inline-block mt-0.5">
                         {cat.code}
                       </span>
@@ -328,27 +335,27 @@ export default function ParcelCategories() {
                   </div>
 
                   {/* Clean Badge Container with zero bleed */}
-                  <div className="shrink-0 flex items-center gap-1.5">
+                  <div className="shrink-0 flex items-center gap-1.5 pt-0.5">
                     <StatusBadge status={isActive ? 'active' : 'inactive'} />
                   </div>
                 </div>
 
                 {/* Card Body with Clear Visual Hierarchy */}
-                <div className="p-5 sm:p-6 pt-4 space-y-4 flex-1">
+                <div className="p-4 space-y-3 flex-1">
                   {/* Category Description */}
                   <p className="text-xs text-secondary leading-relaxed line-clamp-2 min-h-[32px]">
                     {cat.description || 'Standard logistics category with baseline SLA and packaging constraints.'}
                   </p>
 
                   {/* Standardized Key-Value Metadata Grid */}
-                  <div className="grid grid-cols-2 gap-2.5 text-xs">
-                    <div className="p-3 rounded-xl bg-surface-container-low/60 border border-outline-variant/40">
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-surface-container-low/60 border border-outline-variant/40">
                       <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">Max Weight</span>
                       <span className="font-black text-sm text-on-surface font-mono-data mt-0.5 block">
                         {maxWeight != null ? `${maxWeight} kg` : '—'}
                       </span>
                     </div>
-                    <div className="p-3 rounded-xl bg-surface-container-low/60 border border-outline-variant/40">
+                    <div className="p-2.5 rounded-xl bg-surface-container-low/60 border border-outline-variant/40">
                       <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">Max Dimensions</span>
                       <span className="font-semibold text-xs text-on-surface font-mono-data mt-0.5 block truncate" title={dimLabel}>
                         {dimLabel}
@@ -357,7 +364,7 @@ export default function ParcelCategories() {
                   </div>
 
                   {/* Verification Protocols with Distinct Dividers */}
-                  <div className="space-y-2 p-3 rounded-xl bg-surface-container-low/40 border border-outline-variant/40 text-xs">
+                  <div className="space-y-1.5 p-2.5 rounded-xl bg-surface-container-low/40 border border-outline-variant/40 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-secondary flex items-center gap-1.5 text-[11px]">
                         <Icon name="pin" size={14} className="text-primary" />
@@ -371,7 +378,7 @@ export default function ParcelCategories() {
                         {requiresPickupOtp ? 'OTP Required' : 'Optional'}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between pt-1.5 border-t border-outline-variant/30">
+                    <div className="flex items-center justify-between pt-1 border-t border-outline-variant/30">
                       <span className="text-secondary flex items-center gap-1.5 text-[11px]">
                         <Icon name="verified" size={14} className="text-teal-600 dark:text-teal-400" />
                         <span>Delivery Verification</span>
@@ -384,7 +391,7 @@ export default function ParcelCategories() {
                         {requiresDeliveryOtp ? 'OTP Required' : 'Optional'}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between pt-1.5 border-t border-outline-variant/30">
+                    <div className="flex items-center justify-between pt-1 border-t border-outline-variant/30">
                       <span className="text-secondary flex items-center gap-1.5 text-[11px]">
                         <Icon name="draw" size={14} className="text-indigo-600 dark:text-indigo-400" />
                         <span>Proof of Delivery</span>
@@ -400,7 +407,7 @@ export default function ParcelCategories() {
                   </div>
 
                   {/* Eligible Vehicle Fleet with Ample Bottom Margin & Padding */}
-                  <div className="space-y-1.5 pt-1 pb-2">
+                  <div className="space-y-1 pt-0">
                     <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">
                       Eligible Fleet
                     </span>
@@ -422,7 +429,7 @@ export default function ParcelCategories() {
                 </div>
 
                 {/* Actionable Admin Control Footer */}
-                <div className="p-3.5 px-5 sm:px-6 bg-surface-container-low/50 border-t border-outline-variant/50 flex items-center justify-between gap-2 mt-auto">
+                <div className="p-3 px-4 bg-surface-container-low/50 border-t border-outline-variant/50 flex items-center justify-between gap-2 mt-auto">
                   {/* Quick Active/Inactive Toggle */}
                   <button
                     type="button"

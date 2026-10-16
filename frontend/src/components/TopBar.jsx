@@ -527,10 +527,13 @@ export default function TopBar({ onMenuClick }) {
           </span>
         </div>
 
-        {/* Scope selector */}
-        <div className="hidden lg:flex items-center gap-1 px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300 shadow-2xs select-none cursor-default">
+        {/* Current operations scope (display only; region filters are page-specific) */}
+        <div
+          role="status"
+          aria-label="Current operations scope: All Operations"
+          className="hidden lg:flex items-center px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300 shadow-2xs select-none"
+        >
           <span>All Operations</span>
-          <Icon name="expand_more" size={16} className="text-slate-400" />
         </div>
 
         {/* Theme toggle */}

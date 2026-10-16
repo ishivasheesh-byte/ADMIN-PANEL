@@ -59,6 +59,11 @@ const FALLBACK_RESTRICTIONS = [
   },
 ];
 
+const formatSeverityLabel = (severity) => {
+  const normalized = String(severity || 'RESTRICTED').trim().replace(/_/g, ' ').toLowerCase();
+  return normalized.replace(/\b\w/g, (letter) => letter.toUpperCase());
+};
+
 export default function ParcelRestrictions() {
   const [restrictions, setRestrictions] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -149,7 +154,7 @@ export default function ParcelRestrictions() {
               Zero Tolerance
             </span>
           </div>
-          <p className="text-secondary leading-relaxed">
+          <p className="text-sm text-secondary leading-relaxed">
             Items classified as PROHIBITED must never be accepted by driver partners or booked via customer apps. Courier partners must visually inspect unsealed packages and report contraband immediately via the SOS / Support escalation workflow.
           </p>
         </div>
@@ -173,7 +178,7 @@ export default function ParcelRestrictions() {
                     : 'text-secondary hover:text-on-surface'
                 }`}
               >
-                {s === 'all' ? 'All Severities' : s}
+                {s === 'all' ? 'All Severities' : formatSeverityLabel(s)}
               </button>
             ))}
           </div>
@@ -206,29 +211,29 @@ export default function ParcelRestrictions() {
             return (
               <div
                 key={item.id}
-                className="app-card p-5 space-y-3 hover:shadow-card-hover transition-all flex flex-col justify-between"
+                className="app-card p-5 sm:p-6 space-y-4 hover:shadow-card-hover transition-all flex flex-col justify-between"
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
                       <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                         isProhibited ? 'bg-rose-500/10 text-rose-600' : 'bg-amber-500/10 text-amber-600'
                       }`}>
                         <Icon name={isProhibited ? 'dangerous' : 'warning'} size={20} />
                       </div>
-                      <div>
-                        <h4 className="text-sm font-bold text-on-surface">{itemName}</h4>
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-sm font-bold text-on-surface leading-snug">{itemName}</h4>
                         <span className="text-[11px] text-secondary font-medium block mt-0.5 capitalize">
                           Applies to: <strong className="text-on-surface">{catName}</strong>
                         </span>
                       </div>
                     </div>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                    <span className={`max-w-[190px] shrink-0 px-2.5 py-1 rounded-full text-[11px] text-center font-bold leading-tight ${
                       isProhibited
                         ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300 dark:border-rose-900'
                         : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-900'
                     }`}>
-                      {item.severity || 'RESTRICTED'}
+                      {formatSeverityLabel(item.severity)}
                     </span>
                   </div>
 
