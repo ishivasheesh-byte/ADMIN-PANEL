@@ -485,7 +485,9 @@ export default function Coupons() {
                           >
                             <Icon name="check_circle" className="text-[18px]" />
                           </button>
-                        ) : null}
+                        ) : (
+                          <span aria-hidden="true" className="w-[30px] h-[30px] shrink-0" />
+                        )}
                         <button
                           onClick={() => handleDelete(c)}
                           className="p-1.5 rounded-lg text-secondary hover:text-error hover:bg-error/10 transition-colors"
