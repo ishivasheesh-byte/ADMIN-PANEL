@@ -178,7 +178,7 @@ export default function ParcelDetails() {
   const canReassign = hasPermission('parcels.assign') && ['DRIVER_ASSIGNED', 'DRIVER_ARRIVING'].includes(status);
 
   const createdDate = parcel.created_at ? new Date(parcel.created_at) : null;
-  const formattedCreated = createdDate ? formatDateTime(createdDate, '12h-nosec', 'dd MMMM yyyy') : '—';
+  const formattedCreated = createdDate ? formatDateTime(createdDate) : '—';
 
   return (
     <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
@@ -428,7 +428,7 @@ export default function ParcelDetails() {
                 )}
                 {parcel.pickup_verified_at && (
                   <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold pt-1">
-                    ✓ Pickup Verified at: {formatDateTime(new Date(parcel.pickup_verified_at), '12h', 'dd-MMM-yyyy')}
+                    ✓ Pickup Verified at: {formatDateTime(new Date(parcel.pickup_verified_at))}
                   </div>
                 )}
               </div>
@@ -456,7 +456,7 @@ export default function ParcelDetails() {
                 )}
                 {parcel.delivered_at && (
                   <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold pt-1">
-                    ✓ Delivered at: {formatDateTime(new Date(parcel.delivered_at), '12h', 'dd-MMM-yyyy')}
+                    ✓ Delivered at: {formatDateTime(new Date(parcel.delivered_at))}
                   </div>
                 )}
               </div>
@@ -622,7 +622,7 @@ export default function ParcelDetails() {
           <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-outline-variant">
             {parcel.statusHistory.map((item, idx) => {
               const eventTime = item.created_at ? new Date(item.created_at) : null;
-              const formattedTime = eventTime ? formatDateTime(eventTime, '12h', 'dd-MMM-yyyy') : '—';
+              const formattedTime = eventTime ? formatDateTime(eventTime) : '—';
               const actorBadgeColor =
                 item.actor_type === 'admin'
                   ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'

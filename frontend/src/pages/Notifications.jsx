@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { useToast } from '../contexts/ToastContext'
 import api from '../lib/api'
+import { formatDateTime } from '../lib/formatDate'
 
 const formatChannel = (ch) => {
   const map = { push: 'Push Notification', email: 'Email', in_app: 'In-App Message' }
@@ -25,7 +26,7 @@ const formatAudience = (a) => {
 const formatDate = (d) => {
   if (!d) return '—'
   const date = new Date(d)
-  return date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return Number.isNaN(date.getTime()) ? '—' : formatDateTime(date)
 }
 
 const formatRelativeTime = (ts) => {
@@ -218,7 +219,7 @@ export default function Notifications() {
     setScheduleLoading(true)
     try {
       await api.post('/notifications/schedule', { ...form, sendAt: scheduleAt })
-      addToast({ type: 'ride_accepted', title: 'Broadcast Scheduled', message: `Scheduled for ${new Date(scheduleAt).toLocaleString('en-IN')}.` })
+      addToast({ type: 'ride_accepted', title: 'Broadcast Scheduled', message: `Scheduled for ${formatDateTime(new Date(scheduleAt))}.` })
       setForm({ title: '', message: '', targetAudience: 'all_customers', channel: 'push' })
       setScheduleAt('')
       setShowSchedule(false)

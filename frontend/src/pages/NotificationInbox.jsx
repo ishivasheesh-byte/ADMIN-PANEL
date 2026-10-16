@@ -4,6 +4,7 @@ import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import api from '../lib/api'
+import { formatDate, formatDateTime } from '../lib/formatDate'
 
 const NOTIF_TYPES = [
   { value: '', label: 'All Types' },
@@ -92,14 +93,13 @@ function getRelativeTime(ts) {
   if (hrs < 24) return `${hrs}h ago`
   const days = Math.floor(hrs / 24)
   if (days < 7) return `${days}d ago`
-  return new Date(ts).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+  return formatDate(new Date(ts))
 }
 
 function formatFullDate(d) {
   if (!d) return 'N/A'
-  return new Date(d).toLocaleString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  })
+  const date = new Date(d)
+  return Number.isNaN(date.getTime()) ? 'N/A' : formatDateTime(date)
 }
 
 export default function NotificationInbox() {

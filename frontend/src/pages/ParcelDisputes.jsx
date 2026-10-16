@@ -314,7 +314,7 @@ export default function ParcelDisputes() {
               <tbody className="divide-y divide-outline-variant/50">
                 {disputes.map((d) => {
                   const createdDate = d.createdAt || d.created_at ? new Date(d.createdAt || d.created_at) : null;
-                  const formattedCreated = createdDate ? formatDateTime(createdDate, '12h-nosec', 'dd MMM yyyy') : '—';
+                  const formattedCreated = createdDate ? formatDateTime(createdDate) : '—';
                   const priorityClass = PRIORITY_BADGES[d.priority?.toLowerCase()] || PRIORITY_BADGES.medium;
                   const claimed = Number(d.claimedAmount ?? d.claimed_amount ?? 0);
                   const refund = Number(d.refundAmount ?? d.refund_amount ?? 0);
@@ -413,6 +413,7 @@ export default function ParcelDisputes() {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label="Previous page"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => p - 1)}
                   className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -424,6 +425,7 @@ export default function ParcelDisputes() {
                 </span>
                 <button
                   type="button"
+                  aria-label="Next page"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                   className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"

@@ -34,7 +34,7 @@ const navGroups = [
     label: 'People',
     items: [
       { to: '/customers', icon: 'group', label: 'Customers', permission: 'customers.read' },
-      { to: '/drivers', icon: 'female', label: 'Drivers', permission: 'drivers.read' },
+      { to: '/drivers', icon: 'group', label: 'Drivers', permission: 'drivers.read' },
       { to: '/driver-verification', icon: 'verified_user', label: 'Driver Verification', permission: 'kyc.read' },
     ],
   },

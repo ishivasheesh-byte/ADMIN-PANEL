@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { useSocket } from '../contexts/SocketContext'
 import { useToast } from '../contexts/ToastContext'
+import { formatDate as formatPreferenceDate } from '../lib/formatDate'
 
 function formatCurrency(v) {
   return `₹${Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
@@ -15,7 +16,8 @@ function formatCurrency(v) {
 
 function formatDate(d) {
   if (!d) return '—'
-  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  const date = new Date(d)
+  return Number.isNaN(date.getTime()) ? '—' : formatPreferenceDate(date)
 }
 
 const emptyForm = {

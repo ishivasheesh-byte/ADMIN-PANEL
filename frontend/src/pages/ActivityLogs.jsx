@@ -5,6 +5,7 @@ import PageHeader from '../components/PageHeader'
 import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
+import { formatDateTime } from '../lib/formatDate'
 
 const ACTION_ICONS = {
   create: 'add_circle',
@@ -234,7 +235,7 @@ export default function ActivityLogs() {
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap text-secondary text-xs tabular-nums">
-                      {log.createdAt ? new Date(log.createdAt).toLocaleString('en-IN') : '—'}
+                      {log.createdAt ? formatDateTime(new Date(log.createdAt)) : '—'}
                     </td>
                   </tr>
                 ))}
@@ -254,6 +255,7 @@ export default function ActivityLogs() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                aria-label="Previous page"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -265,6 +267,7 @@ export default function ActivityLogs() {
               </span>
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -312,7 +315,7 @@ export default function ActivityLogs() {
                 <div>
                   <span className="text-[11px] block font-semibold text-secondary">Timestamp:</span>
                   <span className="font-mono-data text-on-surface text-[11px]">
-                    {selectedLog.createdAt ? new Date(selectedLog.createdAt).toLocaleString('en-IN') : '—'}
+                    {selectedLog.createdAt ? formatDateTime(new Date(selectedLog.createdAt)) : '—'}
                   </span>
                 </div>
               </div>

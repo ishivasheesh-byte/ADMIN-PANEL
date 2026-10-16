@@ -1,6 +1,8 @@
 import Icon from './Icon'
 
-export default function PageHeader({ title, description, icon, actions, eyebrow, badge }) {
+export default function PageHeader({ title, description, subtitle, icon, actions, eyebrow, badge }) {
+  // Keep both names working while pages converge on a single header API.
+  const supportingText = description ?? subtitle
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-1">
       <div className="flex min-w-0 items-start gap-3.5">
@@ -25,15 +27,15 @@ export default function PageHeader({ title, description, icon, actions, eyebrow,
               </span>
             )}
           </div>
-          {description && (
+          {supportingText && (
             <p className="mt-1.5 max-w-3xl text-sm sm:text-base text-slate-500 dark:text-slate-400 font-normal leading-relaxed">
-              {description}
+              {supportingText}
             </p>
           )}
         </div>
       </div>
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:self-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:justify-end sm:self-center">
           {actions}
         </div>
       )}

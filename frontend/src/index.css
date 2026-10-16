@@ -660,7 +660,7 @@ textarea:focus-visible {
 
 /* Google Maps overrides */
 .gm-style {
-  font-family: 'Lora', Georgia, serif !important;
+  font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
 }
 .gm-style-iw {
   border-radius: 12px !important;

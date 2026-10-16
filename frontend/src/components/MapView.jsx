@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, useEffect } from 'react';
 import { GoogleMap, useJsApiLoader, Marker, InfoWindow, Polyline } from '@react-google-maps/api';
 import { DEFAULT_OPERATIONAL_REGION } from '../constants/region';
+import { formatTime } from '../lib/formatDate';
 
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY || '';
 const MAP_STYLES = { width: '100%', height: '100%' };
@@ -567,7 +568,7 @@ export default function MapView({
 
               {selectedInfo.location?.timestamp && (
                 <div style={{ fontSize: '10px', color: '#9ca3af', marginBottom: '8px' }}>
-                  Last update: {new Date(selectedInfo.location.timestamp).toLocaleTimeString()}
+                  Last update: {formatTime(new Date(selectedInfo.location.timestamp))}
                 </div>
               )}
 

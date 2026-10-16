@@ -8,6 +8,7 @@ import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
 import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
+import { formatDate, formatDateTime } from '../lib/formatDate'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'DR'
@@ -525,7 +526,7 @@ export default function DriverVerification() {
                       </div>
                       <p className="text-xs text-secondary mt-0.5">
                         {driver.phone} • {driver.city || '—'} • Joined{' '}
-                        {driver.createdAt ? new Date(driver.createdAt).toLocaleDateString('en-IN') : 'Recently'}
+                        {driver.createdAt ? formatDate(new Date(driver.createdAt)) : 'Recently'}
                         {driver.vehicle?.model && (
                           <> • <span className="text-on-surface font-medium">{driver.vehicle.model}</span> ({driver.vehicle.plateNumber || 'No Plate'})</>
                         )}
@@ -899,7 +900,7 @@ export default function DriverVerification() {
                         <div>
                           <span className="text-secondary block text-[10px] uppercase font-bold">Uploaded At</span>
                           <span className="font-semibold text-on-surface block mt-1">
-                            {docModal.doc?.createdAt ? new Date(docModal.doc.createdAt).toLocaleString('en-IN') : '—'}
+                            {docModal.doc?.createdAt ? formatDateTime(new Date(docModal.doc.createdAt)) : '—'}
                           </span>
                         </div>
                         <div>

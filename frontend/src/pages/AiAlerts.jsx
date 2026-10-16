@@ -8,6 +8,7 @@ import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
+import { formatTime } from '../lib/formatDate'
 
 const SEVERITY_CONFIG = {
   critical: {
@@ -441,7 +442,7 @@ export default function AiAlerts() {
                   <div className="flex items-center gap-2 text-xs text-secondary">
                     <span className="font-mono">{timeAgo(alert.created_at || alert.createdAt)}</span>
                     <span>•</span>
-                    <span>{new Date(alert.created_at || alert.createdAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span>{alert.created_at || alert.createdAt ? formatTime(new Date(alert.created_at || alert.createdAt)) : '—'}</span>
                   </div>
                 </div>
 

@@ -46,16 +46,16 @@ function formatDateString(date, formatKey) {
   return `${dd}${sep}${mm}${sep}${yyyy}`
 }
 
-export function formatTime(date, timeFormat) {
+export function formatTime(date, timeFormat = getStoredTimeFormat()) {
   const opts = TIME_FORMATS[timeFormat] || TIME_FORMATS['12h']
   return date.toLocaleTimeString('en-US', opts)
 }
 
-export function formatDate(date, dateFormat) {
+export function formatDate(date, dateFormat = getStoredDateFormat()) {
   return formatDateString(date, dateFormat)
 }
 
-export function formatDateTime(date, timeFormat, dateFormat) {
+export function formatDateTime(date, timeFormat = getStoredTimeFormat(), dateFormat = getStoredDateFormat()) {
   return `${formatDate(date, dateFormat)} ${formatTime(date, timeFormat)}`
 }
 

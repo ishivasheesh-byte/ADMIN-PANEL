@@ -10,6 +10,7 @@ import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { getProfileImageUrl } from '../lib/profileImage'
+import { formatDate } from '../lib/formatDate'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'CU'
@@ -436,7 +437,7 @@ export default function Customers() {
                         <CustomerAvatar customer={c} />
                         <div>
                           <p className="font-semibold text-on-surface">{c.name || 'Unnamed Rider'}</p>
-                          <p className="text-xs text-secondary mt-0.5">Joined {c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : '—'}</p>
+                          <p className="text-xs text-secondary mt-0.5">Joined {c.createdAt ? formatDate(new Date(c.createdAt)) : '—'}</p>
                         </div>
                       </div>
                     </td>
@@ -509,6 +510,7 @@ export default function Customers() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                aria-label="Previous page"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -520,6 +522,7 @@ export default function Customers() {
               </span>
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -583,7 +586,7 @@ export default function Customers() {
                     <div className="flex justify-between"><span className="text-secondary">Phone:</span><span className="font-mono font-medium text-on-surface">{selectedCustomer.phone || '—'}</span></div>
                     <div className="flex justify-between"><span className="text-secondary">City:</span><span className="font-medium text-on-surface">{selectedCustomer.city || '—'}</span></div>
                     <div className="flex justify-between"><span className="text-secondary">Gender:</span><span className="capitalize font-medium text-on-surface">{selectedCustomer.gender || '—'}</span></div>
-                    <div className="flex justify-between"><span className="text-secondary">Registered:</span><span className="font-medium text-on-surface">{selectedCustomer.createdAt ? new Date(selectedCustomer.createdAt).toLocaleDateString('en-IN') : '—'}</span></div>
+                    <div className="flex justify-between"><span className="text-secondary">Registered:</span><span className="font-medium text-on-surface">{selectedCustomer.createdAt ? formatDate(new Date(selectedCustomer.createdAt)) : '—'}</span></div>
                   </div>
                 </div>
 
@@ -595,7 +598,7 @@ export default function Customers() {
                         <div key={r.id} className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/60 flex justify-between items-center">
                           <div>
                             <p className="font-mono font-bold text-on-surface">#{r.rideNumber}</p>
-                            <p className="text-[10px] text-secondary mt-0.5">{new Date(r.createdAt).toLocaleDateString('en-IN')}</p>
+                            <p className="text-[10px] text-secondary mt-0.5">{formatDate(new Date(r.createdAt))}</p>
                           </div>
                           <div className="text-right">
                             <p className="font-bold text-on-surface">₹{r.fareFinal || r.fareEstimate || 0}</p>

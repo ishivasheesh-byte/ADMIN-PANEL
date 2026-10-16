@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import PageHeader from '../components/PageHeader'
+import { formatDate, formatDateTime } from '../lib/formatDate'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import Icon from '../components/Icon'
@@ -723,7 +724,7 @@ function AccountDetailDrawer({ account, isDriver, onClose, onAdjust }) {
                           🪙 {number(tx.balanceAfter)}
                         </td>
                         <td className="py-2.5 px-3 text-slate-400">
-                          {tx.createdAt ? new Date(tx.createdAt).toLocaleDateString() : '—'}
+                          {tx.createdAt ? formatDate(new Date(tx.createdAt)) : '—'}
                         </td>
                       </tr>
                     ))}
@@ -1430,7 +1431,7 @@ export function RedemptionsPage() {
                       -🪙 {number(r.requestedAmount || r.coinCost)}
                     </td>
                     <td className="py-3.5 px-3 text-xs text-slate-400">
-                      {r.createdAt ? new Date(r.createdAt).toLocaleString() : '—'}
+                      {r.createdAt ? formatDateTime(new Date(r.createdAt)) : '—'}
                     </td>
                     <td className="py-3.5 px-3">
                       <StatusBadge status={r.status || 'requested'} />
@@ -1532,7 +1533,7 @@ export function ManualAdjustmentsPage() {
                   return (
                     <tr key={adj.id} className="hover:bg-surface-container-low transition-colors">
                       <td className="py-3.5 px-3 text-xs text-slate-400 whitespace-nowrap">
-                        {adj.createdAt ? new Date(adj.createdAt).toLocaleString() : '—'}
+                        {adj.createdAt ? formatDateTime(new Date(adj.createdAt)) : '—'}
                       </td>
                       <td className="py-3.5 px-3">
                         <p className="font-semibold text-on-surface">{adj.ownerName || 'Account Holder'}</p>
@@ -1872,7 +1873,7 @@ export function RideParcelMatchPage() {
                       <StatusBadge status={row.status || 'awarded'} />
                     </td>
                     <td className="py-3.5 px-3 text-xs text-slate-400">
-                      {row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'}
+                      {row.createdAt ? formatDateTime(new Date(row.createdAt)) : '—'}
                     </td>
                   </tr>
                 ))}
@@ -2194,7 +2195,7 @@ export function CoinLedgerPage() {
                   return (
                     <tr key={tx.id} className="hover:bg-surface-container-low transition-colors">
                       <td className="py-3 px-3 text-xs text-slate-400 whitespace-nowrap">
-                        {tx.createdAt ? new Date(tx.createdAt).toLocaleString() : '—'}
+                        {tx.createdAt ? formatDateTime(new Date(tx.createdAt)) : '—'}
                       </td>
                       <td className="py-3 px-3">
                         <p className="font-semibold text-xs text-on-surface">{tx.entryType}</p>

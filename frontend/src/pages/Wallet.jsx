@@ -3,6 +3,7 @@ import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
 import PageHeader from '../components/PageHeader'
+import { formatDateTime } from '../lib/formatDate'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import SearchToolbar from '../components/SearchToolbar'
@@ -378,7 +379,7 @@ export default function Wallet() {
                       {tx.description || '—'}
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap text-secondary text-[11px]">
-                      {tx.createdAt ? new Date(tx.createdAt).toLocaleString('en-IN') : '—'}
+                      {tx.createdAt ? formatDateTime(new Date(tx.createdAt)) : '—'}
                     </td>
                   </tr>
                 ))}
@@ -398,6 +399,7 @@ export default function Wallet() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                aria-label="Previous page"
                 disabled={pagination.page <= 1}
                 onClick={() => fetchData(pagination.page - 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -409,6 +411,7 @@ export default function Wallet() {
               </span>
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={pagination.page >= totalPages}
                 onClick={() => fetchData(pagination.page + 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"

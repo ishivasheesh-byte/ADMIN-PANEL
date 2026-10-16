@@ -3,6 +3,7 @@ import Icon from '../components/Icon'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
 import PageHeader from '../components/PageHeader'
+import { formatDateTime } from '../lib/formatDate'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import SearchToolbar from '../components/SearchToolbar'
@@ -371,7 +372,7 @@ export default function Payments() {
                       <StatusBadge status={p.status} />
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap text-secondary text-[11px]">
-                      {p.createdAt ? new Date(p.createdAt).toLocaleString('en-IN') : '—'}
+                      {p.createdAt ? formatDateTime(new Date(p.createdAt)) : '—'}
                     </td>
                   </tr>
                 ))}
@@ -391,6 +392,7 @@ export default function Payments() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                aria-label="Previous page"
                 disabled={pagination.page <= 1}
                 onClick={() => fetchPayments(pagination.page - 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -402,6 +404,7 @@ export default function Payments() {
               </span>
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={pagination.page >= totalPages}
                 onClick={() => fetchPayments(pagination.page + 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"

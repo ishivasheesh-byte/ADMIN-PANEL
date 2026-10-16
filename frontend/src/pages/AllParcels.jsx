@@ -362,7 +362,7 @@ export default function AllParcels({ defaultTab = null }) {
               <tbody className="divide-y divide-outline-variant/40">
                 {parcels.map((parcel) => {
                   const createdDate = parcel.createdAt ? new Date(parcel.createdAt) : null;
-                  const formattedDate = createdDate ? formatDateTime(createdDate, '12h-nosec', 'dd-MMM-yyyy') : '—';
+                  const formattedDate = createdDate ? formatDateTime(createdDate) : '—';
 
                   return (
                     <tr

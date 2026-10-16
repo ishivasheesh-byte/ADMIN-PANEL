@@ -5,6 +5,7 @@ import { useSocket } from '../contexts/SocketContext'
 import { useSos } from '../contexts/SosContext'
 import { useToast } from '../contexts/ToastContext'
 import PageHeader from '../components/PageHeader'
+import { formatDateTime } from '../lib/formatDate'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import SearchToolbar from '../components/SearchToolbar'
@@ -326,7 +327,7 @@ export default function SosAlerts() {
                       )}
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap text-secondary text-xs tabular-nums">
-                      {evt.createdAt ? new Date(evt.createdAt).toLocaleString('en-IN') : '—'}
+                      {evt.createdAt ? formatDateTime(new Date(evt.createdAt)) : '—'}
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">

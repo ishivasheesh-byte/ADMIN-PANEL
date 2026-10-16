@@ -305,6 +305,7 @@ export default function SupportDesk() {
               <p className="text-xs text-red-600">{error}</p>
               <button
                 type="button"
+                aria-label="Previous page"
                 onClick={fetchData}
                 className="app-button app-button-secondary px-4 py-2 text-xs font-semibold rounded-xl"
               >
@@ -403,6 +404,7 @@ export default function SupportDesk() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"

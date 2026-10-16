@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Icon from '../components/Icon'
+import PageHeader from '../components/PageHeader'
 import MapView from '../components/MapView'
 import { useSocket } from '../contexts/SocketContext'
 import { useTracking } from '../hooks/useTracking'
@@ -879,34 +880,24 @@ export default function LiveRides() {
         </aside>
       )}
 
-      {/* ── 2. Operations Control Center Header ──────────────────────────── */}
-      <header className="shrink-0 z-30 bg-surface/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-outline-variant/60 shadow-xs">
-        <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          {/* Title & Subtitle */}
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-base sm:text-lg font-bold text-on-surface tracking-tight">
-                  Live Rides
-                </h1>
-                {/* LIVE Connection Badge */}
-                <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                  connected
-                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
-                    : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20'
-                }`}>
-                  <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                  <span>{connected ? 'LIVE' : 'OFFLINE'}</span>
-                </div>
-              </div>
-              <p className="text-xs text-secondary mt-0.5">
-                Monitor active rides, drivers and routes in real time
-              </p>
-            </div>
-          </div>
-
-          {/* Operational Region & Metrics Bar */}
-          <div className="flex items-center flex-wrap gap-2.5">
+      {/* ── 2. Shared Operations Page Header ────────────────────────────── */}
+      <header className="shrink-0 z-30 border-b border-outline-variant/60 bg-surface/95 px-4 py-4 backdrop-blur-md dark:bg-gray-900/95 sm:px-6">
+        <PageHeader
+          title="Live Rides"
+          description="Monitor active rides, drivers and routes in real time."
+          icon="location_on"
+          badge={
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+              connected
+                ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                : 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+            }`}>
+              <span className={`h-2 w-2 rounded-full ${connected ? 'animate-pulse bg-emerald-500' : 'bg-amber-500'}`} />
+              {connected ? 'LIVE' : 'OFFLINE'}
+            </span>
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
             {/* Operational Region Badge */}
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface-container-low/60 border border-outline-variant/70 shrink-0">
               <Icon name="location_on" className="text-[17px] text-primary shrink-0" />
@@ -960,7 +951,8 @@ export default function LiveRides() {
               </button>
             </div>
           </div>
-        </div>
+          }
+        />
       </header>
 
       {/* ── 3. Main Split Content Area ───────────────────────────────────── */}
@@ -1887,7 +1879,7 @@ export default function LiveRides() {
                                 {item.event?.replace(/_/g, ' ') || item.title || item.status}
                               </span>
                               <span className="text-[10px] font-mono text-secondary shrink-0">
-                                {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                {item.timestamp ? formatTime(new Date(item.timestamp)) : ''}
                               </span>
                             </div>
                             {item.description && (
@@ -1914,7 +1906,7 @@ export default function LiveRides() {
                             <div className="flex items-center justify-between">
                               <span className="font-semibold text-on-surface font-mono">{log.action?.toUpperCase()}</span>
                               <span className="text-[10px] text-secondary font-mono">
-                                {log.timestamp ? new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                                {log.timestamp ? formatTime(new Date(log.timestamp)) : ''}
                               </span>
                             </div>
                             <div className="text-[11px] text-secondary">

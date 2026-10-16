@@ -9,6 +9,7 @@ import StatusBadge from '../components/StatusBadge'
 import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
+import { formatTime } from '../lib/formatDate'
 
 function timeAgo(dateString) {
   if (!dateString) return '—'
@@ -470,6 +471,7 @@ export default function RideRequests() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                aria-label="Previous page"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -481,6 +483,7 @@ export default function RideRequests() {
               </span>
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -757,7 +760,7 @@ export default function RideRequests() {
                         <span className="w-2 h-2 rounded-full bg-primary mt-1.5 shrink-0" />
                         <div>
                           <p className="font-semibold text-on-surface capitalize">{item.event || item.status}</p>
-                          <p className="text-[10px] text-secondary">{new Date(item.timestamp).toLocaleTimeString()}</p>
+                          <p className="text-[10px] text-secondary">{formatTime(new Date(item.timestamp))}</p>
                         </div>
                       </div>
                     ))}

@@ -4,6 +4,7 @@ import Icon from '../components/Icon'
 import { useSocket } from '../contexts/SocketContext'
 import { useToast } from '../contexts/ToastContext'
 import PageHeader from '../components/PageHeader'
+import { formatDateTime } from '../lib/formatDate'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import SearchToolbar from '../components/SearchToolbar'
@@ -383,7 +384,7 @@ export default function RideHistory() {
                       <StatusBadge status={r.status} />
                     </td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap text-secondary text-[11px]">
-                      {r.completedAt ? new Date(r.completedAt).toLocaleString('en-IN') : '—'}
+                      {r.completedAt ? formatDateTime(new Date(r.completedAt)) : '—'}
                     </td>
                   </tr>
                 ))}
@@ -403,6 +404,7 @@ export default function RideHistory() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                aria-label="Previous page"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"
@@ -414,6 +416,7 @@ export default function RideHistory() {
               </span>
               <button
                 type="button"
+                aria-label="Next page"
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
                 className="p-1.5 rounded-lg border border-outline-variant hover:bg-surface-container disabled:opacity-30 disabled:pointer-events-none transition-colors"

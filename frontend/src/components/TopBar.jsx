@@ -6,7 +6,7 @@ import { useSocket } from '../contexts/SocketContext'
 import { useSos } from '../contexts/SosContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { useSidebar } from '../contexts/SidebarContext'
-import { getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
+import { formatDate, formatTime, getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
 import Icon from './Icon'
 
 const TYPE_COLORS = {
@@ -166,14 +166,8 @@ export default function TopBar({ onMenuClick }) {
   }, [closeSearch])
 
   // Live clock pill formatting: [Clock Icon] 06:34 PM · Wed, 16 Sep
-  const pillTimeStr = now.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: !timeFmt?.startsWith('24h'),
-  })
-  const shortWeekday = now.toLocaleDateString('en-US', { weekday: 'short' })
-  const shortMonth = now.toLocaleDateString('en-US', { month: 'short' })
-  const pillDateStr = `${shortWeekday}, ${now.getDate()} ${shortMonth}`
+  const pillTimeStr = formatTime(now, timeFmt)
+  const pillDateStr = formatDate(now, dateFmt)
 
   // Full date, day, and timezone for hover tooltip (e.g. "Wednesday, September 16, 2026 (IST)")
   const fullDateTooltip = (() => {
@@ -268,7 +262,7 @@ export default function TopBar({ onMenuClick }) {
     { label: 'Parcel Reports', keywords: 'logistics analytics metrics export kpi', icon: 'assessment', to: '/parcels/reports' },
     { label: 'SOS Alerts', keywords: 'safety emergency critical', icon: 'emergency', to: '/sos-alerts' },
     { label: 'Customers', keywords: 'users riders', icon: 'group', to: '/customers' },
-    { label: 'Drivers', keywords: 'partners online', icon: 'female', to: '/drivers' },
+    { label: 'Drivers', keywords: 'partners online', icon: 'group', to: '/drivers' },
     { label: 'Driver Verification', keywords: 'kyc documents approval', icon: 'verified_user', to: '/driver-verification' },
     { label: 'Payments', keywords: 'finance transactions failed', icon: 'payments', to: '/payments' },
     { label: 'Wallet', keywords: 'balance earnings', icon: 'account_balance_wallet', to: '/wallet' },
@@ -379,8 +373,8 @@ export default function TopBar({ onMenuClick }) {
               setShowSearchResults(true)
             }}
             onKeyDown={handleSearchKeyDown}
-            aria-label="Search rides, drivers, orders, tickets"
-            placeholder="Search rides, drivers, orders, tickets..."
+            aria-label="Search admin pages"
+            placeholder="Search admin pages..."
             className="w-full h-10 bg-transparent pl-10 pr-12 text-[14.5px] text-on-surface placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
           />
           <div className="pointer-events-none absolute right-2.5 flex items-center gap-0.5">
@@ -420,8 +414,8 @@ export default function TopBar({ onMenuClick }) {
                 value={searchQuery}
                 onChange={(event) => handleSearchChange(event.target.value)}
                 onKeyDown={handleSearchKeyDown}
-                aria-label="Search pages, rides, and drivers"
-                placeholder="Search rides, drivers, orders, tickets..."
+                aria-label="Search admin pages"
+                placeholder="Search admin pages..."
                 className="min-w-0 flex-1 bg-transparent text-sm text-on-surface outline-none placeholder:text-secondary/75"
               />
               {searchQuery && (

@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState'
 import { PageSkeleton } from '../components/LoadingSkeleton'
 import { useSocket } from '../contexts/SocketContext'
 import api from '../lib/api'
+import { formatTime, getStoredTimeFormat } from '../lib/formatDate'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2) : '—'
@@ -23,11 +24,7 @@ function timeAgo(d) {
 
 function formatShort(d) {
   if (!d) return ''
-  return new Date(d).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  })
+  return formatTime(new Date(d), getStoredTimeFormat())
 }
 
 const CATEGORY_BADGES = {
@@ -52,7 +49,6 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [activeInfoModal, setActiveInfoModal] = useState(null) // 'carbon' | 'safety' | null
-  const [timeRange, setTimeRange] = useState('Today')
   const [hoveredChartPoint, setHoveredChartPoint] = useState(null)
   const abortRef = useRef(null)
 
@@ -141,6 +137,7 @@ export default function Dashboard() {
     ongoingRides = [],
     womenSafety: ws = {},
     carbonEmissions: ce = {},
+    weeklyChart = {},
   } = data
 
   // Synchronized operational metric variables
@@ -149,11 +146,12 @@ export default function Dashboard() {
   const acceptedRides = Number(rb.accepted ?? 0)
   const completedRides = Number(kpis.todayCompleted ?? rb.completed ?? 0)
   const cancelledRides = Number(kpis.todayCancelled ?? rb.cancelled ?? 0)
+  const onlineDrivers = Number(kpis.liveOnline ?? kpis.onlineDrivers ?? 0)
 
   const pendingCount =
-    (vs.waitingReview || kpis.docPending || 0) +
-    (ts.open || 0) +
-    (kpis.activeSos || 0) +
+    Number(vs.waitingReview ?? kpis.docPending ?? 0) +
+    Number(ts.open ?? 0) +
+    Number(kpis.activeSos ?? 0) +
     bookedRides
 
   const totalDispatched = bookedRides + acceptedRides + inProgressRides + completedRides
@@ -178,31 +176,36 @@ export default function Dashboard() {
     return acc
   }, [])
 
-  // Chart time slots and multi-metric wave data
-  const chartPoints = [
-    { time: '12 AM', completed: 18, inProgress: 8, requested: 24 },
-    { time: '4 AM', completed: 12, inProgress: 4, requested: 15 },
-    { time: '8 AM', completed: 140, inProgress: 42, requested: 180 },
-    { time: '12 PM', completed: 210, inProgress: 64, requested: 240 },
-    { time: '4 PM', completed: 280, inProgress: 78, requested: 290 },
-    { time: '8 PM', completed: 330, inProgress: 96, requested: 340 },
-    { time: '12 AM', completed: 95, inProgress: 28, requested: 110 },
-  ]
+  const chartPoints = (weeklyChart.days || []).map((day, index) => ({
+    time: day,
+    bookings: Number(weeklyChart.bookings?.[index] ?? 0),
+    completed: Number(weeklyChart.completed?.[index] ?? 0),
+    cancelled: Number(weeklyChart.cancelled?.[index] ?? 0),
+  }))
+  const weeklyBookings = chartPoints.reduce((sum, point) => sum + point.bookings, 0)
+  const weeklyCompleted = chartPoints.reduce((sum, point) => sum + point.completed, 0)
+  const weeklyCancelled = chartPoints.reduce((sum, point) => sum + point.cancelled, 0)
+  const weeklyCompletionRate = weeklyBookings > 0 ? Math.round((weeklyCompleted / weeklyBookings) * 100) : null
+  const chartMax = Math.max(1, ...chartPoints.flatMap((point) => [point.bookings, point.completed, point.cancelled]))
+  const chartCoordinates = (key) => chartPoints.map((point, index) => {
+    const x = chartPoints.length > 1 ? (index / (chartPoints.length - 1)) * 540 : 270
+    const y = 180 - (point[key] / chartMax) * 140
+    return [x, y]
+  })
+  const chartPolyline = (key) => chartCoordinates(key).map(([x, y]) => `${x},${y}`).join(' ')
+  const chartArea = (key) => {
+    const points = chartCoordinates(key)
+    return points.length ? `${chartPolyline(key)} 540,180 0,180` : ''
+  }
 
   return (
     <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-[1720px] mx-auto space-y-6">
-      {/* ── Page Header ────────────────────────────────────────── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-1">
-        <div>
-          <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-            Operations Dashboard
-          </h1>
-          <p className="mt-1 text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 font-normal leading-relaxed">
-            Real-time overview of logistics, drivers, and system performance
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-center">
+      <PageHeader
+        title="Operations Dashboard"
+        description="Real-time overview of logistics, drivers, and system performance."
+        icon="dashboard"
+        actions={
+          <>
           <button
             onClick={() => {
               setLoading(true)
@@ -222,26 +225,27 @@ export default function Dashboard() {
             <Icon name="location_on" size={18} />
             <span>Open Live Map</span>
           </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* ── Top 4 Operational KPI Cards ────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
         <StatCard
           label="ACTIVE RIDES"
-          value={inProgressRides || 128}
-          sub="↑ 15 vs yesterday"
+          value={inProgressRides}
+          sub="Currently in progress"
           icon="directions_bike"
           iconBg="bg-indigo-50/80 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400"
           live={true}
           onClick={() => navigate('/live-rides')}
           footer={[
-            { label: 'Assigned', val: acceptedRides || 96 },
-            { label: 'En-Route', val: inProgressRides || 24 },
+            { label: 'Assigned', val: acceptedRides },
+            { label: 'En-Route', val: inProgressRides },
             {
               label: 'SOS',
-              val: kpis.activeSos || 6,
-              valColor: (kpis.activeSos || 6) > 0 ? 'text-red-600 font-bold' : 'text-slate-800 dark:text-slate-200',
+              val: Number(kpis.activeSos ?? 0),
+              valColor: Number(kpis.activeSos ?? 0) > 0 ? 'text-red-600 font-bold' : 'text-slate-800 dark:text-slate-200',
             },
           ]}
           info="Live active rides currently in transit across the platform.\n\nAssigned: Driver accepted, en route to pickup.\nEn-Route: In transit with passenger."
@@ -249,38 +253,38 @@ export default function Dashboard() {
 
         <StatCard
           label="AVAILABLE DRIVERS"
-          value={kpis.onlineDrivers || 340}
-          sub={`${kpis.totalDrivers > 0 ? Math.round(((kpis.onlineDrivers || 340) / kpis.totalDrivers) * 100) : 78}% of total drivers`}
+          value={onlineDrivers}
+          sub={`${kpis.totalDrivers > 0 ? Math.round((onlineDrivers / kpis.totalDrivers) * 100) : 0}% of total drivers`}
           icon="group"
           iconBg="bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400"
           live={true}
           onClick={() => navigate('/drivers')}
           footer={[
-            { label: 'Online', val: kpis.onlineDrivers || 340 },
-            { label: 'Female', val: ws?.femaleDriversOnline || 68 },
-            { label: 'Utilization', val: '76%' },
+            { label: 'Online', val: onlineDrivers },
+            { label: 'Female', val: Number(ws?.femaleDriversOnline ?? 0) },
+            { label: 'Total', val: Number(kpis.totalDrivers ?? 0) },
           ]}
           info="Driver partners currently online and available to receive trip requests.\n\nFemale Drivers: Dedicated women safety drivers available for priority matching."
         />
 
         <StatCard
           label="TODAY'S REVENUE"
-          value={`₹${(kpis.todayRevenue || 124680).toLocaleString('en-IN')}`}
-          sub={`Platform Commission: ₹${(kpis.commissionToday || 12468).toLocaleString('en-IN')}`}
+          value={`₹${Number(kpis.todayRevenue ?? 0).toLocaleString('en-IN')}`}
+          sub={`Platform Commission: ₹${Number(kpis.commissionToday ?? 0).toLocaleString('en-IN')}`}
           icon="payments"
           iconBg="bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400"
           live={true}
           onClick={() => navigate('/payments')}
           footer={[
-            { label: 'Trips', val: (completedRides || 1248).toLocaleString('en-IN') },
+            { label: 'Trips', val: completedRides.toLocaleString('en-IN') },
             {
               label: 'Avg Fare',
-              val: `₹${Math.round(kpis.avgFareToday || 100)}`,
+              val: `₹${Math.round(Number(kpis.avgFareToday ?? 0))}`,
             },
             {
               label: 'Cancelled',
-              val: cancelledRides || 32,
-              valColor: (cancelledRides || 32) > 0 ? 'text-rose-500 font-semibold' : 'text-slate-800 dark:text-slate-200',
+              val: cancelledRides,
+              valColor: cancelledRides > 0 ? 'text-rose-500 font-semibold' : 'text-slate-800 dark:text-slate-200',
             },
           ]}
           info="Gross revenue generated from completed passenger trips today.\n\nCommission: Net platform earnings after driver payouts."
@@ -288,18 +292,18 @@ export default function Dashboard() {
 
         <StatCard
           label="PENDING ACTIONS"
-          value={pendingCount || 23}
+          value={pendingCount}
           sub="Items requiring admin resolution"
           badge="• Attention"
           icon="assignment"
           iconBg="bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400"
           footer={[
-            { label: 'KYC', val: vs.waitingReview || kpis.docPending || 8 },
-            { label: 'Tickets', val: ts.open || 10 },
+            { label: 'KYC', val: Number(vs.waitingReview ?? kpis.docPending ?? 0) },
+            { label: 'Tickets', val: Number(ts.open ?? 0) },
             {
               label: 'SOS',
-              val: kpis.activeSos || 5,
-              valColor: (kpis.activeSos || 5) > 0 ? 'text-red-600 font-bold' : 'text-slate-800 dark:text-slate-200',
+              val: Number(kpis.activeSos ?? 0),
+              valColor: Number(kpis.activeSos ?? 0) > 0 ? 'text-red-600 font-bold' : 'text-slate-800 dark:text-slate-200',
             },
           ]}
           info="Operational items waiting for administrator approval, response, or emergency intervention."
@@ -319,35 +323,12 @@ export default function Dashboard() {
                   Trip / Order Status Overview
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-normal">
-                  Live breakdown of all trips by current status
+                  Ride activity by day for the last seven days
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 self-start sm:self-auto">
-                {/* Segmented Filter Pills */}
-                <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-sm font-semibold">
-                  {['Today', '7D', '30D'].map((range) => (
-                    <button
-                      key={range}
-                      onClick={() => setTimeRange(range)}
-                      className={`px-3 py-1.5 rounded-md transition-all text-xs sm:text-[13px] font-semibold cursor-pointer ${
-                        timeRange === range
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs font-bold'
-                          : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {range}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  title="More chart options"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  <Icon name="more_vert" size={18} />
-                </button>
+              <div className="px-3 py-1.5 rounded-lg bg-surface-container-low text-xs font-semibold text-secondary">
+                Last 7 days
               </div>
             </div>
 
@@ -358,31 +339,11 @@ export default function Dashboard() {
                 <div className="space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-                      <span className="w-2.5 h-2.5 rounded-full bg-purple-400 shrink-0" />
-                      Requested
+                      <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0" />
+                      Booked
                     </span>
                     <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                      {bookedRides || 320}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0" />
-                      Accepted
-                    </span>
-                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                      {acceptedRides || 210}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-                      <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 shrink-0" />
-                      In Progress
-                    </span>
-                    <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                      {inProgressRides || 128}
+                      {chartPoints.reduce((sum, point) => sum + point.bookings, 0)}
                     </span>
                   </div>
 
@@ -392,7 +353,7 @@ export default function Dashboard() {
                       Completed
                     </span>
                     <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                      {completedRides || 864}
+                      {chartPoints.reduce((sum, point) => sum + point.completed, 0)}
                     </span>
                   </div>
 
@@ -402,7 +363,7 @@ export default function Dashboard() {
                       Cancelled
                     </span>
                     <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                      {cancelledRides || 42}
+                      {chartPoints.reduce((sum, point) => sum + point.cancelled, 0)}
                     </span>
                   </div>
                 </div>
@@ -410,7 +371,7 @@ export default function Dashboard() {
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-500 dark:text-slate-400">Total Trips</span>
                   <span className="font-extrabold text-sm text-slate-900 dark:text-white tabular-nums">
-                    {(totalThroughput || 1564).toLocaleString('en-IN')}
+                    {chartPoints.reduce((sum, point) => sum + point.bookings, 0).toLocaleString('en-IN')}
                   </span>
                 </div>
               </div>
@@ -456,66 +417,23 @@ export default function Dashboard() {
                           textAnchor="end"
                           className="text-[10px] sm:text-[11px] font-medium fill-slate-400 dark:fill-slate-500 tabular-nums select-none"
                         >
-                          {400 - idx * 100}
+                          {Math.round(chartMax * (4 - idx) / 4)}
                         </text>
                       </g>
                     ))}
 
-                    {/* Smooth Multi-Line Area Waves */}
-                    {/* Layer 1: Completed Area Wave */}
-                    <path
-                      d="M 0 170 C 45 160, 90 145, 135 110 C 180 75, 225 105, 270 70 C 315 35, 360 85, 405 50 C 450 15, 495 95, 540 120 L 540 180 L 0 180 Z"
-                      fill="url(#completedGrad)"
-                    />
-                    <path
-                      d="M 0 170 C 45 160, 90 145, 135 110 C 180 75, 225 105, 270 70 C 315 35, 360 85, 405 50 C 450 15, 495 95, 540 120"
-                      fill="none"
-                      stroke="#10b981"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
+                    <polygon points={chartArea('completed')} fill="url(#completedGrad)" />
+                    <polyline points={chartPolyline('completed')} fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    <polygon points={chartArea('bookings')} fill="url(#activeGrad)" />
+                    <polyline points={chartPolyline('bookings')} fill="none" stroke="#3b82f6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    <polygon points={chartArea('cancelled')} fill="url(#requestedGrad)" />
+                    <polyline points={chartPolyline('cancelled')} fill="none" stroke="#818cf8" strokeWidth="1.5" strokeDasharray="4 2" strokeLinecap="round" strokeLinejoin="round" />
 
-                    {/* Layer 2: In-Progress / Accepted Area Wave */}
-                    <path
-                      d="M 0 178 C 45 174, 90 168, 135 138 C 180 108, 225 130, 270 100 C 315 70, 360 115, 405 85 C 450 55, 495 125, 540 145 L 540 180 L 0 180 Z"
-                      fill="url(#activeGrad)"
-                    />
-                    <path
-                      d="M 0 178 C 45 174, 90 168, 135 138 C 180 108, 225 130, 270 100 C 315 70, 360 115, 405 85 C 450 55, 495 125, 540 145"
-                      fill="none"
-                      stroke="#3b82f6"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-
-                    {/* Layer 3: Requested Area Wave */}
-                    <path
-                      d="M 0 180 C 45 178, 90 174, 135 152 C 180 130, 225 145, 270 122 C 315 100, 360 135, 405 110 C 450 85, 495 145, 540 160 L 540 180 L 0 180 Z"
-                      fill="url(#requestedGrad)"
-                    />
-                    <path
-                      d="M 0 180 C 45 178, 90 174, 135 152 C 180 130, 225 145, 270 122 C 315 100, 360 135, 405 110 C 450 85, 495 145, 540 160"
-                      fill="none"
-                      stroke="#818cf8"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 2"
-                      strokeLinecap="round"
-                    />
-
-                    {/* Interactive Points on Completed wave */}
-                    {[
-                      { cx: 0, cy: 170, idx: 0 },
-                      { cx: 90, cy: 150, idx: 1 },
-                      { cx: 180, cy: 92, idx: 2 },
-                      { cx: 270, cy: 70, idx: 3 },
-                      { cx: 360, cy: 75, idx: 4 },
-                      { cx: 450, cy: 40, idx: 5 },
-                      { cx: 540, cy: 120, idx: 6 },
-                    ].map((pt) => (
+                    {chartCoordinates('completed').map(([cx, cy], idx) => (
                       <circle
-                        key={pt.idx}
-                        cx={pt.cx}
-                        cy={pt.cy}
+                        key={idx}
+                        cx={cx}
+                        cy={cy}
                         r={hoveredChartPoint === pt.idx ? 5.5 : 3.5}
                         className={`transition-all duration-200 cursor-pointer ${
                           hoveredChartPoint === pt.idx
@@ -529,7 +447,7 @@ export default function Dashboard() {
                   </svg>
 
                   {/* Interactive Tooltip on hover */}
-                  {hoveredChartPoint !== null && (
+                  {hoveredChartPoint !== null && chartPoints[hoveredChartPoint] && (
                     <div
                       className="absolute -top-3 z-20 pointer-events-none rounded-lg bg-slate-900 text-white text-[10px] p-2 shadow-lg border border-slate-700 space-y-0.5"
                       style={{
@@ -544,7 +462,7 @@ export default function Dashboard() {
                         Completed: {chartPoints[hoveredChartPoint].completed}
                       </p>
                       <p className="text-blue-400 font-semibold">
-                        Active: {chartPoints[hoveredChartPoint].inProgress}
+                        Booked: {chartPoints[hoveredChartPoint].bookings}
                       </p>
                     </div>
                   )}
@@ -565,7 +483,7 @@ export default function Dashboard() {
             <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
               <div className="flex items-center gap-1.5 shrink-0">
                 <Icon name="schedule" size={15} className="text-slate-400 shrink-0" />
-                <span>Peak hours: 8 AM – 10 AM and 6 PM – 8 PM</span>
+                <span>Weekly totals from ride records</span>
               </div>
               <div className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
@@ -583,14 +501,11 @@ export default function Dashboard() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  On-Time Delivery
+                  Weekly Completion Rate
                 </p>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
-                    94.6%
-                  </span>
-                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                    +2.3%
+                    {weeklyCompletionRate === null ? '—' : `${weeklyCompletionRate}%`}
                   </span>
                 </div>
               </div>
@@ -607,10 +522,7 @@ export default function Dashboard() {
                 </p>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
-                    {cancellationRate || 2.7}%
-                  </span>
-                  <span className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 tabular-nums">
-                    -0.6%
+                    {totalThroughput > 0 ? `${cancellationRate}%` : '—'}
                   </span>
                 </div>
               </div>
@@ -623,14 +535,11 @@ export default function Dashboard() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Avg. Response Time
+                  Weekly Bookings
                 </p>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
-                    28s
-                  </span>
-                  <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 tabular-nums">
-                    -5s
+                    {weeklyBookings.toLocaleString('en-IN')}
                   </span>
                 </div>
               </div>
@@ -643,14 +552,11 @@ export default function Dashboard() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Driver Rating
+                  Weekly Cancellations
                 </p>
                 <div className="flex items-baseline gap-1.5">
                   <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white tabular-nums">
-                    4.78
-                  </span>
-                  <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                    +0.12
+                    {weeklyCancelled.toLocaleString('en-IN')}
                   </span>
                 </div>
               </div>
@@ -676,7 +582,7 @@ export default function Dashboard() {
                   </div>
                 </div>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 font-mono-data text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                  Pilot
+                  {ce.status === 'actual' ? 'Measured' : 'Pilot estimate'}
                 </span>
               </div>
 
@@ -684,20 +590,20 @@ export default function Dashboard() {
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
                   <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Carbon Offset</span>
                   <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">
-                    {Number(ce.actualSavedKg || 124.8).toFixed(1)} <span className="text-[10px] font-bold text-slate-400">kg CO₂</span>
+                    {Number(ce.actualSavedKg ?? 0).toFixed(1)} <span className="text-[10px] font-bold text-slate-400">kg CO₂</span>
                   </p>
                   <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-                    {(Number(ce.actualSavedKg || 124.8) / 1000).toFixed(3)} tons · {ce.evCompletedTrips || 18} EV trips
+                    {(Number(ce.actualSavedKg ?? 0) / 1000).toFixed(3)} tons · {Number(ce.evCompletedTrips ?? 0)} EV trips
                   </p>
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
                   <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">Eco-Route Dispatch</span>
                   <p className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                    {Number(ce.simulatedPotentialKg || 64.3).toFixed(1)} <span className="text-[10px] font-bold text-slate-400">kg CO₂</span>
+                    {Number(ce.simulatedPotentialKg ?? 0).toFixed(1)} <span className="text-[10px] font-bold text-slate-400">kg CO₂</span>
                   </p>
                   <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-                    Across {Number(ce.totalCompletedDistanceKm || 535.6).toFixed(1)} km trips
+                    Across {Number(ce.totalCompletedDistanceKm ?? 0).toFixed(1)} km completed trips
                   </p>
                 </div>
               </div>
@@ -741,7 +647,7 @@ export default function Dashboard() {
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
                   <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block truncate">Female Drivers</span>
                   <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                    {ws.femaleDriversOnline || 1} <span className="text-[10px] text-slate-400">/ {ws.femaleDriversTotal ?? 3}</span>
+                    {Number(ws.femaleDriversOnline ?? 0)} <span className="text-[10px] text-slate-400">/ {Number(ws.femaleDriversTotal ?? 0)}</span>
                   </p>
                   <p className="text-[10px] text-emerald-600 font-semibold mt-0.5">Online Now</p>
                 </div>
@@ -749,22 +655,22 @@ export default function Dashboard() {
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
                   <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block truncate">F-to-F Rides</span>
                   <p className="text-sm sm:text-base font-extrabold text-purple-600 dark:text-purple-400 mt-0.5 tabular-nums">
-                    {ws.matchedSuccessfully || ws.femaleSafeRidesToday || 6}
+                    {Number(ws.matchedSuccessfully ?? 0)}
                   </p>
                   <p className="text-[10px] text-slate-400 mt-0.5">Completed</p>
                 </div>
 
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
-                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block truncate">Safety Rating</span>
+                  <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 block truncate">Match Rate</span>
                   <p className="text-sm sm:text-base font-extrabold text-amber-500 mt-0.5 tabular-nums flex items-center gap-0.5">
-                    ★ 4.96
+                    {Number(ws.safetyMatchRate ?? 0)}%
                   </p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">0 SOS Events</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">{Number(kpis.activeSos ?? 0)} active SOS alerts</p>
                 </div>
               </div>
 
               <div className="flex items-center justify-between pt-1 text-xs border-t border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                <span className="truncate text-[11px]">Autonomous priority queue</span>
+                <span className="truncate text-[11px]">Manual dispatch · automation planned</span>
                 <button
                   type="button"
                   onClick={() => setActiveInfoModal('safety')}
@@ -896,7 +802,7 @@ export default function Dashboard() {
                   Action Required
                 </h3>
                 <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40 tabular-nums">
-                  {pendingCount || 23}
+                  {pendingCount}
                 </span>
               </div>
               <button
@@ -913,7 +819,7 @@ export default function Dashboard() {
                 {
                   label: 'Driver Verifications',
                   desc: 'KYC documents pending review',
-                  count: vs.waitingReview || kpis.docPending || 8,
+                  count: Number(vs.waitingReview ?? kpis.docPending ?? 0),
                   to: '/driver-verification',
                   icon: 'verified_user',
                   tone: 'bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400',
@@ -922,7 +828,7 @@ export default function Dashboard() {
                 {
                   label: 'Emergency SOS',
                   desc: 'Active SOS alerts',
-                  count: kpis.activeSos || 5,
+                  count: Number(kpis.activeSos ?? 0),
                   to: '/sos-alerts',
                   icon: 'warning',
                   tone: 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
@@ -931,7 +837,7 @@ export default function Dashboard() {
                 {
                   label: 'Support Tickets',
                   desc: 'Open customer & driver tickets',
-                  count: ts.open || 10,
+                  count: Number(ts.open ?? 0),
                   to: '/support',
                   icon: 'support_agent',
                   tone: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
@@ -984,53 +890,28 @@ export default function Dashboard() {
             </div>
 
             <div className="pt-2 space-y-3.5">
-              {[
-                {
-                  title: 'Ride completed',
-                  sub: 'Trip #TRP-784512 completed',
-                  time: '2m ago',
-                  icon: 'check_circle',
-                  tone: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400',
-                },
-                {
-                  title: 'New driver registered',
-                  sub: 'Rahul Kumar completed registration',
-                  time: '8m ago',
-                  icon: 'person',
-                  tone: 'bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400',
-                },
-                {
-                  title: 'SOS alert resolved',
-                  sub: 'Trip #TRP-784498 marked safe',
-                  time: '15m ago',
-                  icon: 'shield',
-                  tone: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
-                },
-                {
-                  title: 'Payment received',
-                  sub: '₹1,240 collected for Trip #TRP-784487',
-                  time: '18m ago',
-                  icon: 'payments',
-                  tone: 'bg-purple-50 text-purple-600 dark:bg-purple-950/40 dark:text-purple-400',
-                },
-              ].map((act, i) => (
-                <div key={i} className="flex items-start gap-3 text-xs">
-                  <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${act.tone}`}>
-                    <Icon name={act.icon} size={15} />
+              {groupedActivity.slice(0, 4).length ? groupedActivity.slice(0, 4).map((act) => {
+                const category = CATEGORY_BADGES[act.type] || CATEGORY_BADGES.system
+                const activityIcon = {
+                  verification: 'verified_user', kyc: 'verified_user', ticket: 'support_agent',
+                  ride: 'local_taxi', admin: 'admin_panel_settings', payment: 'payments',
+                  finance: 'payments', safety: 'shield', sos: 'emergency', system: 'history',
+                }[act.type] || 'history'
+                return (
+                  <div key={act.key} className="flex items-start gap-3 text-xs">
+                    <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 border ${category.tone}`}>
+                      <Icon name={activityIcon} size={15} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-slate-900 dark:text-white leading-tight">{act.text}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {act.count > 1 ? `Repeated ${act.count} times · ` : ''}{category.label}
+                      </p>
+                    </div>
+                    <span className="text-[10px] text-slate-400 tabular-nums shrink-0 mt-0.5">{timeAgo(act.latestDate)}</span>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-bold text-slate-900 dark:text-white leading-tight">
-                      {act.title}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {act.sub}
-                    </p>
-                  </div>
-                  <span className="text-[10px] text-slate-400 tabular-nums shrink-0 mt-0.5">
-                    {act.time}
-                  </span>
-                </div>
-              ))}
+                )
+              }) : <EmptyState compact icon="history" title="No recent activity" description="New admin and operational events will appear here." />}
             </div>
           </section>
 
@@ -1051,32 +932,18 @@ export default function Dashboard() {
             </div>
 
             <div className="pt-2 space-y-3">
-              {[
-                { title: 'Admin user login', detail: 'admin@company.com', time: '09:45 AM' },
-                { title: 'Driver status updated', detail: 'Driver ID: DRV-5124', time: '09:42 AM' },
-                { title: 'Fare rule updated', detail: 'Peak pricing rule - Zone A', time: '09:38 AM' },
-                { title: 'New support ticket', detail: 'Ticket #TKT-8821 created', time: '09:32 AM' },
-                { title: 'SOS alert triggered', detail: 'Trip #TRP-784505', time: '09:28 AM' },
-                { title: 'System settings changed', detail: 'Auto-assign rules updated', time: '09:15 AM' },
-                { title: 'Bulk payout initiated', detail: 'Batch #PAYOUT-2105', time: '09:10 AM' },
-              ].map((trail, idx) => (
-                <div key={idx} className="flex items-start gap-2.5 text-xs">
-                  <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-mono text-[9px] font-bold uppercase tracking-wider shrink-0 mt-0.5">
-                    SYSTEM
+              {groupedActivity.slice(0, 7).length ? groupedActivity.slice(0, 7).map((trail) => (
+                <div key={trail.key} className="flex items-start gap-2.5 text-xs">
+                  <span title={trail.admin || 'System'} className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-mono text-[9px] font-bold uppercase tracking-wider shrink-0 mt-0.5 max-w-20 truncate">
+                    {trail.admin || 'SYSTEM'}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-900 dark:text-white leading-tight">
-                      {trail.title}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {trail.detail}
-                    </p>
+                    <p className="font-semibold text-slate-900 dark:text-white leading-tight">{trail.text || 'Activity recorded'}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{trail.type || 'System'}</p>
                   </div>
-                  <span className="text-[10px] text-slate-400 tabular-nums shrink-0 mt-0.5">
-                    {trail.time}
-                  </span>
+                  <span className="text-[10px] text-slate-400 tabular-nums shrink-0 mt-0.5">{timeAgo(trail.latestDate)}</span>
                 </div>
-              ))}
+              )) : <EmptyState compact icon="history" title="No audit events" description="Recorded admin activity will appear here." />}
             </div>
 
             <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 text-center">
@@ -1124,7 +991,7 @@ export default function Dashboard() {
                 <p className="font-bold text-slate-900 dark:text-white">Data Sources & Parameters:</p>
                 <ul className="list-disc pl-4 space-y-1 text-[11.5px]">
                   <li><strong className="text-slate-900 dark:text-white">Baseline:</strong> 120 grams CO₂ per km (Standard Indian urban ICE baseline).</li>
-                  <li><strong className="text-slate-900 dark:text-white">Verified Completed Trips:</strong> {ce.totalCompletedTrips || 28} trips ({Number(ce.totalCompletedDistanceKm || 535.6).toFixed(1)} km recorded).</li>
+                  <li><strong className="text-slate-900 dark:text-white">Verified Completed Trips:</strong> {Number(ce.totalCompletedTrips ?? 0)} trips ({Number(ce.totalCompletedDistanceKm ?? 0).toFixed(1)} km recorded).</li>
                   <li><strong className="text-slate-900 dark:text-white">Telemetry Status:</strong> Categorized by vehicle category (Auto, Bike, Cab). Dedicated EV tags in pilot rollout.</li>
                 </ul>
               </div>

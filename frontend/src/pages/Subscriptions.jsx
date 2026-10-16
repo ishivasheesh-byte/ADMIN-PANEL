@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import Icon from '../components/Icon'
+import PageHeader from '../components/PageHeader'
 import api from '../lib/api'
 import { customerSubscriptionService } from '../lib/customerSubscriptionService'
 import { useToast } from '../contexts/ToastContext'
+import { formatDate as formatPreferenceDate } from '../lib/formatDate'
 
 const VEHICLE_CONFIG = {
   bike: { label: 'Bike', icon: 'directions_bike', emoji: '🛵', color: 'from-emerald-500 to-teal-600', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40' },
@@ -254,14 +256,9 @@ export default function Subscriptions() {
   const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`
 
   const formatDate = (dateStr) => {
-    if (!dateStr) return '11 Sep 2026'
-    try {
-      const d = new Date(dateStr)
-      if (isNaN(d.getTime())) return '11 Sep 2026'
-      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-    } catch {
-      return '11 Sep 2026'
-    }
+    if (!dateStr) return '—'
+    const d = new Date(dateStr)
+    return Number.isNaN(d.getTime()) ? '—' : formatPreferenceDate(d)
   }
 
   const formatExpiry = (date) => {
@@ -602,112 +599,17 @@ export default function Subscriptions() {
         </div>
       )}
 
-      {/* ── Breadcrumb ─────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-        <Icon name="folder_open" size={16} className="text-slate-400 dark:text-slate-500" />
-        <span className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer">Finance</span>
-        <span className="text-slate-400 dark:text-slate-600">&gt;</span>
-        <span className="text-slate-900 dark:text-white font-bold">Subscriptions</span>
-      </div>
-
-      {/* ── Design 2: Hero Banner (Canonical Torkk Dark Brand Gradient) ──── */}
-      <div
-        className="relative overflow-hidden rounded-2xl sm:rounded-3xl p-6 sm:p-8 lg:p-9 shadow-xl border border-slate-800 text-white"
-        style={{
-          background: 'linear-gradient(135deg, #0b112c 0%, #201754 50%, #1d4ed8 100%)',
-        }}
-      >
-        {/* Ambient brand glow accents */}
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 right-10 w-80 h-80 bg-purple-500/25 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Left details */}
-          <div className="max-w-2xl space-y-3">
-            {/* Subscription Icon Badge */}
-            <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white shadow-sm">
-              <Icon name="card_membership" size={22} className="text-white" />
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-tight">
-              Subscription Plans
-            </h1>
-            <p className="text-xs sm:text-sm text-purple-100/90 font-medium leading-relaxed max-w-xl">
-              Keep your drivers active with the right plan. Manage pricing, renewals and track subscription status all in one place.
-            </p>
-
-            {/* Feature Highlights Row */}
-            <div className="flex flex-wrap items-center gap-4 sm:gap-6 pt-2 text-xs font-semibold text-white/95">
-              <div className="flex items-center gap-1.5">
-                <Icon name="schedule" size={16} className="text-blue-300" />
-                <span>Flexible Plans</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Icon name="tune" size={16} className="text-blue-300" />
-                <span>Easy Management</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Icon name="bolt" size={16} className="text-blue-300" />
-                <span>Real-time Status</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Action + 3D Pass Graphic */}
-          <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end justify-between gap-6 shrink-0">
-            {activeSegment === 'driver' && (
-              <button
-                type="button"
-                onClick={openBuyModal}
-                className="flex items-center gap-2 bg-white hover:bg-slate-100 text-slate-900 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all hover:scale-[1.02] active:scale-[0.99] cursor-pointer"
-              >
-                <Icon name="add" size={18} className="text-slate-900 font-bold" />
-                <span>Create Subscription</span>
-              </button>
-            )}
-
-            {/* 3D Glass Pass Graphic */}
-            <div className="relative shrink-0 hidden sm:block">
-              {/* Floating translucent pass card */}
-              <div className="relative w-56 sm:w-64 h-32 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl p-4 shadow-2xl border border-white/70 dark:border-slate-700/60 flex flex-col justify-between select-none">
-                {/* Floating Checkmark Badge */}
-                <div className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-[#1d4ed8] text-white flex items-center justify-center shadow-lg ring-4 ring-[#0b112c]/60">
-                  <Icon name="check" size={18} className="text-white font-black" />
-                </div>
-
-                {/* Card Top */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="brand-gradient w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-soft">
-                      <Icon name="directions_car" size={18} />
-                    </div>
-                    <div>
-                      <span className="text-[9px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400 block">TORKK PASS</span>
-                      <span className="text-xs font-black text-slate-900 dark:text-white block leading-none">DRIVER FLEET</span>
-                    </div>
-                  </div>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">ACTIVE</span>
-                </div>
-
-                {/* Card Chip & Placeholder Bars */}
-                <div className="flex items-center justify-between pt-1">
-                  <div className="w-7 h-5 rounded bg-gradient-to-tr from-amber-300 via-amber-200 to-yellow-400 border border-amber-300/60 shadow-2xs" />
-                  <div className="flex gap-1">
-                    <div className="w-10 h-1.5 rounded-full bg-blue-300/70 dark:bg-blue-600/70" />
-                    <div className="w-14 h-1.5 rounded-full bg-purple-200/70 dark:bg-purple-600/70" />
-                  </div>
-                </div>
-
-                {/* Card Bottom */}
-                <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-800">
-                  <span>● ZERO COMMISSION</span>
-                  <span className="font-mono text-primary dark:text-purple-400 font-bold">VERIFIED</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="Subscriptions"
+        description="Manage driver plans, pricing, renewals and subscription status."
+        icon="card_membership"
+        actions={activeSegment === 'driver' ? (
+          <button type="button" onClick={openBuyModal} className="app-btn-primary inline-flex items-center gap-2">
+            <Icon name="add" size={18} />
+            <span>Create Subscription</span>
+          </button>
+        ) : null}
+      />
 
       {/* ── KPI Stat Cards (4 Cards with circular icons + site app-card design) ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1242,7 +1144,7 @@ export default function Subscriptions() {
                             )}
                           </td>
                           <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400 font-medium">
-                            {new Date(s.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            {formatDate(s.startDate)}
                           </td>
                         </tr>
                       )
