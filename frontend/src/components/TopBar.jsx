@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useSocket } from '../contexts/SocketContext'
@@ -83,6 +84,41 @@ export default function TopBar({ onMenuClick }) {
   const [activeSearchIndex, setActiveSearchIndex] = useState(0)
   const searchRef = useRef(null)
   const paletteInputRef = useRef(null)
+  const modalRef = useRef(null)
+
+  const closeSearch = useCallback(() => {
+    setShowSearchResults(false)
+    setSearchQuery('')
+    setActiveSearchIndex(0)
+    searchRef.current?.blur()
+    paletteInputRef.current?.blur()
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!showSearchResults) return
+
+    const handleOutsideClick = (e) => {
+      // Do nothing if click is inside the modal card
+      if (modalRef.current && modalRef.current.contains(e.target)) {
+        return
+      }
+      // Do nothing if click is on the header search trigger itself
+      if (searchRef.current && (searchRef.current === e.target || searchRef.current.parentElement?.contains(e.target))) {
+        return
+      }
+      closeSearch()
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick, true)
+    document.addEventListener('touchstart', handleOutsideClick, true)
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick, true)
+      document.removeEventListener('touchstart', handleOutsideClick, true)
+    }
+  }, [showSearchResults, closeSearch])
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000)
@@ -122,13 +158,12 @@ export default function TopBar({ onMenuClick }) {
       }
       if (e.key === 'Escape') {
         setShowNotifPanel(false)
-        setShowSearchResults(false)
-        searchRef.current?.blur()
+        closeSearch()
       }
     }
     document.addEventListener('keydown', handler)
     return () => { document.removeEventListener('keydown', handler) }
-  }, [])
+  }, [closeSearch])
 
   // Live clock pill formatting: [Clock Icon] 06:34 PM · Wed, 16 Sep
   const pillTimeStr = now.toLocaleTimeString('en-US', {
@@ -251,8 +286,7 @@ export default function TopBar({ onMenuClick }) {
   ).slice(0, 6)
 
   const goToSearchResult = (page) => {
-    setSearchQuery('')
-    setShowSearchResults(false)
+    closeSearch()
     navigate(page.to)
   }
 
@@ -278,9 +312,7 @@ export default function TopBar({ onMenuClick }) {
       goToSearchResult(searchResults[activeSearchIndex] || searchResults[0])
     }
     if (event.key === 'Escape') {
-      setSearchQuery('')
-      setShowSearchResults(false)
-      setActiveSearchIndex(0)
+      closeSearch()
     }
   }
 
@@ -329,13 +361,23 @@ export default function TopBar({ onMenuClick }) {
 
       {/* ── Global Search Bar ── */}
       <div className="relative hidden md:flex items-center justify-center min-w-0 px-2">
-        <div className="relative flex items-center w-80 md:w-96 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow-xs focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all">
+        <div
+          onClick={() => {
+            setShowSearchResults(true)
+            paletteInputRef.current?.focus()
+          }}
+          className="relative flex items-center w-80 md:w-96 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow-xs focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all cursor-pointer"
+        >
           <Icon name="search" size={18} className="pointer-events-none absolute left-3.5 text-slate-400 w-4 h-4 shrink-0" />
           <input
             ref={searchRef}
             value={searchQuery}
             onChange={(event) => handleSearchChange(event.target.value)}
             onFocus={() => setShowSearchResults(true)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setShowSearchResults(true)
+            }}
             onKeyDown={handleSearchKeyDown}
             aria-label="Search rides, drivers, orders, tickets"
             placeholder="Search rides, drivers, orders, tickets..."
@@ -347,20 +389,31 @@ export default function TopBar({ onMenuClick }) {
         </div>
       </div>
 
-      {showSearchResults && (
+      {showSearchResults && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/55 px-4 pt-[10vh] backdrop-blur-sm"
-          onMouseDown={() => setShowSearchResults(false)}
+          className="fixed inset-0 z-[9999] flex items-start justify-center bg-slate-950/60 px-4 pt-[10vh] backdrop-blur-sm transition-opacity"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeSearch()
+            }
+          }}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeSearch()
+            }
+          }}
           role="presentation"
         >
           <div
-            className="w-full max-w-xl overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-2xl"
+            ref={modalRef}
+            className="w-full max-w-xl overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-2xl transition-all"
+            onClick={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-label="Quick navigation"
           >
-            <div className="flex items-center gap-3 border-b border-outline-variant px-4 py-3">
+            <div className="flex items-center gap-2 sm:gap-3 border-b border-outline-variant px-4 py-3">
               <Icon name="search" size={21} className="shrink-0 text-primary" />
               <input
                 ref={paletteInputRef}
@@ -371,7 +424,33 @@ export default function TopBar({ onMenuClick }) {
                 placeholder="Search rides, drivers, orders, tickets..."
                 className="min-w-0 flex-1 bg-transparent text-sm text-on-surface outline-none placeholder:text-secondary/75"
               />
-              <kbd className="hidden shrink-0 rounded-md border border-outline-variant bg-surface-container-low px-2 py-1 text-[10px] font-semibold text-secondary sm:block">ESC</kbd>
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('')
+                    setActiveSearchIndex(0)
+                    paletteInputRef.current?.focus()
+                  }}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors cursor-pointer"
+                  title="Clear text"
+                  aria-label="Clear text"
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              )}
+              <kbd className="hidden shrink-0 rounded-md border border-outline-variant bg-surface-container-low px-2 py-1 text-[10px] font-semibold text-secondary sm:block">
+                ESC
+              </kbd>
+              <button
+                type="button"
+                onClick={closeSearch}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                title="Close search (Esc)"
+                aria-label="Close search"
+              >
+                <Icon name="close" size={20} />
+              </button>
             </div>
             <div className="max-h-[min(60vh,420px)] overflow-y-auto py-2">
               <div className="px-4 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-secondary">
@@ -400,18 +479,38 @@ export default function TopBar({ onMenuClick }) {
                 <p className="px-4 py-8 text-center text-xs text-secondary">No admin pages found</p>
               )}
             </div>
-            <div className="hidden items-center justify-between border-t border-outline-variant bg-surface-container-low px-4 py-2 text-[10px] text-secondary sm:flex">
+            <div className="hidden items-center justify-between border-t border-outline-variant bg-surface-container-low px-4 py-2 text-[10px] text-secondary sm:flex select-none">
               <span>↑ ↓ to navigate · Enter to open</span>
-              <button type="button" onClick={() => { setSearchQuery(''); setActiveSearchIndex(0) }} className="hover:text-on-surface">
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('')
+                  setActiveSearchIndex(0)
+                  paletteInputRef.current?.focus()
+                }}
+                className="hover:text-on-surface transition-colors cursor-pointer"
+              >
                 Clear search
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* ── Right: action group ── */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 h-full shrink-0">
+        {/* Mobile search toggle */}
+        <button
+          type="button"
+          onClick={() => setShowSearchResults(true)}
+          className="md:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors cursor-pointer"
+          title="Search rides, drivers, orders, tickets"
+          aria-label="Search"
+        >
+          <Icon name="search" size={20} />
+        </button>
+
         {/* Date pill */}
         <div
           className="hidden xl:flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-700 dark:text-slate-300 shadow-2xs select-none"

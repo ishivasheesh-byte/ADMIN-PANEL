@@ -5,32 +5,144 @@ import { customerSubscriptionService } from '../lib/customerSubscriptionService'
 import { useToast } from '../contexts/ToastContext'
 
 const VEHICLE_CONFIG = {
-  bike: { label: 'Bike', icon: 'directions_bike', emoji: '🛵', color: 'from-emerald-500 to-teal-600', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  auto: { label: 'Auto', icon: 'electric_rickshaw', emoji: '🛺', color: 'from-amber-500 to-orange-600', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
-  cab: { label: 'Cab', icon: 'local_taxi', emoji: '🚕', color: 'from-blue-600 to-indigo-600', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
-  cab_ev: { label: 'Cab EV', icon: 'electric_car', emoji: '⚡', color: 'from-teal-500 to-emerald-600', badge: 'bg-teal-50 text-teal-700 border-teal-200' },
-  cab_xl: { label: 'Cab XL', icon: 'airport_shuttle', emoji: '🚐', color: 'from-purple-600 to-indigo-700', badge: 'bg-purple-50 text-purple-700 border-purple-200' },
+  bike: { label: 'Bike', icon: 'directions_bike', emoji: '🛵', color: 'from-emerald-500 to-teal-600', badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40' },
+  auto: { label: 'Auto', icon: 'electric_rickshaw', emoji: '🛺', color: 'from-amber-500 to-orange-600', badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200 dark:border-amber-800/40' },
+  cab: { label: 'Cab', icon: 'local_taxi', emoji: '🚕', color: 'from-blue-600 to-indigo-600', badge: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800/40' },
+  cab_ev: { label: 'Cab EV', icon: 'electric_car', emoji: '⚡', color: 'from-teal-500 to-emerald-600', badge: 'bg-teal-50 text-teal-700 dark:bg-teal-950/40 dark:text-teal-400 border-teal-200 dark:border-teal-800/40' },
+  cab_xl: { label: 'Cab XL', icon: 'airport_shuttle', emoji: '🚐', color: 'from-purple-600 to-indigo-700', badge: 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400 border-purple-200 dark:border-purple-800/40' },
 }
 
 const DEFAULT_PLANS_BY_VEHICLE = [
-  { vehicleType: 'bike', label: 'Bike', status: 'active', daily: 35, weekly: 99, monthly: 249, updatedAt: new Date().toISOString() },
-  { vehicleType: 'auto', label: 'Auto', status: 'active', daily: 49, weekly: 149, monthly: 329, updatedAt: new Date().toISOString() },
-  { vehicleType: 'cab_ev', label: 'Cab EV', status: 'active', daily: 89, weekly: 249, monthly: 579, updatedAt: new Date().toISOString() },
-  { vehicleType: 'cab', label: 'Cab', status: 'active', daily: 129, weekly: 329, monthly: 749, updatedAt: new Date().toISOString() },
-  { vehicleType: 'cab_xl', label: 'Cab XL', status: 'active', daily: 149, weekly: 499, monthly: 999, updatedAt: new Date().toISOString() },
+  { vehicleType: 'bike', label: 'Bike', status: 'active', daily: 35, weekly: 99, monthly: 249, updatedAt: '2026-09-11T10:00:00.000Z' },
+  { vehicleType: 'auto', label: 'Auto', status: 'active', daily: 49, weekly: 149, monthly: 379, updatedAt: '2026-09-11T10:00:00.000Z' },
+  { vehicleType: 'cab_ev', label: 'Cab EV', status: 'active', daily: 89, weekly: 249, monthly: 579, updatedAt: '2026-09-11T10:00:00.000Z' },
+  { vehicleType: 'cab', label: 'Cab', status: 'active', daily: 129, weekly: 329, monthly: 749, updatedAt: '2026-09-11T10:00:00.000Z' },
+  { vehicleType: 'cab_xl', label: 'Cab XL', status: 'active', daily: 149, weekly: 499, monthly: 999, updatedAt: '2026-09-11T10:00:00.000Z' },
 ]
 
+const VEHICLE_THEMES = {
+  bike: {
+    bg: 'bg-purple-50 dark:bg-purple-950/40',
+    border: 'border-purple-200/80 dark:border-purple-800/40',
+  },
+  auto: {
+    bg: 'bg-amber-50 dark:bg-amber-950/40',
+    border: 'border-amber-200/80 dark:border-amber-800/40',
+  },
+  cab_ev: {
+    bg: 'bg-rose-50 dark:bg-rose-950/40',
+    border: 'border-rose-200/80 dark:border-rose-800/40',
+  },
+  cab: {
+    bg: 'bg-blue-50 dark:bg-blue-950/40',
+    border: 'border-blue-200/80 dark:border-blue-800/40',
+  },
+  cab_xl: {
+    bg: 'bg-slate-100 dark:bg-slate-800/60',
+    border: 'border-slate-300/80 dark:border-slate-700/60',
+  },
+}
+
+// ── Custom Scalable Vehicle SVGs matching the uploaded design ──
+function BikeSvg() {
+  return (
+    <svg viewBox="0 0 48 48" className="w-8 h-8 drop-shadow-xs" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="13" cy="35" r="5.5" fill="#1e293b" />
+      <circle cx="13" cy="35" r="3.2" fill="#e2e8f0" />
+      <circle cx="35" cy="35" r="5.5" fill="#1e293b" />
+      <circle cx="35" cy="35" r="3.2" fill="#e2e8f0" />
+      <path d="M13 35h9l4-8h8l3 8" stroke="#f43f5e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M22 23h9a2 2 0 0 1 2 2v2H20v-2a2 2 0 0 1 2-2z" fill="#0f172a" />
+      <path d="M35 35l-4-19" stroke="#f43f5e" strokeWidth="3" strokeLinecap="round" />
+      <path d="M28 16h6" stroke="#0f172a" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="33" cy="17" r="1.8" fill="#fef08a" />
+      <path d="M19 28c3 0 6 3 6 7h-9c0-4 1.5-7 3-7z" fill="#f43f5e" />
+    </svg>
+  )
+}
+
+function AutoSvg() {
+  return (
+    <svg viewBox="0 0 48 48" className="w-8 h-8 drop-shadow-xs" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="13" cy="36" r="4.5" fill="#1e293b" />
+      <circle cx="13" cy="36" r="2.5" fill="#cbd5e1" />
+      <circle cx="35" cy="36" r="4.5" fill="#1e293b" />
+      <circle cx="35" cy="36" r="2.5" fill="#cbd5e1" />
+      <path d="M9 30v4a2 2 0 0 0 2 2h26a2 2 0 0 0 2-2v-5l-4-7H14l-5 8z" fill="#15803d" />
+      <path d="M11 22l3-8a3 3 0 0 1 2.8-2h14.4a3 3 0 0 1 2.8 2l3 8H11z" fill="#eab308" />
+      <path d="M14 22l2.5-7h15l2.5 7H14z" fill="#38bdf8" fillOpacity="0.85" />
+      <circle cx="9" cy="31" r="1.8" fill="#fef08a" />
+    </svg>
+  )
+}
+
+function CabEvSvg() {
+  return (
+    <svg viewBox="0 0 48 48" className="w-8 h-8 drop-shadow-xs" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="13" cy="35" r="5" fill="#1e293b" />
+      <circle cx="13" cy="35" r="3" fill="#cbd5e1" />
+      <circle cx="35" cy="35" r="5" fill="#1e293b" />
+      <circle cx="35" cy="35" r="3" fill="#cbd5e1" />
+      <path d="M6 31c0-2 1-3.5 3-4l6-2 5-9a3 3 0 0 1 2.6-1.5h11a3 3 0 0 1 2.7 1.7l4.5 8.8h3.2c2 0 3 1.5 3 3.5v4c0 1.2-.8 2.2-2 2.5H8a2.5 2.5 0 0 1-2-3v-1z" fill="#ef4444" />
+      <path d="M21 16.5h6v7h-7l1-7zM29 16.5h4.2l3.3 7H29v-7z" fill="#e0f2fe" />
+      <circle cx="24" cy="31" r="3.5" fill="#10b981" />
+      <path d="M24.5 29l-1.5 2h1.5l-.5 2 2-2.5h-1.5z" fill="#ffffff" />
+      <path d="M41 29h2v2h-2z" fill="#fef08a" />
+    </svg>
+  )
+}
+
+function CabSvg() {
+  return (
+    <svg viewBox="0 0 48 48" className="w-8 h-8 drop-shadow-xs" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="13" cy="35" r="5" fill="#1e293b" />
+      <circle cx="13" cy="35" r="3" fill="#cbd5e1" />
+      <circle cx="35" cy="35" r="5" fill="#1e293b" />
+      <circle cx="35" cy="35" r="3" fill="#cbd5e1" />
+      <path d="M6 31c0-2 1-3.5 3-4l6-2 5-9a3 3 0 0 1 2.6-1.5h10.8a3 3 0 0 1 2.7 1.7l4.7 8.8h3.2c2 0 3 1.5 3 3.5v4c0 1.2-.8 2.2-2 2.5H8a2.5 2.5 0 0 1-2-3v-1z" fill="#2563eb" />
+      <path d="M21 16.5h6v7h-7l1-7zM29 16.5h4.2l3.3 7H29v-7z" fill="#dbeafe" />
+      <rect x="23" y="12" width="6" height="2.5" rx="1" fill="#facc15" />
+      <path d="M41 29h2v2h-2z" fill="#fef08a" />
+    </svg>
+  )
+}
+
+function CabXlSvg() {
+  return (
+    <svg viewBox="0 0 48 48" className="w-8 h-8 drop-shadow-xs" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="13" cy="35" r="5.5" fill="#1e293b" />
+      <circle cx="13" cy="35" r="3.2" fill="#cbd5e1" />
+      <circle cx="35" cy="35" r="5.5" fill="#1e293b" />
+      <circle cx="35" cy="35" r="3.2" fill="#cbd5e1" />
+      <path d="M5 31c0-2 1-3.5 3-4l5-2 3-10a3 3 0 0 1 2.8-2h17.4a3 3 0 0 1 2.8 2.2l3 9.8h2c2 0 3 1.5 3 3.5v4.5c0 1.2-.8 2-2 2H8a2.5 2.5 0 0 1-2-2.5v-1.5z" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
+      <path d="M17 15h6v8h-7.5l1.5-8zM25 15h6v8h-6v-8zM33 15h3.5l2.5 8H33v-8z" fill="#64748b" fillOpacity="0.75" />
+      <path d="M16 13h20" stroke="#475569" strokeWidth="2" strokeLinecap="round" />
+      <path d="M41 29h2v2h-2z" fill="#fef08a" />
+    </svg>
+  )
+}
+
+function VehicleGraphic({ vehicleType }) {
+  const v = (vehicleType || '').toLowerCase()
+  if (v === 'bike') return <BikeSvg />
+  if (v === 'auto') return <AutoSvg />
+  if (v === 'cab_ev') return <CabEvSvg />
+  if (v === 'cab') return <CabSvg />
+  if (v === 'cab_xl') return <CabXlSvg />
+  return <Icon name="directions_car" size={28} className="text-primary" />
+}
+
 const STATUS_STYLE = {
-  active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  expired: 'bg-amber-50 text-amber-700 border-amber-200',
-  cancelled: 'bg-gray-100 text-gray-600 border-gray-200',
-  pending: 'bg-blue-50 text-blue-700 border-blue-200',
+  active: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40',
+  expired: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border-amber-200 dark:border-amber-800/40',
+  cancelled: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700',
+  pending: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800/40',
 }
 
 const PLAN_TYPE_BADGE = {
-  daily: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-  weekly: 'bg-blue-50 text-blue-700 border-blue-200',
-  monthly: 'bg-purple-50 text-purple-700 border-purple-200',
+  daily: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-400 border-cyan-200 dark:border-cyan-800/40',
+  weekly: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border-blue-200 dark:border-blue-800/40',
+  monthly: 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400 border-purple-200 dark:border-purple-800/40',
 }
 
 const PLAN_BENEFITS = [
@@ -47,6 +159,9 @@ export default function Subscriptions() {
   const [loading, setLoading] = useState(true)
   const [plansLoading, setPlansLoading] = useState(true)
   const [rawPlanCatalog, setRawPlanCatalog] = useState([])
+
+  // View Mode: 'cards' (Design 2: Hero Banner + Plan Cards) vs 'table' (Design 4: Full Width Table Style)
+  const [viewMode, setViewMode] = useState('cards')
 
   // Filters for All Subscriptions table
   const [filter, setFilter] = useState('all')
@@ -153,11 +268,11 @@ export default function Subscriptions() {
     const d = new Date(date)
     const now = new Date()
     const diffMs = d - now
-    if (diffMs < 0) return { text: 'Expired', color: 'text-red-600 bg-red-50 border-red-200' }
+    if (diffMs < 0) return { text: 'Expired', color: 'text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/40' }
     const hours = Math.floor(diffMs / 3600000)
-    if (hours < 24) return { text: `${hours}h left`, color: 'text-amber-600 bg-amber-50 border-amber-200' }
+    if (hours < 24) return { text: `${hours}h left`, color: 'text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/40' }
     const days = Math.floor(hours / 24)
-    return { text: `${days}d left`, color: 'text-emerald-600 bg-emerald-50 border-emerald-200' }
+    return { text: `${days}d left`, color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40' }
   }
 
   // ── Fetch Dynamic Plans Catalog ──────────────────────────────
@@ -472,80 +587,129 @@ export default function Subscriptions() {
   }
 
   return (
-    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
+    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed top-6 right-6 z-[80] px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-bold transition-all border ${
+          className={`fixed top-6 right-6 left-6 sm:left-auto max-w-[calc(100vw-3rem)] z-[80] px-5 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs font-bold transition-all border ${
             toast.type === 'error'
-              ? 'bg-red-50 text-red-700 border-red-200 shadow-red-100'
-              : 'bg-emerald-50 text-emerald-800 border-emerald-200 shadow-emerald-100'
+              ? 'bg-rose-600 text-white border-rose-500 shadow-rose-950/20'
+              : 'bg-emerald-600 text-white border-emerald-500 shadow-emerald-950/20'
           }`}
         >
-          <Icon name={toast.type === 'error' ? 'error' : 'check_circle'} className="text-[18px]" />
+          <Icon name={toast.type === 'error' ? 'error' : 'check_circle'} size={18} />
           <span>{toast.msg}</span>
         </div>
       )}
 
-      {/* ── 1. Page Header ────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-gray-200/80">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
-            <span>Workspace</span>
-            <span>&gt;</span>
-            <span className="text-primary font-bold">Subscriptions</span>
+      {/* ── Breadcrumb ─────────────────────────────────────────────────── */}
+      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <Icon name="folder_open" size={16} className="text-slate-400 dark:text-slate-500" />
+        <span className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer">Finance</span>
+        <span className="text-slate-400 dark:text-slate-600">&gt;</span>
+        <span className="text-slate-900 dark:text-white font-bold">Subscriptions</span>
+      </div>
+
+      {/* ── Design 2: Hero Banner (Canonical Torkk Dark Brand Gradient) ──── */}
+      <div
+        className="relative overflow-hidden rounded-2xl sm:rounded-3xl p-6 sm:p-8 lg:p-9 shadow-xl border border-slate-800 text-white"
+        style={{
+          background: 'linear-gradient(135deg, #0b112c 0%, #201754 50%, #1d4ed8 100%)',
+        }}
+      >
+        {/* Ambient brand glow accents */}
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-blue-500/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-10 right-10 w-80 h-80 bg-purple-500/25 rounded-full blur-3xl pointer-events-none" />
+
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          {/* Left details */}
+          <div className="max-w-2xl space-y-3">
+            {/* Subscription Icon Badge */}
+            <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white shadow-sm">
+              <Icon name="card_membership" size={22} className="text-white" />
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-tight">
+              Subscription Plans
+            </h1>
+            <p className="text-xs sm:text-sm text-purple-100/90 font-medium leading-relaxed max-w-xl">
+              Keep your drivers active with the right plan. Manage pricing, renewals and track subscription status all in one place.
+            </p>
+
+            {/* Feature Highlights Row */}
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6 pt-2 text-xs font-semibold text-white/95">
+              <div className="flex items-center gap-1.5">
+                <Icon name="schedule" size={16} className="text-blue-300" />
+                <span>Flexible Plans</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Icon name="tune" size={16} className="text-blue-300" />
+                <span>Easy Management</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Icon name="bolt" size={16} className="text-blue-300" />
+                <span>Real-time Status</span>
+              </div>
+            </div>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Subscriptions</h1>
-          <p className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5">
-            Manage driver subscription plans, pricing, renewals and subscription status.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {activeSegment === 'driver' && (
-            <button
-              onClick={openBuyModal}
-              className="flex items-center gap-2 bg-[#170338] hover:bg-[#2d0966] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all"
-            >
-              <Icon name="add_card" className="text-[18px]" />
-              <span>+ Create Subscription</span>
-            </button>
-          )}
+
+          {/* Right Action + 3D Pass Graphic */}
+          <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end justify-between gap-6 shrink-0">
+            {activeSegment === 'driver' && (
+              <button
+                type="button"
+                onClick={openBuyModal}
+                className="flex items-center gap-2 bg-white hover:bg-slate-100 text-slate-900 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all hover:scale-[1.02] active:scale-[0.99] cursor-pointer"
+              >
+                <Icon name="add" size={18} className="text-slate-900 font-bold" />
+                <span>Create Subscription</span>
+              </button>
+            )}
+
+            {/* 3D Glass Pass Graphic */}
+            <div className="relative shrink-0 hidden sm:block">
+              {/* Floating translucent pass card */}
+              <div className="relative w-56 sm:w-64 h-32 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-2xl p-4 shadow-2xl border border-white/70 dark:border-slate-700/60 flex flex-col justify-between select-none">
+                {/* Floating Checkmark Badge */}
+                <div className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-[#1d4ed8] text-white flex items-center justify-center shadow-lg ring-4 ring-[#0b112c]/60">
+                  <Icon name="check" size={18} className="text-white font-black" />
+                </div>
+
+                {/* Card Top */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="brand-gradient w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-soft">
+                      <Icon name="directions_car" size={18} />
+                    </div>
+                    <div>
+                      <span className="text-[9px] font-extrabold uppercase tracking-widest text-slate-500 dark:text-slate-400 block">TORKK PASS</span>
+                      <span className="text-xs font-black text-slate-900 dark:text-white block leading-none">DRIVER FLEET</span>
+                    </div>
+                  </div>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">ACTIVE</span>
+                </div>
+
+                {/* Card Chip & Placeholder Bars */}
+                <div className="flex items-center justify-between pt-1">
+                  <div className="w-7 h-5 rounded bg-gradient-to-tr from-amber-300 via-amber-200 to-yellow-400 border border-amber-300/60 shadow-2xs" />
+                  <div className="flex gap-1">
+                    <div className="w-10 h-1.5 rounded-full bg-blue-300/70 dark:bg-blue-600/70" />
+                    <div className="w-14 h-1.5 rounded-full bg-purple-200/70 dark:bg-purple-600/70" />
+                  </div>
+                </div>
+
+                {/* Card Bottom */}
+                <div className="flex items-center justify-between text-[9px] font-semibold text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-800">
+                  <span>● ZERO COMMISSION</span>
+                  <span className="font-mono text-primary dark:text-purple-400 font-bold">VERIFIED</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Segment Selector: Driver Fleet vs Customer Commute */}
-      <div className="flex items-center gap-2 p-1.5 bg-surface-container-low rounded-2xl border border-outline-variant/60 w-fit">
-        <button
-          type="button"
-          onClick={() => setActiveSegment('driver')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-            activeSegment === 'driver'
-              ? 'bg-surface text-on-surface shadow-soft'
-              : 'text-secondary hover:text-on-surface'
-          }`}
-        >
-          <Icon name="local_taxi" size={17} className={activeSegment === 'driver' ? 'text-primary' : 'text-secondary'} />
-          <span>Driver Fleet Passes</span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-semibold">Live API</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSegment('customer')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-            activeSegment === 'customer'
-              ? 'bg-surface text-on-surface shadow-soft'
-              : 'text-secondary hover:text-on-surface'
-          }`}
-        >
-          <Icon name="person" size={17} className={activeSegment === 'customer' ? 'text-primary' : 'text-secondary'} />
-          <span>Customer Commute Passes</span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 font-semibold">Pilot / Rollout</span>
-        </button>
-      </div>
-
-      {activeSegment === 'driver' && (
-        <>
-{/* ── 2. Summary Section: 4 Compact KPI Cards ──────────────────── */}
+      {/* ── KPI Stat Cards (4 Cards with circular icons + site app-card design) ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
@@ -554,10 +718,8 @@ export default function Subscriptions() {
             value: stats?.active || 0,
             sub: 'Commission-free drivers',
             icon: 'check_circle',
-            accent: 'emerald',
-            badgeBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
-            borderLeft: 'border-l-emerald-500',
-            info: 'Total drivers currently possessing an active subscription plan. During active status, the platform waives the commission fee and provides priority dispatch.',
+            iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40',
+            info: 'Total drivers currently possessing an active subscription plan. Platform commission fee is 0% during active validity.',
           },
           {
             key: 'expired',
@@ -565,10 +727,8 @@ export default function Subscriptions() {
             value: stats?.expired || 0,
             sub: 'Pending renewal access',
             icon: 'schedule',
-            accent: 'amber',
-            badgeBg: 'bg-amber-50 text-amber-600 border-amber-100',
-            borderLeft: 'border-l-amber-500',
-            info: 'Subscriptions that reached their validity expiration date. These drivers transition back to the default per-ride commission rate until renewed.',
+            iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/40',
+            info: 'Subscriptions that reached their validity expiration date. These drivers transition back to standard commission rates.',
           },
           {
             key: 'revenue',
@@ -576,50 +736,49 @@ export default function Subscriptions() {
             value: fmt(stats?.totalRevenue),
             sub: 'Gross subscription fees',
             icon: 'payments',
-            accent: 'purple',
-            badgeBg: 'bg-purple-50 text-purple-700 border-purple-100',
-            borderLeft: 'border-l-purple-600',
+            iconBg: 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/40',
             info: 'Cumulative gross revenue earned across all purchased driver subscription plans (active and expired).',
           },
           {
             key: 'cancelled',
             label: 'Cancelled',
             value: stats?.cancelled || 0,
-            sub: 'Revoked access',
+            sub: 'Cancelled access',
             icon: 'cancel',
-            accent: 'rose',
-            badgeBg: 'bg-rose-50 text-rose-600 border-rose-100',
-            borderLeft: 'border-l-rose-500',
-            info: 'Subscriptions terminated manually by an administrator or through customer support dispute resolution. Non-refundable.',
+            iconBg: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/40',
+            info: 'Subscriptions terminated manually by an administrator or customer support dispute resolution.',
           },
         ].map((card) => (
           <div
             key={card.key}
             onClick={() => setInfoCard(infoCard === card.key ? null : card.key)}
-            className={`relative bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm hover:shadow-md transition-all cursor-pointer border-l-4 ${card.borderLeft}`}
+            className="app-card app-card-interactive p-4 sm:p-5 relative flex flex-col justify-between cursor-pointer"
           >
-            <div className="flex items-center justify-between mb-2">
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center border ${card.badgeBg}`}>
-                <Icon name={card.icon} className="text-[18px]" />
+            <div className="flex items-start justify-between">
+              <div className={`w-9 h-9 rounded-full flex items-center justify-center ${card.iconBg}`}>
+                <Icon name={card.icon} size={20} />
               </div>
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation()
                   setInfoCard(infoCard === card.key ? null : card.key)
                 }}
-                className="w-5 h-5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 text-[11px] font-bold flex items-center justify-center transition-colors"
+                className="w-5 h-5 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-[11px] font-bold flex items-center justify-center transition-colors"
                 title="View metric details"
               >
                 i
               </button>
             </div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{card.label}</p>
-            <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{card.value}</p>
-            <p className="text-[11px] text-gray-500 font-medium mt-0.5">{card.sub}</p>
+            <div className="mt-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{card.label}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">{card.value}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">{card.sub}</p>
+            </div>
 
             {infoCard === card.key && (
               <div
-                className="mt-3 p-2.5 rounded-lg bg-gray-50 border border-gray-200 text-[11px] text-gray-600 leading-relaxed"
+                className="mt-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 leading-relaxed"
                 onClick={(e) => e.stopPropagation()}
               >
                 {card.info}
@@ -629,440 +788,566 @@ export default function Subscriptions() {
         ))}
       </div>
 
-      {/* ── 3. Plan Management Section ─────────────────────────────────── */}
-      <section className="bg-white border border-gray-200/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
-        {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-purple-600" />
-              <h2 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">Subscription Plans</h2>
-            </div>
-            <p className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5">
-              Manage pricing and billing plans for each vehicle category.
-            </p>
-          </div>
-          <button
-            onClick={() =>
-              setCreatePlanModal({
-                open: true,
-                vehicleType: '',
-                label: '',
-                status: 'active',
-                dailyPrice: '',
-                weeklyPrice: '',
-                monthlyPrice: '',
-                errors: {},
-                saving: false,
-              })
-            }
-            className="flex items-center gap-1.5 self-start sm:self-auto bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors"
-          >
-            <Icon name="add" className="text-[16px]" />
-            <span>+ Create Plan</span>
-          </button>
-        </div>
+      {/* ── Segment Selector: Driver Fleet vs Customer Commute ─────────── */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setActiveSegment('driver')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            activeSegment === 'driver'
+              ? 'brand-gradient text-white shadow-soft brand-glow'
+              : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700'
+          }`}
+        >
+          <Icon name="local_taxi" size={17} className={activeSegment === 'driver' ? 'text-white' : 'text-slate-400'} />
+          <span>Driver Fleet Passes</span>
+          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+            activeSegment === 'driver' ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-400/30' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400'
+          }`}>
+            Live API
+          </span>
+        </button>
 
-        {/* Plan Filter Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-gray-50/70 p-2.5 rounded-xl border border-gray-200/60">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-            {/* Search */}
-            <div className="relative flex-1 min-w-[180px] max-w-xs">
-              <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-[16px]" />
-              <input
-                type="text"
-                value={planSearch}
-                onChange={(e) => setPlanSearch(e.target.value)}
-                placeholder="Search plans by category..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-800 placeholder-gray-400"
-              />
-            </div>
-
-            {/* Vehicle Type Filter */}
-            <select
-              value={planVehicleFilter}
-              onChange={(e) => setPlanVehicleFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-700 font-semibold"
-            >
-              <option value="all">All Vehicle Types</option>
-              {plansByVehicle.map((v) => (
-                <option key={v.vehicleType} value={v.vehicleType}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-
-            {/* Status Filter */}
-            <select
-              value={planStatusFilter}
-              onChange={(e) => setPlanStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-700 font-semibold"
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active Only</option>
-              <option value="inactive">Inactive Only</option>
-            </select>
-          </div>
-
-          <div className="text-[11px] font-bold text-gray-500">
-            Showing <span className="text-purple-700 font-black">{filteredPlans.length}</span> of {plansByVehicle.length} categories
-          </div>
-        </div>
-
-        {/* Plan Cards Grid */}
-        {plansLoading ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-gray-400">
-            <div className="w-7 h-7 border-2 border-purple-600 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs font-bold">Loading plans catalog...</span>
-          </div>
-        ) : filteredPlans.length === 0 ? (
-          <div className="py-10 text-center text-gray-400 bg-gray-50/50 rounded-xl border border-dashed border-gray-200">
-            <Icon name="search_off" className="text-[28px] mx-auto mb-1 text-gray-300" />
-            <p className="text-xs font-bold">No subscription plans matching your filter</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-            {filteredPlans.map((plan) => {
-              const cfg = VEHICLE_CONFIG[plan.vehicleType] || {
-                label: plan.label || plan.vehicleType.toUpperCase(),
-                icon: 'directions_car',
-                emoji: '🚗',
-                color: 'from-purple-600 to-indigo-600',
-                badge: 'bg-purple-50 text-purple-700 border-purple-200',
-              }
-              const isActive = plan.status !== 'inactive'
-
-              return (
-                <div
-                  key={plan.vehicleType}
-                  className="bg-white rounded-xl border border-gray-200/90 shadow-sm hover:shadow-md hover:border-purple-200 transition-all flex flex-col justify-between overflow-hidden group"
-                >
-                  {/* Top Bar / Header */}
-                  <div>
-                    <div className="p-3.5 border-b border-gray-100 bg-gradient-to-r from-gray-50 to-white flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-lg" role="img" aria-label={cfg.label}>
-                          {cfg.emoji}
-                        </span>
-                        <div>
-                          <h4 className="text-sm font-black text-gray-900 tracking-tight leading-none uppercase">
-                            {plan.label || cfg.label}
-                          </h4>
-                          <span className="text-[10px] font-medium text-gray-400">Subscription Plan</span>
-                        </div>
-                      </div>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          isActive
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-gray-100 text-gray-500 border-gray-200'
-                        }`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-gray-400'}`} />
-                        {isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
-
-                    {/* Pricing Tiers Table */}
-                    <div className="p-3.5 space-y-2">
-                      <div className="flex items-center justify-between py-1 border-b border-gray-100">
-                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Daily</span>
-                        <span className="font-mono-data text-sm font-black text-gray-900">{fmt(plan.daily)}</span>
-                      </div>
-                      <div className="flex items-center justify-between py-1 border-b border-gray-100">
-                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Weekly</span>
-                        <span className="font-mono-data text-sm font-black text-gray-900">{fmt(plan.weekly)}</span>
-                      </div>
-                      <div className="flex items-center justify-between py-1">
-                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Monthly</span>
-                        <span className="font-mono-data text-sm font-black text-purple-700">{fmt(plan.monthly)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card Footer */}
-                  <div className="p-3.5 pt-2 bg-gray-50/70 border-t border-gray-100 flex flex-col gap-2">
-                    <div className="flex items-center justify-between text-[10px] text-gray-400 font-medium">
-                      <span>Updated:</span>
-                      <span className="font-bold text-gray-600">{formatDate(plan.updatedAt)}</span>
-                    </div>
-                    <button
-                      onClick={() => handleOpenEditPlan(plan)}
-                      className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-white hover:bg-purple-50 text-gray-700 hover:text-purple-800 border border-gray-200 hover:border-purple-300 rounded-lg text-xs font-bold transition-all shadow-2xs"
-                    >
-                      <Icon name="edit" className="text-[14px]" />
-                      <span>Edit Plan</span>
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* ── 4. Plan Benefits Card ─────────────────────────────────────── */}
-      <div className="bg-gradient-to-r from-purple-900 via-indigo-950 to-[#170338] text-white p-5 rounded-2xl shadow-sm">
-        <div className="flex items-center justify-between mb-3 border-b border-white/10 pb-2">
-          <div className="flex items-center gap-2">
-            <Icon name="verified" className="text-amber-400 text-[20px]" />
-            <h3 className="text-sm font-black tracking-wide text-white uppercase">Driver Plan Benefits</h3>
-          </div>
-          <span className="text-[10px] font-bold bg-white/10 text-white/80 px-2 py-0.5 rounded-full">Included in all plans</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {PLAN_BENEFITS.map((b, i) => (
-            <div key={i} className="flex items-start gap-2 bg-white/5 rounded-xl p-2.5 border border-white/5">
-              <div className="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">
-                <Icon name={b.icon} className="text-[14px]" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white truncate">{b.label}</p>
-                <p className="text-[10px] text-white/60 leading-tight">{b.desc}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => setActiveSegment('customer')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+            activeSegment === 'customer'
+              ? 'brand-gradient text-white shadow-soft brand-glow'
+              : 'bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700'
+          }`}
+        >
+          <Icon name="person" size={17} className={activeSegment === 'customer' ? 'text-white' : 'text-slate-400'} />
+          <span>Customer Commute Passes</span>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 font-bold border border-amber-200/60 dark:border-amber-800/40">
+            Pilot / Rollout
+          </span>
+        </button>
       </div>
 
-      {/* ── 5. Driver Subscriptions Table ─────────────────────────────── */}
-      <section className="bg-white border border-gray-200/80 rounded-2xl shadow-sm overflow-hidden space-y-0">
-        {/* Table Header & Controls */}
-        <div className="p-4 sm:p-5 border-b border-gray-200/80 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-black text-gray-900 tracking-tight">Driver Subscriptions</h3>
-            <p className="text-xs text-gray-500 font-medium">History and active status of all enrolled drivers.</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Search */}
-            <div className="relative">
-              <Icon name="search" className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-[16px]" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search driver by name, phone..."
-                className="pl-8 pr-3 py-1.5 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 w-44 sm:w-56"
-              />
+      {/* ── Driver Fleet Segment View ──────────────────────────────────── */}
+      {activeSegment === 'driver' && (
+        <>
+          {/* Section: Available Driver Plans Header + Filters */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-2">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">Available Driver Plans</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Choose from different vehicle categories and manage your subscriptions.</p>
             </div>
 
-            {/* Vehicle Filter */}
-            <select
-              value={vehicleFilter}
-              onChange={(e) => setVehicleFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-700 font-semibold"
-            >
-              <option value="">All Vehicles</option>
-              {plansByVehicle.map((v) => (
-                <option key={v.vehicleType} value={v.vehicleType}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
+            {/* Filter controls & View Switcher */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Search */}
+              <div className="relative">
+                <Icon name="search" size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={planSearch}
+                  onChange={(e) => setPlanSearch(e.target.value)}
+                  placeholder="Search plans..."
+                  className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 placeholder-slate-400 w-44 sm:w-48 shadow-2xs"
+                />
+              </div>
 
-            {/* Status Tabs */}
-            <div className="flex bg-gray-100 p-0.5 rounded-lg">
-              {['all', 'active', 'expired', 'cancelled'].map((f) => (
+              {/* Vehicle Type Filter */}
+              <select
+                value={planVehicleFilter}
+                onChange={(e) => setPlanVehicleFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 text-slate-700 dark:text-slate-300 font-semibold shadow-2xs"
+              >
+                <option value="all">All Vehicles</option>
+                {plansByVehicle.map((v) => (
+                  <option key={v.vehicleType} value={v.vehicleType}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+
+              {/* Status Filter */}
+              <select
+                value={planStatusFilter}
+                onChange={(e) => setPlanStatusFilter(e.target.value)}
+                className="px-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 text-slate-700 dark:text-slate-300 font-semibold shadow-2xs"
+              >
+                <option value="all">All Statuses</option>
+                <option value="active">Active Only</option>
+                <option value="inactive">Inactive Only</option>
+              </select>
+
+              {/* View Switcher: Cards View (Design 2) vs Table View (Design 4) */}
+              <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
                 <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-3 py-1 rounded-md text-[11px] font-bold capitalize transition-all ${
-                    filter === f ? 'bg-white text-gray-900 shadow-2xs' : 'text-gray-500 hover:text-gray-900'
+                  type="button"
+                  title="Card View (Design 2)"
+                  onClick={() => setViewMode('cards')}
+                  className={`p-1.5 rounded-lg transition-all ${
+                    viewMode === 'cards' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                   }`}
                 >
-                  {f}
+                  <Icon name="grid_view" size={16} />
                 </button>
+                <button
+                  type="button"
+                  title="Table View (Design 4)"
+                  onClick={() => setViewMode('table')}
+                  className={`p-1.5 rounded-lg transition-all ${
+                    viewMode === 'table' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs' : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Icon name="table_rows" size={16} />
+                </button>
+              </div>
+
+              {/* Create Plan Button */}
+              <button
+                onClick={() =>
+                  setCreatePlanModal({
+                    open: true,
+                    vehicleType: '',
+                    label: '',
+                    status: 'active',
+                    dailyPrice: '',
+                    weeklyPrice: '',
+                    monthlyPrice: '',
+                    errors: {},
+                    saving: false,
+                  })
+                }
+                className="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/40 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/40 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+              >
+                <Icon name="add" size={15} />
+                <span>Create Plan</span>
+              </button>
+            </div>
+          </div>
+
+          {/* ── Plans Display: Cards (Design 2) or Table (Design 4) ─────── */}
+          {plansLoading ? (
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
+              <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs font-bold">Loading plans catalog...</span>
+            </div>
+          ) : filteredPlans.length === 0 ? (
+            <div className="py-10 text-center text-slate-400 app-card border-dashed">
+              <Icon name="search_off" size={28} className="mx-auto mb-1 text-slate-300 dark:text-slate-600" />
+              <p className="text-xs font-bold">No subscription plans matching your filter</p>
+            </div>
+          ) : viewMode === 'cards' ? (
+            /* Design 2: Plan Cards Grid with Site-Wide Gradient on Action Button */
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+              {filteredPlans.map((plan) => {
+                const vKey = plan.vehicleType
+                const theme = VEHICLE_THEMES[vKey] || { bg: 'bg-slate-100 dark:bg-slate-800', border: 'border-slate-200 dark:border-slate-700' }
+                const isActive = plan.status !== 'inactive'
+
+                return (
+                  <div
+                    key={plan.vehicleType}
+                    className="app-card p-4 sm:p-5 flex flex-col justify-between hover:shadow-card-hover transition-all"
+                  >
+                    {/* Top: Icon + Name + Status */}
+                    <div>
+                      <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center gap-2.5">
+                          <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${theme.bg} ${theme.border} border shrink-0`}>
+                            <VehicleGraphic vehicleType={plan.vehicleType} />
+                          </div>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+                            {plan.label}
+                          </h4>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            isActive
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40'
+                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                          {isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </div>
+
+                      {/* Pricing Tiers Table */}
+                      <div className="py-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">DAILY</span>
+                          <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm tabular-nums">{fmt(plan.daily)}</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">WEEKLY</span>
+                          <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm tabular-nums">{fmt(plan.weekly)}</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">MONTHLY</span>
+                          <span className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm tabular-nums">{fmt(plan.monthly)}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Footer Button: Edit Plan (Uses Canonical Torkk Brand Gradient) */}
+                    <div className="pt-2">
+                      <button
+                        onClick={() => handleOpenEditPlan(plan)}
+                        className="brand-gradient hover:opacity-95 text-white w-full flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all shadow-soft brand-glow cursor-pointer"
+                      >
+                        <Icon name="edit" size={15} />
+                        <span>Edit Plan</span>
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            /* Design 4: Full Width Table Style */
+            <div className="app-card overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Driver Subscription Plans</h3>
+                  <p className="text-xs text-slate-400 font-medium">View and manage all vehicle subscription tiers.</p>
+                </div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Showing {filteredPlans.length} categories</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[760px]">
+                  <thead>
+                    <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <th className="px-5 py-3">Plan Name</th>
+                      <th className="px-5 py-3">Vehicle Type</th>
+                      <th className="px-5 py-3">Daily Price</th>
+                      <th className="px-5 py-3">Weekly Price</th>
+                      <th className="px-5 py-3">Monthly Price</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Last Updated</th>
+                      <th className="px-5 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    {filteredPlans.map((plan) => {
+                      const vKey = plan.vehicleType
+                      const theme = VEHICLE_THEMES[vKey] || { bg: 'bg-slate-100 dark:bg-slate-800', border: 'border-slate-200 dark:border-slate-700' }
+                      const isActive = plan.status !== 'inactive'
+
+                      return (
+                        <tr key={plan.vehicleType} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center gap-2.5">
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${theme.bg} ${theme.border} border shrink-0`}>
+                                <VehicleGraphic vehicleType={plan.vehicleType} />
+                              </div>
+                              <span className="font-bold text-slate-900 dark:text-white">{plan.label}</span>
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5 text-slate-600 dark:text-slate-400 font-medium capitalize">
+                            {plan.label}
+                          </td>
+                          <td className="px-5 py-3.5 font-bold text-slate-900 dark:text-white tabular-nums">
+                            {fmt(plan.daily)}
+                          </td>
+                          <td className="px-5 py-3.5 font-bold text-slate-900 dark:text-white tabular-nums">
+                            {fmt(plan.weekly)}
+                          </td>
+                          <td className="px-5 py-3.5 font-bold text-slate-900 dark:text-white tabular-nums">
+                            {fmt(plan.monthly)}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                                isActive
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40'
+                                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                              {isActive ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400 font-medium">
+                            {formatDate(plan.updatedAt)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <button
+                              onClick={() => handleOpenEditPlan(plan)}
+                              className="brand-gradient hover:opacity-95 text-white px-3 py-1.5 rounded-lg font-bold text-xs transition-all shadow-2xs"
+                            >
+                              Edit Plan
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* ── Driver Plan Benefits Banner (Torkk Dark Gradient) ──────────── */}
+          <div
+            className="p-5 sm:p-6 rounded-2xl shadow-soft border border-slate-800 text-white"
+            style={{
+              background: 'linear-gradient(135deg, #0b112c 0%, #201754 50%, #1d4ed8 100%)',
+            }}
+          >
+            <div className="flex items-center justify-between mb-3 border-b border-white/10 pb-2">
+              <div className="flex items-center gap-2">
+                <Icon name="verified" size={20} className="text-amber-400" />
+                <h3 className="text-xs sm:text-sm font-black tracking-wide text-white uppercase">Driver Plan Benefits</h3>
+              </div>
+              <span className="text-[10px] font-bold bg-white/10 text-white/90 px-2 py-0.5 rounded-full">Included in all plans</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {PLAN_BENEFITS.map((b, i) => (
+                <div key={i} className="flex items-start gap-2 bg-white/5 rounded-xl p-2.5 border border-white/10">
+                  <div className="w-6 h-6 rounded-lg bg-white/10 flex items-center justify-center text-amber-300 shrink-0 mt-0.5">
+                    <Icon name={b.icon} size={14} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white truncate">{b.label}</p>
+                    <p className="text-[10px] text-slate-300 leading-tight">{b.desc}</p>
+                  </div>
+                </div>
               ))}
             </div>
           </div>
-        </div>
 
-        {/* Table Body */}
-        <div className="overflow-x-auto">
-          {loading ? (
-            <div className="p-12 text-center text-gray-400 flex flex-col items-center justify-center gap-2">
-              <div className="w-6 h-6 border-2 border-purple-600 border-t-transparent rounded-full animate-spin" />
-              <span className="text-xs font-bold">Loading subscriptions...</span>
-            </div>
-          ) : filteredSubs.length === 0 ? (
-            <div className="p-12 text-center text-gray-400">
-              <Icon name="inbox" className="text-[32px] text-gray-300 mx-auto mb-1" />
-              <p className="text-xs font-bold">No driver subscriptions found matching your query</p>
-            </div>
-          ) : (
-            <table className="w-full text-left border-collapse min-w-[760px]">
-              <thead>
-                <tr className="bg-gray-50/80 border-b border-gray-200 text-xs font-semibold uppercase text-gray-500 tracking-wider">
-                  <th className="px-5 py-3">Driver</th>
-                  <th className="px-5 py-3">Vehicle</th>
-                  <th className="px-5 py-3">Plan</th>
-                  <th className="px-5 py-3">Price</th>
-                  <th className="px-5 py-3">Status</th>
-                  <th className="px-5 py-3">Expiry</th>
-                  <th className="px-5 py-3">Auto-Renew</th>
-                  <th className="px-5 py-3">Start Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-[13.5px]">
-                {filteredSubs.map((s) => {
-                  const expiry = formatExpiry(s.expiryDate)
-                  const vCfg = VEHICLE_CONFIG[s.vehicleType] || {
-                    badge: 'bg-gray-100 text-gray-700 border-gray-200',
-                  }
+          {/* ── Enrolled Driver Subscriptions Table ─────────────────────────── */}
+          <section className="app-card overflow-hidden space-y-0">
+            {/* Table Header & Controls */}
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Driver Subscriptions</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">History and active status of all enrolled drivers.</p>
+              </div>
 
-                  return (
-                    <tr key={s.id} className="hover:bg-purple-50/30 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 font-black text-[11px] flex items-center justify-center border border-purple-200">
-                            {s.driver?.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) || 'D'}
-                          </div>
-                          <div>
-                            <p className="font-bold text-gray-900">{s.driver?.name || 'Unknown Driver'}</p>
-                            <p className="text-[10px] text-gray-400">{s.driver?.phone || '—'}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${vCfg.badge}`}>
-                          {s.vehicleType?.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${PLAN_TYPE_BADGE[s.planType] || 'bg-gray-100 text-gray-600'}`}>
-                          {s.planType}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 font-semibold text-gray-900 tabular-nums">{fmt(s.price)}</td>
-                      <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${STATUS_STYLE[s.status] || 'bg-gray-100 text-gray-600'}`}>
-                          {s.status}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${expiry.color}`}>
-                          {expiry.text}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5">
-                        {s.autoRenew ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-600 font-bold text-[11px]">
-                            <Icon name="check_circle" className="text-[15px]" /> Yes
-                          </span>
-                        ) : (
-                          <span className="text-gray-400 font-medium text-[11px]">No</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-gray-500 font-medium">
-                        {new Date(s.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </td>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {/* Search */}
+                <div className="relative">
+                  <Icon name="search" size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search driver by name, phone..."
+                    className="pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 placeholder-slate-400 w-44 sm:w-56 shadow-2xs"
+                  />
+                </div>
+
+                {/* Vehicle Filter */}
+                <select
+                  value={vehicleFilter}
+                  onChange={(e) => setVehicleFilter(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:ring-2 focus:ring-primary/20 text-slate-700 dark:text-slate-300 font-semibold shadow-2xs"
+                >
+                  <option value="">All Vehicles</option>
+                  {plansByVehicle.map((v) => (
+                    <option key={v.vehicleType} value={v.vehicleType}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Status Tabs */}
+                <div className="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
+                  {['all', 'active', 'expired', 'cancelled'].map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setFilter(f)}
+                      className={`px-3 py-1 rounded-lg text-[11px] font-bold capitalize transition-all ${
+                        filter === f ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs' : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Table Body */}
+            <div className="overflow-x-auto">
+              {loading ? (
+                <div className="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
+                  <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                  <span className="text-xs font-bold">Loading subscriptions...</span>
+                </div>
+              ) : filteredSubs.length === 0 ? (
+                <div className="p-12 text-center text-slate-400">
+                  <Icon name="inbox" size={32} className="text-slate-300 dark:text-slate-600 mx-auto mb-1" />
+                  <p className="text-xs font-bold">No driver subscriptions found matching your query</p>
+                </div>
+              ) : (
+                <table className="w-full text-left border-collapse min-w-[760px]">
+                  <thead>
+                    <tr className="bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-700 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400 tracking-wider">
+                      <th className="px-5 py-3">Driver</th>
+                      <th className="px-5 py-3">Vehicle</th>
+                      <th className="px-5 py-3">Plan</th>
+                      <th className="px-5 py-3">Price</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Expiry</th>
+                      <th className="px-5 py-3">Auto-Renew</th>
+                      <th className="px-5 py-3">Start Date</th>
                     </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          )}
-        </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-[13.5px]">
+                    {filteredSubs.map((s) => {
+                      const expiry = formatExpiry(s.expiryDate)
+                      const vCfg = VEHICLE_CONFIG[s.vehicleType] || {
+                        badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700',
+                      }
 
-        {/* Table Footer & Pagination */}
-        <div className="px-5 py-3 bg-gray-50/80 border-t border-gray-200/80 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-gray-500">
-            Showing {filteredSubs.length} of {pagination.total.toLocaleString()} subscriptions
-          </span>
-          <div className="flex gap-1">
-            {Array.from({ length: Math.min(pagination.totalPages, 5) }, (_, i) => i + 1).map((p) => (
-              <button
-                key={p}
-                onClick={() => fetchSubscriptions(p)}
-                className={`w-7 h-7 flex items-center justify-center rounded-lg text-xs font-bold transition-colors ${
-                  pagination.page === p
-                    ? 'bg-[#170338] text-white shadow-2xs'
-                    : 'text-gray-600 hover:bg-gray-200'
-                }`}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+                      return (
+                        <tr key={s.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors">
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center gap-2.5">
+                              <div className="brand-gradient w-8 h-8 rounded-full text-white font-black text-[11px] flex items-center justify-center shadow-2xs">
+                                {s.driver?.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) || 'D'}
+                              </div>
+                              <div>
+                                <p className="font-bold text-slate-900 dark:text-white">{s.driver?.name || 'Unknown Driver'}</p>
+                                <p className="text-[10px] text-slate-400">{s.driver?.phone || '—'}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${vCfg.badge}`}>
+                              {s.vehicleType?.replace(/_/g, ' ')}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${PLAN_TYPE_BADGE[s.planType] || 'bg-slate-100 text-slate-600'}`}>
+                              {s.planType}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5 font-semibold text-slate-900 dark:text-white tabular-nums">{fmt(s.price)}</td>
+                          <td className="px-5 py-3.5">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${STATUS_STYLE[s.status] || 'bg-slate-100 text-slate-600'}`}>
+                              {s.status}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border ${expiry.color}`}>
+                              {expiry.text}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            {s.autoRenew ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold text-[11px]">
+                                <Icon name="check_circle" size={15} /> Yes
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 font-medium text-[11px]">No</span>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 text-slate-500 dark:text-slate-400 font-medium">
+                            {new Date(s.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
 
-      
+            {/* Table Footer & Pagination */}
+            <div className="px-5 py-3 bg-slate-50/80 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Showing {filteredSubs.length} of {pagination.total.toLocaleString()} subscriptions
+              </span>
+              <div className="flex gap-1">
+                {Array.from({ length: Math.min(pagination.totalPages, 5) }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => fetchSubscriptions(p)}
+                    className={`w-7 h-7 flex items-center justify-center rounded-lg text-xs font-bold transition-colors ${
+                      pagination.page === p
+                        ? 'brand-gradient text-white shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
         </>
       )}
 
-      {/* ── Customer Passes View (Pilot Abstraction) ── */}
+      {/* ── Customer Passes View (Pilot Abstraction) ───────────────────── */}
       {activeSegment === 'customer' && (
         <div className="space-y-6">
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 flex items-start gap-3">
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-300 flex items-start gap-3">
             <Icon name="science" size={20} className="text-amber-600 shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
               <p className="font-bold">Pilot Feature — Client-Side Abstraction</p>
-              <p className="text-secondary leading-relaxed">
+              <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                 Customer Commute Passes are configured here for pilot modeling and UX validation. These passes are safely stored in browser persistence and do not modify production PostgreSQL tables.
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-emerald-500">
+            <div className="app-card p-4 sm:p-5 border-l-4 border-l-emerald-500">
               <div className="flex items-center justify-between mb-2">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-emerald-50 text-emerald-600 border-emerald-100">
-                  <Icon name="group" className="text-[18px]" />
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-100 dark:border-emerald-800/40">
+                  <Icon name="group" size={18} />
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Pilot</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">Pilot</span>
               </div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Active Pilot Riders</p>
-              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{customerStats.activeSubscribers}</p>
-              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Commuters enrolled in pilot passes</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Active Pilot Riders</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">{customerStats.activeSubscribers}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">Commuters enrolled in pilot passes</p>
             </div>
 
-            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-blue-500">
+            <div className="app-card p-4 sm:p-5 border-l-4 border-l-blue-500">
               <div className="flex items-center justify-between mb-2">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-blue-50 text-blue-600 border-blue-100">
-                  <Icon name="savings" className="text-[18px]" />
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400 border-blue-100 dark:border-blue-800/40">
+                  <Icon name="savings" size={18} />
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">Estimated</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300">Estimated</span>
               </div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Total Rider Savings</p>
-              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{fmt(customerStats.totalSavings)}</p>
-              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Discounts delivered to commuters</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Rider Savings</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">{fmt(customerStats.totalSavings)}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">Discounts delivered to commuters</p>
             </div>
 
-            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-purple-600">
+            <div className="app-card p-4 sm:p-5 border-l-4 border-l-purple-600">
               <div className="flex items-center justify-between mb-2">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-purple-50 text-purple-700 border-purple-100">
-                  <Icon name="payments" className="text-[18px]" />
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border-purple-100 dark:border-purple-800/40">
+                  <Icon name="payments" size={18} />
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700">Revenue</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300">Revenue</span>
               </div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Gross Pilot Fees</p>
-              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{fmt(customerStats.totalRevenue)}</p>
-              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Direct pass purchase revenue</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Gross Pilot Fees</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">{fmt(customerStats.totalRevenue)}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">Direct pass purchase revenue</p>
             </div>
 
-            <div className="bg-white border border-gray-200/80 rounded-xl p-4 shadow-sm border-l-4 border-l-teal-500">
+            <div className="app-card p-4 sm:p-5 border-l-4 border-l-teal-500">
               <div className="flex items-center justify-between mb-2">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-teal-50 text-teal-600 border-teal-100">
-                  <Icon name="speed" className="text-[18px]" />
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center border bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400 border-teal-100 dark:border-teal-800/40">
+                  <Icon name="speed" size={18} />
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700">Engagement</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300">Engagement</span>
               </div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Avg Utilization</p>
-              <p className="text-2xl font-bold text-gray-900 tracking-tight mt-0.5 tabular-nums">{customerStats.avgUtilization}</p>
-              <p className="text-[11px] text-gray-500 font-medium mt-0.5">Trips completed with active pass</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Avg Utilization</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5 tabular-nums">{customerStats.avgUtilization}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">Trips completed with active pass</p>
             </div>
           </div>
 
-          <section className="bg-white border border-gray-200/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100">
+          <section className="app-card p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <h2 className="text-lg sm:text-xl font-black text-gray-900 tracking-tight">Customer Commute Passes</h2>
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">Customer Commute Passes</h2>
                 </div>
-                <p className="text-xs sm:text-sm text-gray-500 font-medium mt-0.5">
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium mt-0.5">
                   Configurable customer subscription products designed for commuter loyalty and surge protection.
                 </p>
               </div>
@@ -1072,45 +1357,45 @@ export default function Subscriptions() {
               {customerPlans.map((cp) => (
                 <div
                   key={cp.id}
-                  className="rounded-2xl border border-gray-200/80 bg-white p-5 flex flex-col justify-between hover:shadow-md transition-all space-y-4 relative"
+                  className="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800/40 p-5 flex flex-col justify-between hover:shadow-card-hover transition-all space-y-4 relative"
                 >
                   {cp.popular && (
-                    <span className="absolute -top-2.5 right-4 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-primary text-white shadow-xs uppercase tracking-wider">
+                    <span className="brand-gradient absolute -top-2.5 right-4 text-[10px] font-bold px-2.5 py-0.5 rounded-full text-white shadow-soft uppercase tracking-wider">
                       Most Popular
                     </span>
                   )}
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="font-bold text-gray-900 text-sm">{cp.title}</h3>
-                        <p className="text-[11px] text-gray-500 font-medium">{cp.target}</p>
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm">{cp.title}</h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">{cp.target}</p>
                       </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/40">
                         {cp.discountBadge}
                       </span>
                     </div>
 
-                    <div className="pt-2 border-t border-gray-100">
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                       <div className="flex items-baseline gap-1">
-                        <span className="text-2xl font-black text-gray-900 font-mono">₹{cp.price}</span>
-                        <span className="text-xs text-gray-500 font-medium capitalize">/ {cp.billingCycle}</span>
+                        <span className="text-2xl font-bold text-slate-900 dark:text-white font-mono">₹{cp.price}</span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium capitalize">/ {cp.billingCycle}</span>
                       </div>
-                      <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">Est. Savings: {cp.savingsEst}</p>
+                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-0.5">Est. Savings: {cp.savingsEst}</p>
                     </div>
 
-                    <ul className="space-y-1.5 pt-2 border-t border-gray-100 text-[11.5px] text-gray-600">
+                    <ul className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11.5px] text-slate-600 dark:text-slate-300">
                       {cp.benefits.map((b, idx) => (
                         <li key={idx} className="flex items-start gap-1.5 leading-snug">
-                          <Icon name="check" size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                          <Icon name="check" size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                           <span>{b}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
 
-                  <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
-                      cp.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'
+                      cp.status === 'active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                     }`}>
                       {cp.status === 'active' ? 'Active Pilot' : 'Paused'}
                     </span>
@@ -1124,7 +1409,7 @@ export default function Subscriptions() {
                         discountBadge: cp.discountBadge,
                         saving: false,
                       })}
-                      className="text-xs text-primary font-bold hover:underline flex items-center gap-1"
+                      className="brand-gradient-text text-xs font-bold hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Icon name="edit" size={14} />
                       <span>Configure</span>
@@ -1135,13 +1420,13 @@ export default function Subscriptions() {
             </div>
           </section>
 
-          <section className="bg-white border border-gray-200/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+          <section className="app-card p-5 sm:p-6 space-y-4 overflow-hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div>
-                <h3 className="text-base font-bold text-gray-900">Enrolled Pilot Subscribers</h3>
-                <p className="text-xs text-gray-500">Commuters currently holding an active or historical pilot pass.</p>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Enrolled Pilot Subscribers</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Commuters currently holding an active or historical pilot pass.</p>
               </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-850">
                 Pilot Testing Set ({customerSubscribers.length} records)
               </span>
             </div>
@@ -1149,7 +1434,7 @@ export default function Subscriptions() {
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead>
-                  <tr className="bg-gray-50/70 border-b border-gray-200/60 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                  <tr className="bg-slate-50/70 dark:bg-slate-800/60 border-b border-slate-200/60 dark:border-slate-700 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <th className="px-4 py-3">Pass ID</th>
                     <th className="px-4 py-3">Customer</th>
                     <th className="px-4 py-3">Pass Plan</th>
@@ -1160,33 +1445,33 @@ export default function Subscriptions() {
                     <th className="px-4 py-3 text-center">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 text-xs">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
                   {customerSubscribers.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-gray-50/50">
-                      <td className="px-4 py-3 font-mono font-bold text-gray-900">{sub.id}</td>
+                    <tr key={sub.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                      <td className="px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">{sub.id}</td>
                       <td className="px-4 py-3">
-                        <p className="font-bold text-gray-900">{sub.customerName}</p>
-                        <p className="text-[11px] text-gray-500 font-mono">{sub.phone}</p>
+                        <p className="font-bold text-slate-900 dark:text-white">{sub.customerName}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{sub.phone}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-gray-900">{sub.planTitle}</p>
-                        <p className="text-[11px] text-gray-500 capitalize">₹{sub.price} / {sub.billingCycle}</p>
+                        <p className="font-semibold text-slate-900 dark:text-white">{sub.planTitle}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 capitalize">₹{sub.price} / {sub.billingCycle}</p>
                       </td>
-                      <td className="px-4 py-3 text-[11px] text-gray-600 font-mono">
+                      <td className="px-4 py-3 text-[11px] text-slate-600 dark:text-slate-300 font-mono">
                         {sub.validFrom} → {sub.validUntil}
                       </td>
                       <td className="px-4 py-3">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          sub.autoRenew ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'
+                          sub.autoRenew ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                         }`}>
                           {sub.autoRenew ? 'ON' : 'OFF'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-gray-900">{sub.ridesSaved}</td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-emerald-600">₹{sub.totalSavings}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-900 dark:text-white">{sub.ridesSaved}</td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">₹{sub.totalSavings}</td>
                       <td className="px-4 py-3 text-center">
                         <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
-                          sub.status === 'active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          sub.status === 'active' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 border border-amber-200'
                         }`}>
                           {sub.status}
                         </span>
@@ -1199,42 +1484,43 @@ export default function Subscriptions() {
           </section>
         </div>
       )}
-{/* ═══════════════════════════════════════════════════════════════
+
+      {/* ═══════════════════════════════════════════════════════════════
           EDIT PLAN MODAL
       ═══════════════════════════════════════════════════════════════ */}
       {editPlanModal.open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
           onClick={() => !editPlanModal.saving && setEditPlanModal((prev) => ({ ...prev, open: false }))}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-[480px] overflow-hidden border border-gray-200"
+            className="app-card bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[480px] overflow-hidden border border-slate-200 dark:border-slate-800"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 dark:from-slate-850 to-white dark:to-slate-900">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center border border-purple-200">
-                  <Icon name="edit" className="text-[20px]" />
+                <div className="brand-gradient w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-soft">
+                  <Icon name="edit" size={20} />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-gray-900 tracking-tight">Edit Subscription Plan</h3>
-                  <p className="text-[11px] text-gray-500 font-medium">Update pricing and availability for this plan.</p>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Edit Subscription Plan</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Update pricing and availability for this plan.</p>
                 </div>
               </div>
               <button
                 onClick={() => setEditPlanModal((prev) => ({ ...prev, open: false }))}
                 disabled={editPlanModal.saving}
-                className="w-7 h-7 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 flex items-center justify-center transition-colors"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
               >
-                <Icon name="close" className="text-[18px]" />
+                <Icon name="close" size={18} />
               </button>
             </div>
 
             {/* Form */}
             <form onSubmit={handleSavePlanEdit} className="p-5 space-y-4">
               {editPlanModal.errors.submit && (
-                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-xs text-rose-700 dark:text-rose-300 font-medium">
                   {editPlanModal.errors.submit}
                 </div>
               )}
@@ -1242,23 +1528,23 @@ export default function Subscriptions() {
               {/* Vehicle Category & Status */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                     Vehicle Category
                   </label>
-                  <div className="px-3 py-2 bg-gray-50 rounded-lg border border-gray-200 text-xs font-black text-gray-800 uppercase flex items-center gap-2">
-                    <Icon name={VEHICLE_CONFIG[editPlanModal.vehicleType]?.icon || 'directions_car'} className="text-[16px] text-purple-700" />
+                  <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200 uppercase flex items-center gap-2">
+                    <VehicleGraphic vehicleType={editPlanModal.vehicleType} />
                     <span>{editPlanModal.label}</span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                     Plan Status
                   </label>
                   <select
                     value={editPlanModal.status}
                     onChange={(e) => setEditPlanModal((prev) => ({ ...prev, status: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-800 font-bold"
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 font-bold"
                   >
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
@@ -1268,7 +1554,7 @@ export default function Subscriptions() {
 
               {/* Display Label */}
               <div>
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                   Plan Display Label
                 </label>
                 <input
@@ -1276,88 +1562,88 @@ export default function Subscriptions() {
                   value={editPlanModal.label}
                   onChange={(e) => setEditPlanModal((prev) => ({ ...prev, label: e.target.value }))}
                   placeholder="e.g. Cab Standard"
-                  className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-800 font-medium"
+                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 font-medium"
                 />
               </div>
 
               {/* Pricing Grid */}
-              <div className="p-3 bg-purple-50/50 rounded-xl border border-purple-100 space-y-3">
-                <p className="text-[11px] font-black uppercase text-purple-800 tracking-wider">Plan Pricing Tiers</p>
+              <div className="p-3 bg-slate-50/70 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <p className="text-[11px] font-bold uppercase text-primary dark:text-purple-300 tracking-wider">Plan Pricing Tiers</p>
 
                 <div className="grid grid-cols-3 gap-2.5">
                   {/* Daily */}
                   <div>
-                    <label className="text-[10px] font-bold text-gray-600 block mb-1">Daily (₹)</label>
+                    <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Daily (₹)</label>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
                       <input
                         type="number"
                         min="0"
                         step="1"
                         value={editPlanModal.dailyPrice}
                         onChange={(e) => setEditPlanModal((prev) => ({ ...prev, dailyPrice: e.target.value }))}
-                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-900"
+                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-900 dark:text-white"
                       />
                     </div>
                     {editPlanModal.errors.dailyPrice && (
-                      <p className="text-[9px] text-red-600 font-bold mt-0.5">{editPlanModal.errors.dailyPrice}</p>
+                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.dailyPrice}</p>
                     )}
                   </div>
 
                   {/* Weekly */}
                   <div>
-                    <label className="text-[10px] font-bold text-gray-600 block mb-1">Weekly (₹)</label>
+                    <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Weekly (₹)</label>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
                       <input
                         type="number"
                         min="0"
                         step="1"
                         value={editPlanModal.weeklyPrice}
                         onChange={(e) => setEditPlanModal((prev) => ({ ...prev, weeklyPrice: e.target.value }))}
-                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-900"
+                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-900 dark:text-white"
                       />
                     </div>
                     {editPlanModal.errors.weeklyPrice && (
-                      <p className="text-[9px] text-red-600 font-bold mt-0.5">{editPlanModal.errors.weeklyPrice}</p>
+                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.weeklyPrice}</p>
                     )}
                   </div>
 
                   {/* Monthly */}
                   <div>
-                    <label className="text-[10px] font-bold text-gray-600 block mb-1">Monthly (₹)</label>
+                    <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Monthly (₹)</label>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
                       <input
                         type="number"
                         min="0"
                         step="1"
                         value={editPlanModal.monthlyPrice}
                         onChange={(e) => setEditPlanModal((prev) => ({ ...prev, monthlyPrice: e.target.value }))}
-                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-900"
+                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-900 dark:text-white"
                       />
                     </div>
                     {editPlanModal.errors.monthlyPrice && (
-                      <p className="text-[9px] text-red-600 font-bold mt-0.5">{editPlanModal.errors.monthlyPrice}</p>
+                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.monthlyPrice}</p>
                     )}
                   </div>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-gray-100">
+              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setEditPlanModal((prev) => ({ ...prev, open: false }))}
                   disabled={editPlanModal.saving}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editPlanModal.saving}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#170338] hover:bg-[#2d0966] text-white shadow-md disabled:opacity-50 transition-all flex items-center gap-1.5"
+                  className="brand-gradient hover:opacity-95 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-soft disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   {editPlanModal.saving ? (
                     <>
@@ -1366,7 +1652,7 @@ export default function Subscriptions() {
                     </>
                   ) : (
                     <>
-                      <Icon name="check" className="text-[16px]" />
+                      <Icon name="check" size={16} />
                       <span>Save Changes</span>
                     </>
                   )}
@@ -1382,37 +1668,37 @@ export default function Subscriptions() {
       ═══════════════════════════════════════════════════════════════ */}
       {createPlanModal.open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
           onClick={() => !createPlanModal.saving && setCreatePlanModal((prev) => ({ ...prev, open: false }))}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-[480px] overflow-hidden border border-gray-200"
+            className="app-card bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[480px] overflow-hidden border border-slate-200 dark:border-slate-800"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-purple-50/50 to-white">
+            <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 dark:from-slate-850 to-white dark:to-slate-900">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center border border-purple-200">
-                  <Icon name="add" className="text-[20px]" />
+                <div className="brand-gradient w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-soft">
+                  <Icon name="add" size={20} />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-gray-900 tracking-tight">Create Subscription Plan</h3>
-                  <p className="text-[11px] text-gray-500 font-medium">Add pricing for a new vehicle category.</p>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Create Subscription Plan</h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Add pricing for a new vehicle category.</p>
                 </div>
               </div>
               <button
                 onClick={() => setCreatePlanModal((prev) => ({ ...prev, open: false }))}
                 disabled={createPlanModal.saving}
-                className="w-7 h-7 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 flex items-center justify-center transition-colors"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
               >
-                <Icon name="close" className="text-[18px]" />
+                <Icon name="close" size={18} />
               </button>
             </div>
 
             {/* Form */}
             <form onSubmit={handleSaveCreatePlan} className="p-5 space-y-4">
               {createPlanModal.errors.submit && (
-                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/40 text-xs text-rose-700 dark:text-rose-300 font-medium">
                   {createPlanModal.errors.submit}
                 </div>
               )}
@@ -1420,7 +1706,7 @@ export default function Subscriptions() {
               {/* Vehicle Type Identifier & Status */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                     Category Key
                   </label>
                   <input
@@ -1428,21 +1714,21 @@ export default function Subscriptions() {
                     value={createPlanModal.vehicleType}
                     onChange={(e) => setCreatePlanModal((prev) => ({ ...prev, vehicleType: e.target.value }))}
                     placeholder="e.g. e_rickshaw"
-                    className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-800 font-medium"
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 font-medium"
                   />
                   {createPlanModal.errors.vehicleType && (
-                    <p className="text-[9px] text-red-600 font-bold mt-0.5">{createPlanModal.errors.vehicleType}</p>
+                    <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.vehicleType}</p>
                   )}
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                     Plan Status
                   </label>
                   <select
                     value={createPlanModal.status}
                     onChange={(e) => setCreatePlanModal((prev) => ({ ...prev, status: e.target.value }))}
-                    className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-800 font-bold"
+                    className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 font-bold"
                   >
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
@@ -1452,7 +1738,7 @@ export default function Subscriptions() {
 
               {/* Display Label */}
               <div>
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1">
                   Display Label
                 </label>
                 <input
@@ -1460,23 +1746,23 @@ export default function Subscriptions() {
                   value={createPlanModal.label}
                   onChange={(e) => setCreatePlanModal((prev) => ({ ...prev, label: e.target.value }))}
                   placeholder="e.g. E-Rickshaw"
-                  className="w-full px-3 py-2 text-xs bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-800 font-medium"
+                  className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 font-medium"
                 />
                 {createPlanModal.errors.label && (
-                  <p className="text-[9px] text-red-600 font-bold mt-0.5">{createPlanModal.errors.label}</p>
+                  <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.label}</p>
                 )}
               </div>
 
               {/* Pricing Grid */}
-              <div className="p-3 bg-purple-50/50 rounded-xl border border-purple-100 space-y-3">
-                <p className="text-[11px] font-black uppercase text-purple-800 tracking-wider">Plan Pricing Tiers</p>
+              <div className="p-3 bg-slate-50/70 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <p className="text-[11px] font-bold uppercase text-primary dark:text-purple-300 tracking-wider">Plan Pricing Tiers</p>
 
                 <div className="grid grid-cols-3 gap-2.5">
                   {/* Daily */}
                   <div>
-                    <label className="text-[10px] font-bold text-gray-600 block mb-1">Daily (₹)</label>
+                    <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Daily (₹)</label>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
                       <input
                         type="number"
                         min="0"
@@ -1484,19 +1770,19 @@ export default function Subscriptions() {
                         placeholder="0"
                         value={createPlanModal.dailyPrice}
                         onChange={(e) => setCreatePlanModal((prev) => ({ ...prev, dailyPrice: e.target.value }))}
-                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-900"
+                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-900 dark:text-white"
                       />
                     </div>
                     {createPlanModal.errors.dailyPrice && (
-                      <p className="text-[9px] text-red-600 font-bold mt-0.5">{createPlanModal.errors.dailyPrice}</p>
+                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.dailyPrice}</p>
                     )}
                   </div>
 
                   {/* Weekly */}
                   <div>
-                    <label className="text-[10px] font-bold text-gray-600 block mb-1">Weekly (₹)</label>
+                    <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Weekly (₹)</label>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
                       <input
                         type="number"
                         min="0"
@@ -1504,19 +1790,19 @@ export default function Subscriptions() {
                         placeholder="0"
                         value={createPlanModal.weeklyPrice}
                         onChange={(e) => setCreatePlanModal((prev) => ({ ...prev, weeklyPrice: e.target.value }))}
-                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-900"
+                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-900 dark:text-white"
                       />
                     </div>
                     {createPlanModal.errors.weeklyPrice && (
-                      <p className="text-[9px] text-red-600 font-bold mt-0.5">{createPlanModal.errors.weeklyPrice}</p>
+                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.weeklyPrice}</p>
                     )}
                   </div>
 
                   {/* Monthly */}
                   <div>
-                    <label className="text-[10px] font-bold text-gray-600 block mb-1">Monthly (₹)</label>
+                    <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">Monthly (₹)</label>
                     <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">₹</span>
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
                       <input
                         type="number"
                         min="0"
@@ -1524,30 +1810,30 @@ export default function Subscriptions() {
                         placeholder="0"
                         value={createPlanModal.monthlyPrice}
                         onChange={(e) => setCreatePlanModal((prev) => ({ ...prev, monthlyPrice: e.target.value }))}
-                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-purple-200 text-gray-900"
+                        className="w-full pl-6 pr-2 py-1.5 text-xs font-mono font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-900 dark:text-white"
                       />
                     </div>
                     {createPlanModal.errors.monthlyPrice && (
-                      <p className="text-[9px] text-red-600 font-bold mt-0.5">{createPlanModal.errors.monthlyPrice}</p>
+                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.monthlyPrice}</p>
                     )}
                   </div>
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-gray-100">
+              <div className="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setCreatePlanModal((prev) => ({ ...prev, open: false }))}
                   disabled={createPlanModal.saving}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={createPlanModal.saving}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#170338] hover:bg-[#2d0966] text-white shadow-md disabled:opacity-50 transition-all flex items-center gap-1.5"
+                  className="brand-gradient hover:opacity-95 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-soft disabled:opacity-50 transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   {createPlanModal.saving ? (
                     <>
@@ -1556,7 +1842,7 @@ export default function Subscriptions() {
                     </>
                   ) : (
                     <>
-                      <Icon name="add" className="text-[16px]" />
+                      <Icon name="add" size={16} />
                       <span>Create Plan</span>
                     </>
                   )}
@@ -1572,32 +1858,34 @@ export default function Subscriptions() {
       ═══════════════════════════════════════════════════════════════ */}
       {showBuyModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
           onClick={() => !processing && setShowBuyModal(false)}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-[520px] max-h-[90vh] overflow-y-auto border border-gray-200"
+            className="app-card bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-[520px] max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800"
             onClick={(e) => e.stopPropagation()}
           >
             {step === 1 && (
               <>
-                <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white">
+                <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 dark:from-slate-850 to-white dark:to-slate-900">
                   <div className="flex items-center gap-2">
-                    <Icon name="add_card" className="text-purple-700 text-[20px]" />
-                    <h3 className="text-base font-black text-gray-900 tracking-tight">Assign Driver Subscription</h3>
+                    <div className="brand-gradient w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-soft">
+                      <Icon name="add_card" size={18} />
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Assign Driver Subscription</h3>
                   </div>
                   <button
                     onClick={() => setShowBuyModal(false)}
-                    className="w-7 h-7 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 flex items-center justify-center transition-colors"
+                    className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors"
                   >
-                    <Icon name="close" className="text-[18px]" />
+                    <Icon name="close" size={18} />
                   </button>
                 </div>
 
                 <div className="p-5 space-y-4">
                   {/* Driver Selection */}
                   <div>
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1.5">
+                    <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1.5">
                       Select Driver
                     </label>
                     <input
@@ -1605,11 +1893,11 @@ export default function Subscriptions() {
                       value={driverSearch}
                       onChange={(e) => setDriverSearch(e.target.value)}
                       placeholder="Search driver by name, phone or city..."
-                      className="w-full border border-gray-200 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-purple-200 outline-none text-gray-800"
+                      className="w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary/20 outline-none text-slate-800 dark:text-slate-200 placeholder-slate-400"
                     />
-                    <div className="mt-1.5 max-h-36 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100">
+                    <div className="mt-1.5 max-h-36 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
                       {filteredDrivers.length === 0 ? (
-                        <p className="p-3 text-xs text-gray-400 text-center">No drivers found</p>
+                        <p className="p-3 text-xs text-slate-400 text-center">No drivers found</p>
                       ) : (
                         filteredDrivers.map((d) => (
                           <button
@@ -1619,19 +1907,19 @@ export default function Subscriptions() {
                               setSelectedDriver(d)
                               setDriverSearch(d.name)
                             }}
-                            className={`w-full text-left px-3 py-2 flex items-center gap-2.5 text-xs hover:bg-gray-50 transition-colors ${
-                              selectedDriver?.id === d.id ? 'bg-purple-50/70 text-purple-900 font-bold' : 'text-gray-700'
+                            className={`w-full text-left px-3 py-2 flex items-center gap-2.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors ${
+                              selectedDriver?.id === d.id ? 'bg-purple-50/70 dark:bg-purple-950/40 text-primary dark:text-purple-300 font-bold' : 'text-slate-700 dark:text-slate-300'
                             }`}
                           >
-                            <div className="w-6 h-6 rounded-full bg-purple-100 text-purple-700 font-bold text-[10px] flex items-center justify-center shrink-0">
+                            <div className="brand-gradient w-6 h-6 rounded-full text-white font-bold text-[10px] flex items-center justify-center shrink-0">
                               {d.name?.split(' ').map((n) => n[0]).join('').slice(0, 2)}
                             </div>
                             <div className="flex-1 min-w-0">
                               <p className="font-bold truncate">{d.name}</p>
-                              <p className="text-[10px] text-gray-400">{d.phone} • {d.city || '—'}</p>
+                              <p className="text-[10px] text-slate-400">{d.phone} • {d.city || '—'}</p>
                             </div>
                             {selectedDriver?.id === d.id && (
-                              <Icon name="check_circle" className="text-purple-600 text-[16px]" />
+                              <Icon name="check_circle" size={16} className="text-primary dark:text-purple-400" />
                             )}
                           </button>
                         ))
@@ -1641,13 +1929,12 @@ export default function Subscriptions() {
 
                   {/* Vehicle Type */}
                   <div>
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1.5">
+                    <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1.5">
                       Vehicle Category
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {plansByVehicle.map((v) => {
                         const isSel = selectedVehicle === v.vehicleType
-                        const cfg = VEHICLE_CONFIG[v.vehicleType] || { icon: 'directions_car' }
                         return (
                           <button
                             key={v.vehicleType}
@@ -1655,11 +1942,13 @@ export default function Subscriptions() {
                             onClick={() => setSelectedVehicle(v.vehicleType)}
                             className={`p-2 rounded-xl border text-center transition-all ${
                               isSel
-                                ? 'border-purple-600 bg-purple-50 text-purple-900 font-bold ring-2 ring-purple-100'
-                                : 'border-gray-200 hover:border-gray-300 text-gray-700'
+                                ? 'border-primary bg-purple-50/60 dark:bg-purple-950/50 text-slate-900 dark:text-white font-bold ring-2 ring-primary/20'
+                                : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-700 dark:text-slate-300'
                             }`}
                           >
-                            <Icon name={cfg.icon} className={`text-[18px] mx-auto mb-0.5 ${isSel ? 'text-purple-700' : 'text-gray-400'}`} />
+                            <div className="flex justify-center mb-0.5">
+                              <VehicleGraphic vehicleType={v.vehicleType} />
+                            </div>
                             <p className="text-[11px] font-bold uppercase truncate">{v.label}</p>
                           </button>
                         )
@@ -1670,7 +1959,7 @@ export default function Subscriptions() {
                   {/* Plan Type (Daily / Weekly / Monthly) */}
                   {selectedVehicle && (
                     <div>
-                      <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1.5">
+                      <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1.5">
                         Billing Frequency
                       </label>
                       <div className="grid grid-cols-3 gap-2">
@@ -1685,12 +1974,12 @@ export default function Subscriptions() {
                               onClick={() => setSelectedPlan(pt)}
                               className={`p-2.5 rounded-xl border text-center transition-all ${
                                 isSel
-                                  ? 'border-purple-600 bg-purple-50 ring-2 ring-purple-100'
-                                  : 'border-gray-200 hover:border-gray-300'
+                                  ? 'border-primary bg-purple-50/60 dark:bg-purple-950/50 ring-2 ring-primary/20'
+                                  : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                               }`}
                             >
-                              <span className="text-[10px] font-black uppercase tracking-wider text-gray-500 block">{pt}</span>
-                              <span className="text-base font-black text-gray-900 block mt-0.5">{fmt(pVal)}</span>
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">{pt}</span>
+                              <span className="text-base font-bold text-slate-900 dark:text-white block mt-0.5 tabular-nums">{fmt(pVal)}</span>
                             </button>
                           )
                         })}
@@ -1700,7 +1989,7 @@ export default function Subscriptions() {
 
                   {/* Payment Method */}
                   <div>
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mb-1.5">
+                    <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block mb-1.5">
                       Payment Method
                     </label>
                     <div className="grid grid-cols-4 gap-2">
@@ -1718,11 +2007,11 @@ export default function Subscriptions() {
                             onClick={() => setPaymentMethod(m.value)}
                             className={`p-2 rounded-xl border text-center flex flex-col items-center gap-1 transition-all ${
                               isSel
-                                ? 'border-purple-600 bg-purple-50 text-purple-900 font-bold ring-1 ring-purple-200'
-                                : 'border-gray-200 hover:border-gray-300 text-gray-600'
+                                ? 'border-primary bg-purple-50/60 dark:bg-purple-950/50 text-slate-900 dark:text-white font-bold ring-1 ring-primary/20'
+                                : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 text-slate-600 dark:text-slate-400'
                             }`}
                           >
-                            <Icon name={m.icon} className={`text-[16px] ${isSel ? 'text-purple-700' : 'text-gray-400'}`} />
+                            <Icon name={m.icon} size={16} className={isSel ? 'text-primary dark:text-purple-400' : 'text-slate-400'} />
                             <span className="text-[11px] font-bold">{m.label}</span>
                           </button>
                         )
@@ -1732,11 +2021,11 @@ export default function Subscriptions() {
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 border-t border-gray-100 flex items-center justify-end gap-2.5 bg-gray-50/50">
+                <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5 bg-slate-50/50 dark:bg-slate-800/40">
                   <button
                     type="button"
                     onClick={() => setShowBuyModal(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-200 transition-colors"
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                   >
                     Cancel
                   </button>
@@ -1744,7 +2033,7 @@ export default function Subscriptions() {
                     type="button"
                     onClick={handleProceedToConfirm}
                     disabled={!selectedDriver || !selectedVehicle || !selectedPlan}
-                    className="px-5 py-2 rounded-xl text-xs font-bold bg-[#170338] hover:bg-[#2d0966] text-white disabled:opacity-40 transition-all"
+                    className="brand-gradient hover:opacity-95 text-white px-5 py-2 rounded-xl text-xs font-bold disabled:opacity-40 transition-all shadow-soft cursor-pointer"
                   >
                     Review Subscription
                   </button>
@@ -1754,59 +2043,59 @@ export default function Subscriptions() {
 
             {step === 2 && (
               <>
-                <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white">
+                <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 dark:from-slate-850 to-white dark:to-slate-900">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="text-gray-400 hover:text-gray-700 transition-colors"
+                      className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
                     >
-                      <Icon name="arrow_back" className="text-[18px]" />
+                      <Icon name="arrow_back" size={18} />
                     </button>
-                    <h3 className="text-base font-black text-gray-900 tracking-tight">Confirm Subscription</h3>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white tracking-tight">Confirm Subscription</h3>
                   </div>
                 </div>
 
                 <div className="p-5 space-y-4">
-                  <div className="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2.5 text-xs">
+                  <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-4 border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Driver</span>
-                      <span className="font-bold text-gray-900">{selectedDriver?.name}</span>
+                      <span className="text-slate-500 dark:text-slate-400">Driver</span>
+                      <span className="font-bold text-slate-900 dark:text-white">{selectedDriver?.name}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Phone</span>
-                      <span className="font-bold text-gray-900">{selectedDriver?.phone}</span>
+                      <span className="text-slate-500 dark:text-slate-400">Phone</span>
+                      <span className="font-bold text-slate-900 dark:text-white">{selectedDriver?.phone}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Vehicle Category</span>
-                      <span className="font-bold uppercase text-purple-700">{selectedVehicle?.replace(/_/g, ' ')}</span>
+                      <span className="text-slate-500 dark:text-slate-400">Vehicle Category</span>
+                      <span className="font-bold uppercase text-primary dark:text-purple-400">{selectedVehicle?.replace(/_/g, ' ')}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Billing Duration</span>
-                      <span className="font-bold uppercase text-gray-900">{selectedPlan}</span>
+                      <span className="text-slate-500 dark:text-slate-400">Billing Duration</span>
+                      <span className="font-bold uppercase text-slate-900 dark:text-white">{selectedPlan}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-500">Payment Method</span>
-                      <span className="font-bold uppercase text-gray-900">{paymentMethod.replace(/_/g, ' ')}</span>
+                      <span className="text-slate-500 dark:text-slate-400">Payment Method</span>
+                      <span className="font-bold uppercase text-slate-900 dark:text-white">{paymentMethod.replace(/_/g, ' ')}</span>
                     </div>
-                    <div className="pt-2 border-t border-gray-200 flex justify-between items-center">
-                      <span className="text-sm font-black text-gray-900">Total Price</span>
-                      <span className="text-lg font-black text-purple-700 font-mono-data">{fmt(selectedPlanPrice)}</span>
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex justify-between items-center">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">Total Price</span>
+                      <span className="text-lg font-bold text-primary dark:text-purple-400 font-mono-data">{fmt(selectedPlanPrice)}</span>
                     </div>
                   </div>
 
-                  <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-100 flex items-start gap-2 text-[11px] text-blue-800 font-medium">
-                    <Icon name="info" className="text-[16px] text-blue-600 shrink-0 mt-0.5" />
-                    <span>This will instantly activate the driver subscription and reset platform commission during this period.</span>
+                  <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-800/40 flex items-start gap-2 text-[11px] text-blue-800 dark:text-blue-300 font-medium">
+                    <Icon name="info" size={16} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                    <span>This will instantly activate the driver subscription and reset platform commission to 0% during this period.</span>
                   </div>
                 </div>
 
-                <div className="p-4 border-t border-gray-100 flex items-center justify-end gap-2.5 bg-gray-50/50">
+                <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5 bg-slate-50/50 dark:bg-slate-800/40">
                   <button
                     type="button"
                     onClick={() => setStep(1)}
                     disabled={processing}
-                    className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-200 transition-colors"
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                   >
                     Back
                   </button>
@@ -1814,7 +2103,7 @@ export default function Subscriptions() {
                     type="button"
                     onClick={handleCreateSubscription}
                     disabled={processing}
-                    className="px-5 py-2 rounded-xl text-xs font-bold bg-[#170338] hover:bg-[#2d0966] text-white disabled:opacity-40 transition-all flex items-center gap-1.5"
+                    className="brand-gradient hover:opacity-95 text-white px-5 py-2 rounded-xl text-xs font-bold disabled:opacity-40 transition-all flex items-center gap-1.5 shadow-soft cursor-pointer"
                   >
                     {processing ? (
                       <>
@@ -1823,7 +2112,7 @@ export default function Subscriptions() {
                       </>
                     ) : (
                       <>
-                        <Icon name="check_circle" className="text-[16px]" />
+                        <Icon name="check_circle" size={16} />
                         <span>Confirm & Activate</span>
                       </>
                     )}
@@ -1834,11 +2123,11 @@ export default function Subscriptions() {
 
             {step === 3 && (
               <div className="p-10 text-center space-y-3">
-                <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
-                  <Icon name="check_circle" className="text-[32px]" />
+                <div className="w-14 h-14 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto border border-emerald-200 dark:border-emerald-800">
+                  <Icon name="check_circle" size={32} />
                 </div>
-                <h3 className="text-base font-black text-gray-900">Subscription Activated!</h3>
-                <p className="text-xs text-gray-500">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">Subscription Activated!</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {selectedVehicle?.replace(/_/g, ' ').toUpperCase()} {selectedPlan?.toUpperCase()} plan assigned to {selectedDriver?.name}.
                 </p>
               </div>
@@ -1846,19 +2135,22 @@ export default function Subscriptions() {
           </div>
         </div>
       )}
-      {/* Edit Customer Plan Modal */}
+
+      {/* ═══════════════════════════════════════════════════════════════
+          EDIT CUSTOMER PLAN MODAL
+      ═══════════════════════════════════════════════════════════════ */}
       {editCustomerPlanModal.open && editCustomerPlanModal.plan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-gray-200 p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+          <div className="app-card bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="font-bold text-gray-900 text-base">Configure Customer Pass</h3>
-                <p className="text-xs text-gray-500">{editCustomerPlanModal.plan.title} (Pilot Modeling)</p>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">Configure Customer Pass</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{editCustomerPlanModal.plan.title} (Pilot Modeling)</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditCustomerPlanModal({ open: false, plan: null, price: '', status: 'active', discountBadge: '', saving: false })}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-700"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
               >
                 <Icon name="close" size={18} />
               </button>
@@ -1866,50 +2158,50 @@ export default function Subscriptions() {
 
             <form onSubmit={handleSaveCustomerPlan} className="space-y-4 text-xs">
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Pass Price (₹ INR)</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Pass Price (₹ INR)</label>
                 <input
                   type="number"
                   min="0"
                   required
                   value={editCustomerPlanModal.price}
                   onChange={(e) => setEditCustomerPlanModal((prev) => ({ ...prev, price: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 font-mono font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-200"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Discount Tagline</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Discount Tagline</label>
                 <input
                   type="text"
                   value={editCustomerPlanModal.discountBadge}
                   onChange={(e) => setEditCustomerPlanModal((prev) => ({ ...prev, discountBadge: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-200"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Pilot Status</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Pilot Status</label>
                 <select
                   value={editCustomerPlanModal.status}
                   onChange={(e) => setEditCustomerPlanModal((prev) => ({ ...prev, status: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-gray-900 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-200"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
                   <option value="active">Active (Available in Rider App Simulation)</option>
                   <option value="paused">Paused (Temporarily Unavailable)</option>
                 </select>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setEditCustomerPlanModal({ open: false, plan: null, price: '', status: 'active', discountBadge: '', saving: false })}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50"
+                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-bold rounded-xl bg-purple-600 text-white hover:bg-purple-700 shadow-soft"
+                  className="brand-gradient hover:opacity-95 text-white px-4 py-2 text-xs font-bold rounded-xl shadow-soft cursor-pointer"
                 >
                   Save Configuration
                 </button>
