@@ -1430,21 +1430,21 @@ export default function FareManagement() {
                                 )
                               )}
                             </p>
-                            <p className="text-[9px] text-secondary">
+                            <p className="text-[11px] text-secondary">
                               estimated
                             </p>
                           </div>
                         </div>
 
                         <div className="mt-4 flex flex-wrap gap-1.5">
-                          <span className="px-2 py-1 rounded-md bg-white dark:bg-gray-800 border border-outline-variant text-[9px] font-bold">
+                          <span className="px-2 py-1 rounded-md bg-white dark:bg-gray-800 border border-outline-variant text-[10px] font-bold">
                             {formatCurrency(
                               previewVehicle.baseFare
                             )}{' '}
                             base
                           </span>
 
-                          <span className="px-2 py-1 rounded-md bg-white dark:bg-gray-800 border border-outline-variant text-[9px] font-bold">
+                          <span className="px-2 py-1 rounded-md bg-white dark:bg-gray-800 border border-outline-variant text-[10px] font-bold">
                             +
                             {formatCurrency(
                               previewVehicle.perKm
@@ -1452,7 +1452,7 @@ export default function FareManagement() {
                             /km
                           </span>
 
-                          <span className="px-2 py-1 rounded-md bg-white dark:bg-gray-800 border border-outline-variant text-[9px] font-bold">
+                          <span className="px-2 py-1 rounded-md bg-white dark:bg-gray-800 border border-outline-variant text-[10px] font-bold">
                             +
                             {formatCurrency(
                               previewVehicle.perMinuteFare
@@ -1493,7 +1493,7 @@ export default function FareManagement() {
                               <p className="font-bold text-xs">
                                 {vehicle.vehicleType}
                               </p>
-                              <p className="text-[9px] text-secondary">
+                              <p className="text-[11px] text-secondary">
                                 From{' '}
                                 {formatCurrency(
                                   vehicle.minimumRideFare

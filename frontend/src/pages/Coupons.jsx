@@ -353,7 +353,7 @@ export default function Coupons() {
 
       {/* Table Section */}
       <div className="app-card overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="app-table-wrap border-0 rounded-none">
           {loading ? (
             <div className="p-6">
               <TableSkeleton rows={5} cols={7} />
@@ -377,7 +377,16 @@ export default function Coupons() {
               />
             </div>
           ) : (
-            <table className="app-table">
+            <table className="w-full min-w-[1040px] text-left">
+              <colgroup>
+                <col className="w-[12%]" />
+                <col className="w-[15%]" />
+                <col className="w-[20%]" />
+                <col className="w-[14%]" />
+                <col className="w-[14%]" />
+                <col className="w-[11%]" />
+                <col className="w-[14%]" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Coupon Code</th>
@@ -407,7 +416,7 @@ export default function Coupons() {
                       )}
                     </td>
                     <td>
-                      <p className="text-body-xs text-secondary max-w-[200px] truncate" title={c.description}>
+                      <p className="text-body-xs text-secondary max-w-[240px] truncate" title={c.description}>
                         {c.description || '—'}
                       </p>
                       {c.applicableCity && (
@@ -434,7 +443,7 @@ export default function Coupons() {
                       )}
                     </td>
                     <td>
-                      <div className="text-body-xs text-on-surface font-medium">{formatDate(c.validUntil)}</div>
+                      <div className="text-body-xs text-on-surface font-medium whitespace-nowrap">{formatDate(c.validUntil)}</div>
                       {new Date(c.validUntil) < new Date() ? (
                         <span className="text-[10px] text-error font-semibold">Expired</span>
                       ) : new Date(c.validUntil) < new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) ? (
@@ -445,7 +454,7 @@ export default function Coupons() {
                       <StatusBadge status={c.status} />
                     </td>
                     <td className="text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                         <button
                           onClick={() => openAnalytics(c)}
                           className="p-1.5 rounded-lg text-secondary hover:text-primary hover:bg-surface-container transition-colors"

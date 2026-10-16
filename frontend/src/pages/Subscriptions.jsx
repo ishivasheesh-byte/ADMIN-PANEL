@@ -1187,7 +1187,7 @@ export default function Subscriptions() {
             <div className="text-xs space-y-1">
               <p className="font-bold">Pilot Feature — Client-Side Abstraction</p>
               <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                Customer Commute Passes are configured here for pilot modeling and UX validation. These passes are safely stored in browser persistence and do not modify production PostgreSQL tables.
+                Customer Commute Passes are configured here for pilot modeling and UX validation. Changes are saved in this browser only, are not shared with other admins, and do not modify production PostgreSQL tables. Subscriber and utilization metrics are unavailable until this pilot connects to backend data.
               </p>
             </div>
           </div>
@@ -1488,7 +1488,7 @@ export default function Subscriptions() {
                       />
                     </div>
                     {editPlanModal.errors.dailyPrice && (
-                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.dailyPrice}</p>
+                      <p className="text-[11px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.dailyPrice}</p>
                     )}
                   </div>
 
@@ -1507,7 +1507,7 @@ export default function Subscriptions() {
                       />
                     </div>
                     {editPlanModal.errors.weeklyPrice && (
-                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.weeklyPrice}</p>
+                      <p className="text-[11px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.weeklyPrice}</p>
                     )}
                   </div>
 
@@ -1526,7 +1526,7 @@ export default function Subscriptions() {
                       />
                     </div>
                     {editPlanModal.errors.monthlyPrice && (
-                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.monthlyPrice}</p>
+                      <p className="text-[11px] text-rose-600 font-bold mt-0.5">{editPlanModal.errors.monthlyPrice}</p>
                     )}
                   </div>
                 </div>
@@ -1619,7 +1619,7 @@ export default function Subscriptions() {
                     className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 font-medium"
                   />
                   {createPlanModal.errors.vehicleType && (
-                    <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.vehicleType}</p>
+                    <p className="text-[11px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.vehicleType}</p>
                   )}
                 </div>
 
@@ -1651,7 +1651,7 @@ export default function Subscriptions() {
                   className="w-full px-3 py-2 text-xs bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 text-slate-800 dark:text-slate-200 font-medium"
                 />
                 {createPlanModal.errors.label && (
-                  <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.label}</p>
+                  <p className="text-[11px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.label}</p>
                 )}
               </div>
 
@@ -1676,7 +1676,7 @@ export default function Subscriptions() {
                       />
                     </div>
                     {createPlanModal.errors.dailyPrice && (
-                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.dailyPrice}</p>
+                      <p className="text-[11px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.dailyPrice}</p>
                     )}
                   </div>
 
@@ -1696,7 +1696,7 @@ export default function Subscriptions() {
                       />
                     </div>
                     {createPlanModal.errors.weeklyPrice && (
-                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.weeklyPrice}</p>
+                      <p className="text-[11px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.weeklyPrice}</p>
                     )}
                   </div>
 
@@ -1716,7 +1716,7 @@ export default function Subscriptions() {
                       />
                     </div>
                     {createPlanModal.errors.monthlyPrice && (
-                      <p className="text-[9px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.monthlyPrice}</p>
+                      <p className="text-[11px] text-rose-600 font-bold mt-0.5">{createPlanModal.errors.monthlyPrice}</p>
                     )}
                   </div>
                 </div>

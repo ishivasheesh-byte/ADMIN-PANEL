@@ -434,13 +434,13 @@ export default function Dashboard() {
                         key={idx}
                         cx={cx}
                         cy={cy}
-                        r={hoveredChartPoint === pt.idx ? 5.5 : 3.5}
+                        r={hoveredChartPoint === idx ? 5.5 : 3.5}
                         className={`transition-all duration-200 cursor-pointer ${
-                          hoveredChartPoint === pt.idx
+                          hoveredChartPoint === idx
                             ? 'fill-white stroke-emerald-500 stroke-[3px]'
                             : 'fill-emerald-500 stroke-white stroke-[1.5px]'
                         }`}
-                        onMouseEnter={() => setHoveredChartPoint(pt.idx)}
+                        onMouseEnter={() => setHoveredChartPoint(idx)}
                         onMouseLeave={() => setHoveredChartPoint(null)}
                       />
                     ))}

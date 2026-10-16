@@ -134,7 +134,9 @@ export const customerSubscriptionService = {
       totalSubscribers: subscribers.length,
       totalSavings,
       totalRevenue,
-      avgUtilization: subscribers.length > 0 ? '84%' : '—',
+      // Ride usage is not part of the client-side pilot data, so do not
+      // present a fabricated utilization percentage as a measured metric.
+      avgUtilization: '—',
     };
   },
 };
