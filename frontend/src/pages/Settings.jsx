@@ -40,9 +40,14 @@ const CATEGORY_META = {
 }
 
 const TABS = [
-  { key: 'platform', label: 'Platform Settings', icon: 'tune' },
+  { key: 'general', label: 'General', icon: 'settings' },
+  { key: 'operations', label: 'Operations & Map', icon: 'map' },
+  { key: 'rides', label: 'Rides & Pricing', icon: 'local_taxi' },
+  { key: 'wallet', label: 'Wallet & Payouts', icon: 'account_balance_wallet' },
+  { key: 'system', label: 'System & Safety', icon: 'security' },
+  { key: 'subscriptions', label: 'Subscriptions', icon: 'card_membership' },
   { key: 'display', label: 'Display & Time', icon: 'schedule' },
-  { key: 'profile', label: 'My Profile', icon: 'person' },
+  { key: 'profile', label: 'Profile', icon: 'person' },
   { key: 'password', label: 'Change Password', icon: 'lock' },
 ]
 
@@ -474,7 +479,7 @@ function SettingField({ setting, onChange }) {
 // ─── Main Settings Component ────────────────────────────────────────────────
 export default function Settings() {
   const { admin, hasPermission } = useAuth()
-  const [activeTab, setActiveTab] = useState('platform')
+  const [activeTab, setActiveTab] = useState('general')
   const [settings, setSettings] = useState({})
   const [originalSettings, setOriginalSettings] = useState({})
   const [profile, setProfile] = useState(null)
@@ -650,7 +655,7 @@ export default function Settings() {
     )
   }
 
-  // Standard category order: General -> Rides -> Wallet -> Subscriptions -> System
+  // Keep backend categories visible in predictable, domain-focused sections.
   const orderedCategories = ['general', 'rides', 'wallet', 'system']
   const availableCategories = Object.keys(settings)
   const sortedCategories = [
@@ -660,8 +665,7 @@ export default function Settings() {
 
   return (
     <main
-      className="px-6 sm:px-8 lg:px-10 xl:px-12 pt-5 sm:pt-6 lg:pt-8 pb-32 sm:pb-36 lg:pb-40 max-w-[1600px] mx-auto space-y-6"
-      style={{ paddingBottom: '9rem' }}
+      className="app-page max-w-[1800px] mx-auto space-y-5 px-4 sm:px-6 lg:px-8 py-5 lg:py-6 pb-32"
     >
       {/* Notification Toast */}
       {toast && (
@@ -687,17 +691,22 @@ export default function Settings() {
       />
 
       {/* Tab Navigation */}
-      <div className="flex items-center gap-1 p-1 bg-surface-container-low/60 rounded-xl border border-outline-variant/60 w-fit max-w-full overflow-x-auto">
+      <div className="app-card p-1.5 overflow-x-auto">
+        <div role="tablist" aria-label="Settings sections" className="flex min-w-max items-center gap-1">
         {TABS.map((tab) => {
           const isActive = activeTab === tab.key
           return (
             <button
               key={tab.key}
+              role="tab"
+              aria-selected={isActive}
+              id={`settings-tab-${tab.key}`}
+              aria-controls={`settings-panel-${tab.key}`}
               onClick={() => setActiveTab(tab.key)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-body-sm font-medium transition-all whitespace-nowrap ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-body-sm font-medium transition-all whitespace-nowrap ${
                 isActive
-                  ? 'bg-surface text-on-surface shadow-xs font-semibold'
-                  : 'text-secondary hover:text-on-surface hover:bg-surface-container/50'
+                  ? 'bg-primary/10 text-primary shadow-xs font-semibold'
+                  : 'text-secondary hover:text-on-surface hover:bg-surface-container-low'
               }`}
             >
               <Icon name={tab.icon} className={`text-[18px] ${isActive ? 'text-primary' : 'text-secondary'}`} />
@@ -705,12 +714,20 @@ export default function Settings() {
             </button>
           )
         })}
+        </div>
       </div>
 
-      {/* ══════════════════ TAB 1: Platform Settings ══════════════════ */}
-      {activeTab === 'platform' && (
-        <div className="space-y-6">
-          {sortedCategories.map((category) => {
+      {/* Platform configuration is split into focused sections; all values still use the same API/save flow. */}
+      {['general', 'operations', 'rides', 'wallet', 'system', 'subscriptions'].includes(activeTab) && (
+        <div id={`settings-panel-${activeTab}`} role="tabpanel" aria-labelledby={`settings-tab-${activeTab}`} className="space-y-5">
+          {(() => {
+            const categoryForTab = activeTab === 'operations' ? 'general' : activeTab
+            const categoryList = activeTab === 'general'
+              ? sortedCategories.filter((category) => !['general', 'rides', 'wallet', 'system', 'subscriptions'].includes(category))
+              : sortedCategories.filter((category) => category === categoryForTab)
+            if (activeTab === 'general' && settings.general?.length) categoryList.unshift('general')
+            if (activeTab === 'subscriptions' && !categoryList.includes('subscriptions')) categoryList.push('subscriptions')
+            return categoryList.map((category) => {
             const items = settings[category] || []
             const meta = CATEGORY_META[category] || {
               label: category.charAt(0).toUpperCase() + category.slice(1).replace(/_/g, ' '),
@@ -722,6 +739,11 @@ export default function Settings() {
             // Dedicated UI for Subscriptions Management
             const isSubscriptions = category === 'subscriptions'
             const subSetting = isSubscriptions ? items.find((s) => s.key === 'subscription_plans') || items[0] : null
+            const sectionCount = category === 'general'
+              ? (activeTab === 'operations'
+                ? items.filter((s) => ['platform_city', 'platform_address', 'platform_latitude', 'platform_longitude'].includes(s.key)).length
+                : items.filter((s) => !['platform_city', 'platform_address', 'platform_latitude', 'platform_longitude'].includes(s.key)).length)
+              : items.length
 
             return (
               <div
@@ -748,7 +770,7 @@ export default function Settings() {
                   </div>
 
                   <span className="text-xs text-secondary font-medium">
-                    {items.length} {items.length === 1 ? 'rule' : 'rules'} configured
+                    {sectionCount} {sectionCount === 1 ? 'setting' : 'settings'}
                   </span>
                 </div>
 
@@ -770,16 +792,13 @@ export default function Settings() {
                         <span>Open Subscriptions Hub</span>
                       </a>
                     </div>
+                  ) : category === 'general' && activeTab === 'operations' ? (
+                    <OperationalLocationCard items={items} onChange={handleSettingChange} />
                   ) : category === 'general' ? (
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
-                        {items
-                          .filter((s) => !['platform_city', 'platform_address', 'platform_latitude', 'platform_longitude'].includes(s.key))
-                          .map((s) => (
-                            <SettingField key={s.key} setting={s} onChange={handleSettingChange} />
-                          ))}
-                      </div>
-                      <OperationalLocationCard items={items} onChange={handleSettingChange} />
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+                      {items.filter((s) => !['platform_city', 'platform_address', 'platform_latitude', 'platform_longitude'].includes(s.key)).map((s) => (
+                        <SettingField key={s.key} setting={s} onChange={handleSettingChange} />
+                      ))}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
@@ -791,9 +810,10 @@ export default function Settings() {
                 </div>
               </div>
             )
-          })}
+          })
+          })()}
 
-          {/* Sticky Bottom Action Bar for Platform Settings */}
+          {/* Sticky save bar for backend-managed platform settings */}
           {hasPermission('settings.update') && (
             <div className="fixed bottom-4 left-6 right-6 md:left-[280px] lg:left-[304px] md:right-8 lg:right-10 xl:right-12 z-40 max-w-[1500px] mx-auto">
               <div className="p-3.5 sm:p-4 rounded-2xl bg-surface/95 dark:bg-gray-900/95 backdrop-blur-xl border border-outline-variant/80 shadow-2xl flex flex-wrap items-center justify-between gap-3">
@@ -803,12 +823,12 @@ export default function Settings() {
                   }`} />
                   <div>
                     <p className="text-xs font-semibold text-on-surface">
-                      {hasUnsavedChanges ? 'Unsaved modifications pending' : 'Platform configuration up to date'}
+                      {hasUnsavedChanges ? 'Unsaved changes' : 'All platform settings saved'}
                     </p>
                     <p className="text-[11px] text-secondary">
                       {hasUnsavedChanges
-                        ? 'Click save to apply revised pricing and platform rules across the fleet'
-                        : 'All regional rules and plan tiers are synchronized with the database'}
+                        ? 'Save to apply your configuration changes.'
+                        : 'Your configuration is synchronized with the server.'}
                     </p>
                   </div>
                 </div>
@@ -835,7 +855,7 @@ export default function Settings() {
                     ) : (
                       <Icon name="save" className="text-[17px]" />
                     )}
-                    <span>Save Platform Settings</span>
+                    <span>Save changes</span>
                   </button>
                 </div>
               </div>
@@ -846,7 +866,7 @@ export default function Settings() {
 
       {/* ══════════════════ TAB 2: Display & Time ══════════════════ */}
       {activeTab === 'display' && (
-        <div className="max-w-3xl space-y-6">
+        <div id="settings-panel-display" role="tabpanel" aria-labelledby="settings-tab-display" className="max-w-3xl space-y-6">
           <div className="app-card overflow-hidden border border-outline-variant/70 rounded-2xl bg-surface">
             <div className="flex items-center gap-3 p-5 border-b border-outline-variant/60 bg-surface-container-low/30">
               <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0 border border-primary/20">
@@ -963,7 +983,7 @@ export default function Settings() {
 
       {/* ══════════════════ TAB 3: My Profile ══════════════════ */}
       {activeTab === 'profile' && profile && (
-        <div className="max-w-2xl space-y-6">
+        <div id="settings-panel-profile" role="tabpanel" aria-labelledby="settings-tab-profile" className="max-w-2xl space-y-6">
           <div className="app-card p-6 border border-outline-variant/70 rounded-2xl bg-surface">
             {/* Avatar Header */}
             <div className="flex items-center gap-4 mb-6 pb-6 border-b border-outline-variant/60">
@@ -1055,7 +1075,7 @@ export default function Settings() {
 
       {/* ══════════════════ TAB 4: Change Password ══════════════════ */}
       {activeTab === 'password' && (
-        <div className="max-w-xl space-y-6">
+        <div id="settings-panel-password" role="tabpanel" aria-labelledby="settings-tab-password" className="max-w-xl space-y-6">
           <div className="app-card p-6 border border-outline-variant/70 rounded-2xl bg-surface">
             <div className="flex items-center gap-3 mb-6 pb-6 border-b border-outline-variant/60">
               <div className="w-10 h-10 rounded-xl bg-error/10 text-error flex items-center justify-center shrink-0 border border-error/20">
