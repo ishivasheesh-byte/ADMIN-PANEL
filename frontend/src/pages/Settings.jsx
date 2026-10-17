@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import Icon from '../components/Icon'
@@ -784,13 +785,13 @@ export default function Settings() {
                           Driver passes and customer subscription plans are managed on the dedicated Subscriptions page with real-time tariff updates and fleet analytics.
                         </p>
                       </div>
-                      <a
-                        href="/subscriptions"
+                      <Link
+                        to="/subscriptions"
                         className="app-button app-button-primary px-4 py-2 text-xs font-semibold rounded-xl inline-flex items-center justify-center gap-2 shrink-0 shadow-soft"
                       >
                         <Icon name="card_membership" size={16} />
                         <span>Open Subscriptions Hub</span>
-                      </a>
+                      </Link>
                     </div>
                   ) : category === 'general' && activeTab === 'operations' ? (
                     <OperationalLocationCard items={items} onChange={handleSettingChange} />
