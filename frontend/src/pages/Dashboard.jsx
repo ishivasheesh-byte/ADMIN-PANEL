@@ -160,15 +160,16 @@ export default function Dashboard() {
 
   // Group consecutive identical activity logs
   const groupedActivity = (recentActivity || []).reduce((acc, item) => {
-    const key = `${item.text || ''}_${item.admin || 'System'}_${item.type || 'system'}`
+    const groupKey = `${item.text || ''}_${item.admin || 'System'}_${item.type || 'system'}`
     const last = acc[acc.length - 1]
-    if (last && last.key === key) {
+    if (last && last.groupKey === groupKey) {
       last.count = (last.count || 1) + 1
       last.latestDate = item.date || last.latestDate
     } else {
       acc.push({
         ...item,
-        key,
+        key: item.id ?? `${groupKey}_${acc.length}`,
+        groupKey,
         count: 1,
         latestDate: item.date,
       })

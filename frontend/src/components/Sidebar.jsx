@@ -481,9 +481,6 @@ export default function Sidebar({ open, onClose }) {
               <p className="text-sm font-semibold text-white truncate">
                 {admin?.name || 'Admin User'}
               </p>
-              <p className="text-xs text-slate-400 font-medium truncate">
-                Super Admin
-              </p>
             </div>
             <button
               type="button"

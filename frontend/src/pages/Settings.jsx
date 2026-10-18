@@ -228,18 +228,26 @@ function OperationalLocationCard({ items, onChange }) {
         <div className="flex flex-wrap items-center gap-2">
           {PRESET_OPERATIONAL_CITIES.map((p) => {
             const isSelected = activePreset?.city === p.city
+            const isAvailable = p.city === 'Delhi NCR'
             return (
               <button
                 key={p.city}
                 type="button"
+                disabled={!isAvailable}
                 onClick={() => handleApplyPreset(p)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
+                title={isAvailable ? `Use ${p.label} as the operational hub` : `${p.label} is coming soon`}
+                aria-label={isAvailable ? p.label : `${p.label}, coming soon`}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all ${
                   isSelected
                     ? 'bg-primary text-on-primary border-primary shadow-xs'
-                    : 'bg-surface hover:bg-surface-container-low text-secondary hover:text-on-surface border-outline-variant/70'
+                    : isAvailable
+                      ? 'bg-surface hover:bg-surface-container-low text-secondary hover:text-on-surface border-outline-variant/70'
+                      : 'cursor-not-allowed border-outline-variant/50 bg-surface-container-low/70 text-secondary/70'
                 }`}
               >
-                📍 {p.label}
+                <Icon name="location_on" size={14} />
+                <span>{p.label}</span>
+                {!isAvailable && <span className="rounded bg-surface px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-secondary">Coming soon</span>}
               </button>
             )
           })}
@@ -257,11 +265,11 @@ function OperationalLocationCard({ items, onChange }) {
             type="text"
             value={citySetting.value || ''}
             onChange={(e) => handleCityChange(e.target.value)}
-            placeholder="e.g. Bengaluru, Karnataka"
+            placeholder="e.g. Delhi NCR"
             className="app-input w-full px-3.5 text-[13.5px]"
           />
           <p className="text-[11px] text-secondary mt-1">
-            Enter a supported city to update the map center automatically, or enter coordinates below for a custom location.
+            Delhi NCR is the only preset currently available. Other listed city presets are coming soon; custom region and coordinate entry remains available.
           </p>
         </div>
 
@@ -666,7 +674,7 @@ export default function Settings() {
 
   return (
     <main
-      className="app-page max-w-[1800px] mx-auto space-y-5 px-4 sm:px-6 lg:px-8 py-5 lg:py-6 pb-32"
+      className="app-page max-w-[1800px] mx-auto space-y-5 px-4 sm:px-6 lg:px-8 py-5 lg:py-6 pb-8"
     >
       {/* Notification Toast */}
       {toast && (
@@ -816,7 +824,7 @@ export default function Settings() {
 
           {/* Sticky save bar for backend-managed platform settings */}
           {hasPermission('settings.update') && (
-            <div className="fixed bottom-4 left-6 right-6 md:left-[280px] lg:left-[304px] md:right-8 lg:right-10 xl:right-12 z-40 max-w-[1500px] mx-auto">
+            <div className="sticky bottom-4 z-40 w-full max-w-[1500px] mx-auto pt-4">
               <div className="p-3.5 sm:p-4 rounded-2xl bg-surface/95 dark:bg-gray-900/95 backdrop-blur-xl border border-outline-variant/80 shadow-2xl flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className={`w-2.5 h-2.5 rounded-full ${

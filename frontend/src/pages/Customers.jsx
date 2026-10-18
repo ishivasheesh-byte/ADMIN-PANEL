@@ -10,6 +10,7 @@ import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { getProfileImageUrl } from '../lib/profileImage'
+import WhatsAppLink from '../components/WhatsAppLink'
 import { formatDate } from '../lib/formatDate'
 
 function getInitials(name) {
@@ -60,7 +61,6 @@ export default function Customers() {
   const [error, setError] = useState(null)
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 })
   const [searchQuery, setSearchQuery] = useState('')
-  const [cityFilter, setCityFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
   const [stats, setStats] = useState(null)
@@ -70,19 +70,18 @@ export default function Customers() {
   const [selectedCustomer, setSelectedCustomer] = useState(null)
 
   const [editOpen, setEditOpen] = useState(false)
-  const [editForm, setEditForm] = useState({ name: '', email: '', phone: '', city: '' })
+  const [editForm, setEditForm] = useState({ name: '', email: '', phone: '' })
   const [editSaving, setEditSaving] = useState(false)
 
   const [blockDialog, setBlockDialog] = useState({ open: false, customer: null })
   const [blockLoading, setBlockLoading] = useState(false)
 
-  const fetchCustomers = useCallback(async (pageNum, search, city, status) => {
+  const fetchCustomers = useCallback(async (pageNum, search, status) => {
     setLoading(true)
     setError(null)
     try {
       const params = new URLSearchParams({ page: pageNum, limit: 10 })
       if (search) params.append('search', search)
-      if (city) params.append('city', city)
       if (status) params.append('status', status)
       const res = await api.get(`/customers?${params.toString()}`)
       setCustomers(res.data.data)
@@ -106,29 +105,29 @@ export default function Customers() {
   }, [fetchStats])
 
   useEffect(() => {
-    fetchCustomers(page, searchQuery, cityFilter, statusFilter)
+    fetchCustomers(page, searchQuery, statusFilter)
   }, [page, fetchCustomers])
 
   useEffect(() => {
     if (!socket) return
     const refresh = (event) => {
       if (!['users', 'customer_wallets', 'rides'].includes(event.table)) return
-      fetchCustomers(page, searchQuery, cityFilter, statusFilter)
+      fetchCustomers(page, searchQuery, statusFilter)
       fetchStats()
     }
     socket.on('db:change', refresh)
     return () => socket.off('db:change', refresh)
-  }, [socket, page, searchQuery, cityFilter, statusFilter, fetchCustomers, fetchStats])
+  }, [socket, page, searchQuery, statusFilter, fetchCustomers, fetchStats])
 
   const debouncedSearch = useCallback(
     (q) => {
       if (searchTimer.current) clearTimeout(searchTimer.current)
       searchTimer.current = setTimeout(() => {
         setPage(1)
-        fetchCustomers(1, q, cityFilter, statusFilter)
+        fetchCustomers(1, q, statusFilter)
       }, 300)
     },
-    [cityFilter, statusFilter, fetchCustomers]
+    [statusFilter, fetchCustomers]
   )
 
   const handleSearchChange = (v) => {
@@ -139,9 +138,8 @@ export default function Customers() {
   const handleFilterChange = (setter) => (e) => {
     setter(e.target.value)
     setPage(1)
-    const newCity = setter === setCityFilter ? e.target.value : cityFilter
     const newStatus = setter === setStatusFilter ? e.target.value : statusFilter
-    fetchCustomers(1, searchQuery, newCity, newStatus)
+    fetchCustomers(1, searchQuery, newStatus)
   }
 
   const openDrawer = async (customer) => {
@@ -159,7 +157,6 @@ export default function Customers() {
       name: customer.name || '',
       email: customer.email || '',
       phone: customer.phone || '',
-      city: customer.city || '',
     })
     setSelectedCustomer(customer)
     setEditOpen(true)
@@ -178,7 +175,7 @@ export default function Customers() {
           ...(res.data?.data || {}),
         }))
       }
-      fetchCustomers(page, searchQuery, cityFilter, statusFilter)
+      fetchCustomers(page, searchQuery, statusFilter)
       fetchStats()
     } catch (err) {
       addToast(err.response?.data?.message || 'Failed to update customer', 'error')
@@ -231,7 +228,7 @@ export default function Customers() {
       if (selectedCustomer && selectedCustomer.id === customer.id) {
         setSelectedCustomer((prev) => ({ ...prev, status: 'suspended', isActive: false }))
       }
-      fetchCustomers(page, searchQuery, cityFilter, statusFilter)
+      fetchCustomers(page, searchQuery, statusFilter)
       fetchStats()
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to block customer'
@@ -269,7 +266,7 @@ export default function Customers() {
       if (selectedCustomer && selectedCustomer.id === customer.id) {
         setSelectedCustomer((prev) => ({ ...prev, status: 'active', isActive: true }))
       }
-      fetchCustomers(page, searchQuery, cityFilter, statusFilter)
+      fetchCustomers(page, searchQuery, statusFilter)
       fetchStats()
     } catch (err) {
       const msg = err.response?.data?.message || 'Failed to activate customer'
@@ -377,19 +374,6 @@ export default function Customers() {
               <option value="active">Active</option>
               <option value="suspended">Blocked / Suspended</option>
             </select>
-            <select
-              value={cityFilter}
-              onChange={handleFilterChange(setCityFilter)}
-              className="app-input px-3 py-1.5 text-xs bg-surface-container-low rounded-xl border border-outline-variant/70 text-secondary focus:border-primary outline-none"
-            >
-              <option value="">All Cities</option>
-              <option value="Delhi">Delhi</option>
-              <option value="Ghaziabad">Ghaziabad</option>
-              <option value="Faridabad">Faridabad</option>
-              <option value="Gurgaon">Gurgaon</option>
-              <option value="Noida">Noida</option>
-              <option value="Greater Noida">Greater Noida</option>
-            </select>
           </>
         }
       />
@@ -398,19 +382,18 @@ export default function Customers() {
       <div className="app-card overflow-hidden">
         <div className="app-table-wrap border-0 rounded-none">
           {loading ? (
-            <TableSkeleton rows={8} cols={6} />
+            <TableSkeleton rows={8} cols={5} />
           ) : customers.length === 0 ? (
             <EmptyState
               icon="group"
               title="No customers found"
               description="No registered customers match your current search and filter parameters."
-              actionText={searchQuery || statusFilter || cityFilter ? 'Clear Filters' : null}
+              actionText={searchQuery || statusFilter ? 'Clear Filters' : null}
               onAction={() => {
                 setSearchQuery('')
                 setStatusFilter('')
-                setCityFilter('')
                 setPage(1)
-                fetchCustomers(1, '', '', '')
+                fetchCustomers(1, '', '')
               }}
             />
           ) : (
@@ -419,7 +402,6 @@ export default function Customers() {
                 <tr className="bg-surface-container-low border-b border-outline-variant/60 text-xs uppercase font-semibold text-secondary tracking-wider">
                   <th className="px-5 py-3.5">Customer</th>
                   <th className="px-5 py-3.5">Contact</th>
-                  <th className="px-5 py-3.5">City</th>
                   <th className="px-5 py-3.5">Total Trips</th>
                   <th className="px-5 py-3.5">Status</th>
                   <th className="px-5 py-3.5 text-right">Actions</th>
@@ -443,9 +425,6 @@ export default function Customers() {
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap font-mono text-secondary">
                       {c.phone || c.email || '—'}
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap text-secondary">
-                      {c.city || '—'}
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap font-bold text-on-surface">
                       {c.totalRides || 0}
@@ -559,7 +538,6 @@ export default function Customers() {
               <div className="flex flex-col items-center text-center">
                 <CustomerAvatar customer={selectedCustomer} size={80} className="text-xl border border-outline-variant shadow-soft mb-3" />
                 <h4 className="text-lg font-bold text-on-surface">{selectedCustomer.name}</h4>
-                <p className="text-xs text-secondary mt-0.5">{selectedCustomer.city || '—'}</p>
                 <div className="mt-2.5">
                   <StatusBadge status={selectedCustomer.status} />
                 </div>
@@ -583,8 +561,13 @@ export default function Customers() {
                   <h5 className="font-bold text-secondary uppercase tracking-wider mb-2.5 text-[10px]">Contact Info</h5>
                   <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
                     <div className="flex justify-between"><span className="text-secondary">Email:</span><span className="font-medium text-on-surface">{selectedCustomer.email || '—'}</span></div>
-                    <div className="flex justify-between"><span className="text-secondary">Phone:</span><span className="font-mono font-medium text-on-surface">{selectedCustomer.phone || '—'}</span></div>
-                    <div className="flex justify-between"><span className="text-secondary">City:</span><span className="font-medium text-on-surface">{selectedCustomer.city || '—'}</span></div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0 text-secondary">Phone:</span>
+                      <div className="flex min-w-0 items-center justify-end gap-2">
+                        <span className="truncate font-mono font-medium text-on-surface">{selectedCustomer.phone || '—'}</span>
+                        <WhatsAppLink phone={selectedCustomer.phone} recipientName={selectedCustomer.name || 'customer'} />
+                      </div>
+                    </div>
                     <div className="flex justify-between"><span className="text-secondary">Gender:</span><span className="capitalize font-medium text-on-surface">{selectedCustomer.gender || '—'}</span></div>
                     <div className="flex justify-between"><span className="text-secondary">Registered:</span><span className="font-medium text-on-surface">{selectedCustomer.createdAt ? formatDate(new Date(selectedCustomer.createdAt)) : '—'}</span></div>
                   </div>
@@ -692,15 +675,6 @@ export default function Customers() {
                   type="text"
                   value={editForm.phone}
                   onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
-                  className="app-input w-full px-3 py-2 rounded-xl text-xs"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-secondary mb-1">City</label>
-                <input
-                  type="text"
-                  value={editForm.city}
-                  onChange={(e) => setEditForm((f) => ({ ...f, city: e.target.value }))}
                   className="app-input w-full px-3 py-2 rounded-xl text-xs"
                 />
               </div>

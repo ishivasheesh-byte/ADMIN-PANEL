@@ -10,6 +10,7 @@ import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { getProfileImageUrl } from '../lib/profileImage'
+import WhatsAppLink from '../components/WhatsAppLink'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'DR'
@@ -57,7 +58,6 @@ export default function Drivers() {
   const [error, setError] = useState(null)
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 10, totalPages: 1 })
   const [searchQuery, setSearchQuery] = useState('')
-  const [cityFilter, setCityFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
   const [stats, setStats] = useState(null)
@@ -90,7 +90,6 @@ export default function Drivers() {
     phone: '',
     password: '',
     region: 'Delhi NCR',
-    city: '',
     gender: 'female',
     vehicleMake: '',
     vehicleModel: '',
@@ -99,17 +98,12 @@ export default function Drivers() {
     vehiclePlate: '',
     vehicleType: 'bike',
   })
-  const ALLOWED_CITIES = ['Delhi', 'Ghaziabad', 'Faridabad', 'Gurgaon', 'Noida', 'Greater Noida']
-  const [citySearch, setCitySearch] = useState('')
-  const [cityDropdownOpen, setCityDropdownOpen] = useState(false)
-
-  const fetchDrivers = useCallback(async (pageNum, search, city, status, silent = false) => {
+  const fetchDrivers = useCallback(async (pageNum, search, status, silent = false) => {
     if (!silent) setLoading(true)
     if (!silent) setError(null)
     try {
       const params = new URLSearchParams({ page: pageNum, limit: 10 })
       if (search) params.append('search', search)
-      if (city) params.append('city', city)
       if (status === 'verified') params.append('isVerified', 'true')
       else if (status === 'pending') params.append('isVerified', 'false')
       else if (status === 'suspended') params.append('status', 'suspended')
@@ -135,37 +129,37 @@ export default function Drivers() {
   }, [fetchStats])
 
   useEffect(() => {
-    fetchDrivers(page, searchQuery, cityFilter, statusFilter)
+    fetchDrivers(page, searchQuery, statusFilter)
   }, [page, fetchDrivers])
 
   useEffect(() => {
     const iv = setInterval(() => {
-      fetchDrivers(page, searchQuery, cityFilter, statusFilter, true)
+      fetchDrivers(page, searchQuery, statusFilter, true)
       fetchStats()
     }, 15000)
     return () => clearInterval(iv)
-  }, [page, searchQuery, cityFilter, statusFilter, fetchDrivers, fetchStats])
+  }, [page, searchQuery, statusFilter, fetchDrivers, fetchStats])
 
   useEffect(() => {
     if (!socket) return
     const refresh = (event) => {
       if (!['drivers', 'vehicles', 'driver_documents', 'driver_wallets'].includes(event.table)) return
-      fetchDrivers(page, searchQuery, cityFilter, statusFilter, true)
+      fetchDrivers(page, searchQuery, statusFilter, true)
       fetchStats()
     }
     socket.on('db:change', refresh)
     return () => socket.off('db:change', refresh)
-  }, [socket, page, searchQuery, cityFilter, statusFilter, fetchDrivers, fetchStats])
+  }, [socket, page, searchQuery, statusFilter, fetchDrivers, fetchStats])
 
   const debouncedSearch = useCallback(
     (q) => {
       if (searchTimer.current) clearTimeout(searchTimer.current)
       searchTimer.current = setTimeout(() => {
         setPage(1)
-        fetchDrivers(1, q, cityFilter, statusFilter)
+        fetchDrivers(1, q, statusFilter)
       }, 300)
     },
-    [cityFilter, statusFilter, fetchDrivers]
+    [statusFilter, fetchDrivers]
   )
 
   const handleSearchChange = (v) => {
@@ -176,9 +170,8 @@ export default function Drivers() {
   const handleFilterChange = (setter) => (e) => {
     setter(e.target.value)
     setPage(1)
-    const newCity = setter === setCityFilter ? e.target.value : cityFilter
     const newStatus = setter === setStatusFilter ? e.target.value : statusFilter
-    fetchDrivers(1, searchQuery, newCity, newStatus)
+    fetchDrivers(1, searchQuery, newStatus)
   }
 
   const openDrawer = async (driver) => {
@@ -204,7 +197,7 @@ export default function Drivers() {
       setDrawerOpen(false)
       setSelectedDriver(null)
       addToast('Driver partner suspended successfully', 'info')
-      fetchDrivers(page, searchQuery, cityFilter, statusFilter)
+      fetchDrivers(page, searchQuery, statusFilter)
       fetchStats()
       if (selectedDriver?.id === suspendDialog.driver.id) {
         setSelectedDriver((prev) => ({ ...prev, status: 'suspended' }))
@@ -220,7 +213,7 @@ export default function Drivers() {
     try {
       await api.put(`/drivers/${driver.id}`, { status: 'active' })
       addToast('Driver partner activated successfully', 'success')
-      fetchDrivers(page, searchQuery, cityFilter, statusFilter)
+      fetchDrivers(page, searchQuery, statusFilter)
       fetchStats()
       if (selectedDriver?.id === driver.id) {
         setSelectedDriver((prev) => ({ ...prev, status: 'active' }))
@@ -255,14 +248,10 @@ export default function Drivers() {
   }
 
   const handleAddDriver = async () => {
-    const required = ['name', 'email', 'phone', 'password', 'city']
+    const required = ['name', 'email', 'phone', 'password']
     const missing = required.find((k) => !addForm[k].trim())
     if (missing) {
       setAddError(`${missing.charAt(0).toUpperCase() + missing.slice(1)} is required.`)
-      return
-    }
-    if (!ALLOWED_CITIES.includes(addForm.city)) {
-      setAddError('Please select a valid city from the list.')
       return
     }
     setAddLoading(true)
@@ -274,7 +263,8 @@ export default function Drivers() {
         phone: addForm.phone.trim(),
         password: addForm.password,
         region: 'Delhi NCR',
-        city: addForm.city,
+        // The API still requires a city value; use the single configured operating region.
+        city: addForm.region,
         gender: addForm.gender,
       }
       if (addForm.vehicleMake.trim()) {
@@ -293,7 +283,6 @@ export default function Drivers() {
         phone: '',
         password: '',
         region: 'Delhi NCR',
-        city: '',
         gender: 'female',
         vehicleMake: '',
         vehicleModel: '',
@@ -302,10 +291,9 @@ export default function Drivers() {
         vehiclePlate: '',
         vehicleType: 'bike',
       })
-      setCitySearch('')
       setAddStep(0)
       addToast('Driver partner registered successfully', 'success')
-      fetchDrivers(1, searchQuery, cityFilter, statusFilter)
+      fetchDrivers(1, searchQuery, statusFilter)
       fetchStats()
     } catch (err) {
       setAddError(err.response?.data?.message || 'Failed to create driver')
@@ -401,19 +389,6 @@ export default function Drivers() {
               <option value="pending">Pending</option>
               <option value="suspended">Suspended</option>
             </select>
-            <select
-              value={cityFilter}
-              onChange={handleFilterChange(setCityFilter)}
-              className="app-input px-3 py-1.5 text-xs bg-surface-container-low rounded-xl border border-outline-variant/70 text-secondary focus:border-primary outline-none"
-            >
-              <option value="">All Cities</option>
-              <option value="Delhi">Delhi</option>
-              <option value="Ghaziabad">Ghaziabad</option>
-              <option value="Faridabad">Faridabad</option>
-              <option value="Gurgaon">Gurgaon</option>
-              <option value="Noida">Noida</option>
-              <option value="Greater Noida">Greater Noida</option>
-            </select>
           </>
         }
       />
@@ -422,19 +397,18 @@ export default function Drivers() {
       <div className="app-card overflow-hidden">
         <div className="app-table-wrap border-0 rounded-none">
           {loading ? (
-            <TableSkeleton rows={8} cols={7} />
+            <TableSkeleton rows={8} cols={6} />
           ) : drivers.length === 0 ? (
             <EmptyState
               icon="female"
               title="No drivers found"
               description="No driver partners match the specified search or filter criteria."
-              actionText={searchQuery || statusFilter || cityFilter ? 'Clear Filters' : null}
+              actionText={searchQuery || statusFilter ? 'Clear Filters' : null}
               onAction={() => {
                 setSearchQuery('')
                 setStatusFilter('')
-                setCityFilter('')
                 setPage(1)
-                fetchDrivers(1, '', '', '')
+                fetchDrivers(1, '', '')
               }}
             />
           ) : (
@@ -443,7 +417,6 @@ export default function Drivers() {
                 <tr className="bg-surface-container-low border-b border-outline-variant/60 text-xs uppercase font-semibold text-secondary tracking-wider">
                   <th className="px-5 py-3.5">Driver</th>
                   <th className="px-5 py-3.5">Contact</th>
-                  <th className="px-5 py-3.5">City</th>
                   <th className="px-5 py-3.5">Vehicle</th>
                   <th className="px-5 py-3.5">Rating</th>
                   <th className="px-5 py-3.5">Status</th>
@@ -468,9 +441,6 @@ export default function Drivers() {
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap font-mono text-secondary">
                       {d.phone || '—'}
-                    </td>
-                    <td className="px-5 py-3.5 whitespace-nowrap text-secondary">
-                      {d.city || '—'}
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <p className="font-semibold text-on-surface">
@@ -587,7 +557,6 @@ export default function Drivers() {
               <div className="flex flex-col items-center text-center">
                 <DriverAvatar driver={selectedDriver} size={80} className="mb-3" />
                 <h4 className="text-lg font-bold text-on-surface">{selectedDriver.name}</h4>
-                <p className="text-xs text-secondary mt-0.5">{selectedDriver.city || '—'}</p>
                 <div className="mt-2.5">
                   <StatusBadge status={selectedDriver.status} />
                 </div>
@@ -636,7 +605,13 @@ export default function Drivers() {
                         )}
                       </div>
                     </div>
-                    <div className="flex justify-between"><span className="text-secondary">Phone:</span><span className="font-mono font-medium text-on-surface">{selectedDriver.phone || '—'}</span></div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="shrink-0 text-secondary">Phone:</span>
+                      <div className="flex min-w-0 items-center justify-end gap-2">
+                        <span className="truncate font-mono font-medium text-on-surface">{selectedDriver.phone || '—'}</span>
+                        <WhatsAppLink phone={selectedDriver.phone} recipientName={selectedDriver.name || 'driver'} />
+                      </div>
+                    </div>
                     <div className="flex justify-between"><span className="text-secondary">Gender:</span><span className="capitalize font-medium text-on-surface">{selectedDriver.gender || '—'}</span></div>
                   </div>
                 </div>
@@ -897,34 +872,18 @@ export default function Drivers() {
                     className="app-input w-full px-3 py-2 rounded-xl text-xs"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-secondary mb-1">Operating City *</label>
-                    <select
-                      name="city"
-                      value={addForm.city}
-                      onChange={handleAddChange}
-                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
-                    >
-                      <option value="">Select City</option>
-                      {ALLOWED_CITIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-bold text-secondary mb-1">Gender *</label>
-                    <select
-                      name="gender"
-                      value={addForm.gender}
-                      onChange={handleAddChange}
-                      className="app-input w-full px-3 py-2 rounded-xl text-xs"
-                    >
-                      <option value="female">Female</option>
-                      <option value="male">Male</option>
-                      <option value="other">Other</option>
-                    </select>
-                  </div>
+                <div>
+                  <label className="block font-bold text-secondary mb-1">Gender *</label>
+                  <select
+                    name="gender"
+                    value={addForm.gender}
+                    onChange={handleAddChange}
+                    className="app-input w-full px-3 py-2 rounded-xl text-xs"
+                  >
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                    <option value="other">Other</option>
+                  </select>
                 </div>
               </div>
             ) : (
@@ -1006,7 +965,7 @@ export default function Drivers() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!addForm.name || !addForm.email || !addForm.phone || !addForm.city) {
+                      if (!addForm.name || !addForm.email || !addForm.phone) {
                         setAddError('Please fill in all required credentials.')
                         return
                       }
