@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import api, { refreshAuthToken } from '../lib/api';
+import api, { refreshAuthToken, setAccessToken } from '../lib/api';
 
 const AuthContext = createContext(null);
 
@@ -11,23 +11,12 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    // Remove refresh tokens persisted by older builds; refresh credentials now
+    // remain exclusively in the HttpOnly cookie. Access tokens are memory-only.
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('accessToken');
 
     async function initAuth() {
-      const token = localStorage.getItem('accessToken');
-      if (token) {
-        try {
-          const { data } = await api.get('/auth/me', { signal: controller.signal });
-          if (!controller.signal.aborted) {
-            setAdmin(data.data);
-            setLoading(false);
-            return;
-          }
-        } catch {
-          if (controller.signal.aborted) return;
-        }
-      }
-
-      // Try silent session restoration via refresh cookie
       try {
         await refreshAuthToken();
         if (controller.signal.aborted) return;
@@ -37,8 +26,8 @@ export function AuthProvider({ children }) {
         }
       } catch {
         if (!controller.signal.aborted) {
-          localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
+          setAccessToken(null);
           setAdmin(null);
         }
       } finally {
@@ -57,7 +46,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const handleLogout = () => {
-      localStorage.removeItem('accessToken');
+      setAccessToken(null);
       localStorage.removeItem('refreshToken');
       setAdmin(null);
       setLoading(false);
@@ -71,10 +60,7 @@ export function AuthProvider({ children }) {
       abortControllerRef.current.abort();
     }
     const { data } = await api.post('/auth/login', { email, password });
-    localStorage.setItem('accessToken', data.data.accessToken);
-    if (data.data.refreshToken) {
-      localStorage.setItem('refreshToken', data.data.refreshToken);
-    }
+    setAccessToken(data.data.accessToken);
     setAdmin(data.data.admin);
     setLoading(false);
     return data.data;
@@ -84,13 +70,12 @@ export function AuthProvider({ children }) {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
-    const refreshToken = localStorage.getItem('refreshToken');
     try {
-      await api.post('/auth/logout', { refreshToken });
+      await api.post('/auth/logout');
     } catch {
       // ignore — clear locally regardless
     }
-    localStorage.removeItem('accessToken');
+    setAccessToken(null);
     localStorage.removeItem('refreshToken');
     setAdmin(null);
     setLoading(false);

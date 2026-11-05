@@ -1,7 +1,4 @@
 const Redis = require('ioredis');
-const net = require('net');
-const tls = require('tls');
-
 let redis = null;
 let fallbackStore = new Map();
 
@@ -70,7 +67,7 @@ function getRedisConnectionOptions(url) {
       connectTimeout: 3000,
       commandTimeout: 2000,
       enableOfflineQueue: false,
-      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+      ...(isTls ? { tls: { rejectUnauthorized: process.env.REDIS_REJECT_UNAUTHORIZED === 'true' } } : {}),
     };
   } catch {
     return null;
@@ -98,7 +95,7 @@ function getBullMQConnectionOptions(url) {
       connectTimeout: 5000,
       enableOfflineQueue: true,
       // NOTE: commandTimeout is intentionally omitted so blocking commands don't time out
-      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+      ...(isTls ? { tls: { rejectUnauthorized: process.env.REDIS_REJECT_UNAUTHORIZED === 'true' } } : {}),
     };
   } catch {
     return null;
@@ -132,7 +129,7 @@ async function probeRedis(url, timeoutMs = 2500) {
       enableReadyCheck: true,
       retryStrategy: () => null,
       showFriendlyErrorStack: false,
-      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+      ...(isTls ? { tls: { rejectUnauthorized: process.env.REDIS_REJECT_UNAUTHORIZED === 'true' } } : {}),
     });
     probeClient.on('error', () => {});
 
@@ -187,7 +184,7 @@ async function connectRedis() {
       },
       lazyConnect: true,
       showFriendlyErrorStack: false,
-      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+      ...(isTls ? { tls: { rejectUnauthorized: process.env.REDIS_REJECT_UNAUTHORIZED === 'true' } } : {}),
     });
 
     redis.on('connect', () => {
@@ -222,6 +219,12 @@ function isRedisConnected() {
   return redis && redis.status === 'ready';
 }
 
+function allowInMemoryFallback(error) {
+  if (process.env.NODE_ENV === 'production' && process.env.REQUIRE_REDIS === 'true') {
+    throw error || new Error('Redis is unavailable; in-memory fallback is disabled in production.');
+  }
+}
+
 // ─── Driver Location ────────────────────────────────────────────
 async function setDriverLocation(driverId, data) {
   const payload = JSON.stringify({
@@ -240,6 +243,7 @@ async function setDriverLocation(driverId, data) {
     pipeline.set(REDIS_KEYS.DRIVER_HEARTBEAT(driverId), Date.now().toString(), 'EX', LOCATION_TTL);
     await pipeline.exec();
   } else {
+    allowInMemoryFallback();
     fallbackStore.set(REDIS_KEYS.DRIVER_LOCATION(driverId), payload);
     fallbackStore.set(REDIS_KEYS.DRIVER_HEARTBEAT(driverId), Date.now().toString());
   }
@@ -251,10 +255,12 @@ async function getDriverLocation(driverId) {
       const data = await redis.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
       return data ? JSON.parse(data) : null;
     } catch (err) {
+      allowInMemoryFallback(err);
       const data = fallbackStore.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
       return data ? JSON.parse(data) : null;
     }
   } else {
+    allowInMemoryFallback();
     const data = fallbackStore.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
     return data ? JSON.parse(data) : null;
   }
@@ -277,9 +283,11 @@ async function getAllOnlineDriverLocations() {
         })
         .filter(Boolean);
     } catch (err) {
+      allowInMemoryFallback(err);
       console.warn('[Redis] getAllOnlineDriverLocations fallback:', err.message);
     }
   }
+  allowInMemoryFallback();
   const locations = [];
   for (const [key, value] of fallbackStore.entries()) {
     if (key.startsWith('driver:location:')) {
@@ -299,9 +307,11 @@ async function setDriverOnline(driverId) {
     try {
       await redis.sadd(REDIS_KEYS.ALL_DRIVERS, driverId);
     } catch {
+      allowInMemoryFallback();
       fallbackStore.set(`driver:online:${driverId}`, 'true');
     }
   } else {
+    allowInMemoryFallback();
     fallbackStore.set(`driver:online:${driverId}`, 'true');
   }
 }
@@ -315,11 +325,12 @@ async function setDriverOffline(driverId) {
       pipeline.del(REDIS_KEYS.DRIVER_HEARTBEAT(driverId));
       pipeline.zrem(REDIS_KEYS.GEO_DRIVERS, driverId);
       await pipeline.exec();
-    } catch {}
+    } catch (err) { allowInMemoryFallback(err); }
     fallbackStore.delete(`driver:online:${driverId}`);
     fallbackStore.delete(REDIS_KEYS.DRIVER_LOCATION(driverId));
     fallbackStore.delete(REDIS_KEYS.DRIVER_HEARTBEAT(driverId));
   } else {
+    allowInMemoryFallback();
     fallbackStore.delete(`driver:online:${driverId}`);
     fallbackStore.delete(REDIS_KEYS.DRIVER_LOCATION(driverId));
     fallbackStore.delete(REDIS_KEYS.DRIVER_HEARTBEAT(driverId));
@@ -331,12 +342,14 @@ async function getOnlineDriverIds() {
     try {
       return await redis.smembers(REDIS_KEYS.ALL_DRIVERS);
     } catch (err) {
+      allowInMemoryFallback(err);
       console.warn('[Redis] getOnlineDriverIds fallback:', err.message);
       return Array.from(fallbackStore.keys())
         .filter((k) => k.startsWith('driver:online:'))
         .map((k) => k.replace('driver:online:', ''));
     }
   } else {
+    allowInMemoryFallback();
     return Array.from(fallbackStore.keys())
       .filter((k) => k.startsWith('driver:online:'))
       .map((k) => k.replace('driver:online:', ''));
@@ -359,9 +372,11 @@ async function setRideTracking(rideId, data) {
     try {
       await redis.set(REDIS_KEYS.RIDE_TRACKING(rideId), payload, 'EX', 7200);
     } catch {
+      allowInMemoryFallback();
       fallbackStore.set(REDIS_KEYS.RIDE_TRACKING(rideId), payload);
     }
   } else {
+    allowInMemoryFallback();
     fallbackStore.set(REDIS_KEYS.RIDE_TRACKING(rideId), payload);
   }
 }
@@ -372,10 +387,12 @@ async function getRideTracking(rideId) {
       const data = await redis.get(REDIS_KEYS.RIDE_TRACKING(rideId));
       return data ? JSON.parse(data) : null;
     } catch {
+      allowInMemoryFallback();
       const data = fallbackStore.get(REDIS_KEYS.RIDE_TRACKING(rideId));
       return data ? JSON.parse(data) : null;
     }
   } else {
+    allowInMemoryFallback();
     const data = fallbackStore.get(REDIS_KEYS.RIDE_TRACKING(rideId));
     return data ? JSON.parse(data) : null;
   }
@@ -385,9 +402,10 @@ async function removeRideTracking(rideId) {
   if (isRedisConnected()) {
     try {
       await redis.del(REDIS_KEYS.RIDE_TRACKING(rideId));
-    } catch {}
+    } catch (err) { allowInMemoryFallback(err); }
     fallbackStore.delete(REDIS_KEYS.RIDE_TRACKING(rideId));
   } else {
+    allowInMemoryFallback();
     fallbackStore.delete(REDIS_KEYS.RIDE_TRACKING(rideId));
   }
 }
@@ -410,9 +428,19 @@ async function findDriversNearby(lng, lat, radiusKm = 10) {
 
       const nearbyItems = [];
       const pipeline = redis.pipeline();
-      for (let i = 0; i < geoResults.length; i += 2) {
-        const driverId = geoResults[i];
-        const [dLng, dLat] = geoResults[i + 1];
+      for (const item of geoResults) {
+        let driverId;
+        let dLng = null;
+        let dLat = null;
+        if (Array.isArray(item)) {
+          driverId = item[0];
+          if (Array.isArray(item[1])) {
+            dLng = parseFloat(item[1][0]);
+            dLat = parseFloat(item[1][1]);
+          }
+        } else {
+          driverId = item;
+        }
         nearbyItems.push({ driverId, lat: dLat, lng: dLng });
         pipeline.get(REDIS_KEYS.DRIVER_LOCATION(driverId));
       }
@@ -435,6 +463,7 @@ async function findDriversNearby(lng, lat, radiusKm = 10) {
         return { driverId: item.driverId, lat: item.lat, lng: item.lng, ...(loc || {}) };
       });
     } catch (err) {
+      allowInMemoryFallback(err);
       console.warn('[Redis] findDriversNearby fallback:', err.message);
     }
   }
@@ -467,9 +496,11 @@ async function blacklistToken(jti, expiresInSec) {
       await redis.set(key, '1', 'EX', expiresInSec);
       return;
     } catch (err) {
+      allowInMemoryFallback(err);
       console.warn('[Redis] blacklistToken fallback:', err.message);
     }
   }
+  allowInMemoryFallback();
   fallbackStore.set(key, '1');
   setTimeout(() => fallbackStore.delete(key), expiresInSec * 1000);
 }
@@ -481,11 +512,53 @@ async function isTokenBlacklisted(jti) {
       const exists = await redis.exists(key);
       return exists === 1;
     } catch (err) {
+      allowInMemoryFallback(err);
       console.warn('[Redis] isTokenBlacklisted fallback:', err.message);
       return fallbackStore.has(key);
     }
   }
+  allowInMemoryFallback();
   return fallbackStore.has(key);
+}
+
+async function incrementRateLimit(key, windowMs) {
+  if (!isRedisConnected()) throw new Error('Shared Redis is required for production rate limiting.');
+  const result = await redis.eval(
+    `local hits = redis.call('INCR', KEYS[1])
+     local ttl = redis.call('PTTL', KEYS[1])
+     if hits == 1 or ttl < 0 then
+       redis.call('PEXPIRE', KEYS[1], ARGV[1])
+       ttl = ARGV[1]
+     end
+     return { hits, ttl }`,
+    1,
+    key,
+    String(windowMs),
+  );
+  return { totalHits: Number(result[0]), resetTime: new Date(Date.now() + Number(result[1])) };
+}
+
+async function getRateLimit(key) {
+  if (!isRedisConnected()) throw new Error('Shared Redis is required for production rate limiting.');
+  const [hits, ttl] = await Promise.all([redis.get(key), redis.pttl(key)]);
+  if (hits == null || ttl < 0) return undefined;
+  return { totalHits: Number(hits), resetTime: new Date(Date.now() + ttl) };
+}
+
+async function decrementRateLimit(key) {
+  if (!isRedisConnected()) throw new Error('Shared Redis is required for production rate limiting.');
+  await redis.eval(
+    `local hits = tonumber(redis.call('GET', KEYS[1]) or '0')
+     if hits <= 1 then return redis.call('DEL', KEYS[1]) end
+     return redis.call('DECR', KEYS[1])`,
+    1,
+    key,
+  );
+}
+
+async function resetRateLimit(key) {
+  if (!isRedisConnected()) throw new Error('Shared Redis is required for production rate limiting.');
+  await redis.del(key);
 }
 
 async function storeRefreshToken(jti, adminId, expiresInSec) {
@@ -496,9 +569,11 @@ async function storeRefreshToken(jti, adminId, expiresInSec) {
       await redis.set(key, payload, 'EX', expiresInSec);
       return;
     } catch (err) {
+      allowInMemoryFallback(err);
       console.warn('[Redis] storeRefreshToken fallback:', err.message);
     }
   }
+  allowInMemoryFallback();
   fallbackStore.set(key, payload);
   setTimeout(() => fallbackStore.delete(key), expiresInSec * 1000);
 }
@@ -509,8 +584,9 @@ async function revokeRefreshToken(jti) {
     try {
       await redis.del(key);
       return;
-    } catch {}
+    } catch (err) { allowInMemoryFallback(err); }
   }
+  allowInMemoryFallback();
   fallbackStore.delete(key);
 }
 
@@ -520,10 +596,12 @@ async function isRefreshTokenValid(jti) {
     try {
       const data = await redis.get(key);
       return data !== null;
-    } catch {
+    } catch (err) {
+      allowInMemoryFallback(err);
       return fallbackStore.has(key);
     }
   }
+  allowInMemoryFallback();
   return fallbackStore.has(key);
 }
 
@@ -556,6 +634,10 @@ module.exports = {
   haversineDistance,
   blacklistToken,
   isTokenBlacklisted,
+  incrementRateLimit,
+  getRateLimit,
+  decrementRateLimit,
+  resetRateLimit,
   storeRefreshToken,
   revokeRefreshToken,
   isRefreshTokenValid,

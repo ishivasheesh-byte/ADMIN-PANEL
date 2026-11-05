@@ -1,17 +1,15 @@
 const { query, q1 } = require('../config/pg');
 const redis = require('../config/redis');
-const { AppError } = require('../middleware/errorHandler');
 const { logActivity } = require('../middleware/auth');
 const {
   broadcastDriverLocationUpdated,
   broadcastRideSosTriggered,
-  broadcastRideEtaUpdated,
 } = require('../config/socket');
 const { evaluateDriverLocation } = require('../utils/locationFreshness');
 const { haversineDistanceMeters } = require('../services/aiMonitoring/geometryUtils');
 const { computeRideHealth } = require('../services/aiMonitoring/rideHealthEngine');
 const alertService = require('../services/aiMonitoring/alertService');
-const { processLocationUpdate, processEtaCheck } = require('../services/aiMonitoring/anomalyEngine');
+const { processLocationUpdate } = require('../services/aiMonitoring/anomalyEngine');
 const mapsService = require('../services/mapsService');
 const goBackendClient = require('../services/goBackend/client');
 

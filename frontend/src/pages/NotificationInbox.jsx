@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import EmptyState from '../components/EmptyState'
@@ -106,6 +107,7 @@ export default function NotificationInbox() {
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [actionError, setActionError] = useState('')
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
   const [total, setTotal] = useState(0)
@@ -114,7 +116,6 @@ export default function NotificationInbox() {
   const [typeFilter, setTypeFilter] = useState('')
   const [readFilter, setReadFilter] = useState('')
   const [dateFilter, setDateFilter] = useState('')
-  const [selectedIds, setSelectedIds] = useState(new Set())
 
   const fetchNotifs = useCallback(async (p = 1) => {
     setLoading(true)
@@ -141,44 +142,30 @@ export default function NotificationInbox() {
 
   useEffect(() => {
     fetchNotifs(1)
-    setSelectedIds(new Set())
   }, [fetchNotifs])
 
   const handleMarkRead = async (id) => {
+    setActionError('')
     try {
       await api.patch(`/admin/notifications/${id}/read`)
       setNotifications((prev) => prev.map((n) => n.id === id ? { ...n, isRead: true } : n))
-    } catch {}
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Could not mark this notification as read. Please try again.')
+    }
   }
 
   const handleMarkAllRead = async () => {
+    setActionError('')
     try {
       await api.patch('/admin/notifications/read-all')
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })))
-      setSelectedIds(new Set())
-    } catch {}
-  }
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this notification?')) return
-    try {
-      await api.delete(`/admin/notifications/${id}`)
-      setNotifications((prev) => prev.filter((n) => n.id !== id))
-      setTotal((t) => Math.max(0, t - 1))
-    } catch {}
-  }
-
-  const toggleSelect = (id) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Could not mark notifications as read. Please try again.')
+    }
   }
 
   return (
-    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-5xl mx-auto space-y-6">
+    <main className="px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-5xl mx-auto space-y-6">
       <PageHeader
         eyebrow="Activity Center"
         title="Notification Inbox"
@@ -257,6 +244,12 @@ export default function NotificationInbox() {
         </div>
       </div>
 
+      {actionError && (
+        <div role="alert" className="rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+          {actionError}
+        </div>
+      )}
+
       {/* Notification Stream */}
       <div className="app-card overflow-hidden">
         {loading ? (
@@ -299,13 +292,6 @@ export default function NotificationInbox() {
                         : 'hover:bg-surface-container-low/40 border-l-4 border-transparent'
                     }`}
                   >
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(n.id)}
-                      onChange={() => toggleSelect(n.id)}
-                      className="mt-1.5 w-4 h-4 rounded border-outline-variant text-primary focus:ring-primary/20 shrink-0 cursor-pointer"
-                    />
-
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${colorClass}`}>
                       <Icon name={icon} className="text-[20px]" />
                     </div>
@@ -333,17 +319,13 @@ export default function NotificationInbox() {
                           {formatFullDate(n.createdAt)}
                         </span>
                         {n.targetUrl && (
-                          <a
-                            href={n.targetUrl}
+                          <Link
+                            to="/notifications"
                             className="text-[11px] text-primary font-semibold hover:underline inline-flex items-center gap-1"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              window.open(n.targetUrl, '_blank')
-                            }}
                           >
                             <span>Open Details</span>
                             <Icon name="arrow_forward" className="text-[12px]" />
-                          </a>
+                          </Link>
                         )}
                       </div>
                     </div>
@@ -358,13 +340,6 @@ export default function NotificationInbox() {
                           <Icon name="check_circle" className="text-[18px]" />
                         </button>
                       )}
-                      <button
-                        onClick={() => handleDelete(n.id)}
-                        className="p-1.5 rounded-lg text-secondary hover:text-error hover:bg-error/10 transition-colors"
-                        title="Delete notification"
-                      >
-                        <Icon name="delete" className="text-[18px]" />
-                      </button>
                     </div>
                   </div>
                 )

@@ -18,7 +18,7 @@ export default function PageHeader({ title, description, subtitle, icon, actions
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+            <h1 className="font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
               {title}
             </h1>
             {badge && (

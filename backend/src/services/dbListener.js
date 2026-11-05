@@ -111,7 +111,7 @@ BEGIN
 
   FOREACH table_name IN ARRAY ARRAY[
     'users', 'drivers', 'vehicles', 'driver_documents',
-    'driver_wallets', 'customer_wallets', 'rides', 'sos_events'
+    'driver_wallets', 'customer_wallets', 'rides', 'sos_events', 'parcels'
   ] LOOP
     -- Older deployments may not yet have every optional app table. Skip missing
     -- tables so starting the admin API does not fail because of a trigger.

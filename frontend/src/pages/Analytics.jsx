@@ -5,6 +5,7 @@ import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
+import { formatCurrency } from '../lib/formatCurrency'
 
 export default function Analytics() {
   const { connected } = useSocket()
@@ -138,7 +139,7 @@ export default function Analytics() {
   const completionRate = todayTotal > 0 ? Math.round((todayCompleted / todayTotal) * 100) : 0
 
   return (
-    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
+    <main className="px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       <PageHeader
         eyebrow="Intelligence & Operations"
         title="Platform Analytics"
@@ -209,7 +210,7 @@ export default function Analytics() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard
           title="Total Gross Revenue"
-          value={summary ? `₹${(summary.grossRevenue || 0).toLocaleString('en-IN')}` : '—'}
+          value={summary ? formatCurrency(summary.grossRevenue) : '—'}
           icon="payments"
           subtext={`${summary?.growthPercentage || 0}% vs previous period`}
           trend={summary?.growthPercentage ? { value: `${summary.growthPercentage}%`, isPositive: summary.growthPercentage >= 0 } : null}

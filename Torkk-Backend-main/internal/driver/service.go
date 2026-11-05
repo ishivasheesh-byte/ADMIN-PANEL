@@ -163,6 +163,14 @@ func (s *Service) VerifyOTP(phone, code string) (DriverOTPVerification, error) {
 	return s.repo.VerifyOTP(phone, code)
 }
 
+func (s *Service) SaveBankAccount(phone, otp string, account BankAccountSubmissionRequest, ciphertext, iv, authTag string) (int, error) {
+	return s.repo.SaveBankAccount(phone, otp, account, ciphertext, iv, authTag)
+}
+
+func (s *Service) SaveBankAccountForDriver(driverID int, account BankAccountSubmissionRequest, ciphertext, iv, authTag string) error {
+	return s.repo.SaveBankAccountForDriver(driverID, account, ciphertext, iv, authTag)
+}
+
 // StartRide marks ride in progress.
 func (s *Service) StartRide(rideID int, phone string) (bool, error) {
 	driverID, err := s.repo.GetDriverID(phone)

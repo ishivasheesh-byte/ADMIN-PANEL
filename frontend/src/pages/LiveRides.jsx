@@ -8,115 +8,9 @@ import { useTracking } from '../hooks/useTracking'
 import api from '../lib/api'
 import { formatTime } from '../lib/formatDate'
 import { DEFAULT_OPERATIONAL_REGION, isWithinOperationalRegion } from '../constants/region'
-
-const HEALTH_CONFIG = {
-  Healthy: {
-    label: 'Healthy',
-    badge: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
-    dot: 'bg-emerald-500',
-    icon: 'check_circle',
-  },
-  Monitoring: {
-    label: 'Monitoring',
-    badge: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30',
-    dot: 'bg-blue-500',
-    icon: 'info',
-  },
-  'Attention Required': {
-    label: 'Attention Required',
-    badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30 font-semibold',
-    dot: 'bg-amber-500',
-    icon: 'report_problem',
-  },
-  Critical: {
-    label: 'Critical',
-    badge: 'bg-red-500/20 text-red-600 dark:text-red-300 border-red-500/40 font-bold animate-pulse',
-    dot: 'bg-red-500',
-    icon: 'warning',
-  },
-}
-
-function getGpsFreshness(ts) {
-  if (!ts) return { label: 'No GPS', class: 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 border-gray-300' }
-  const s = (Date.now() - new Date(ts).getTime()) / 1000
-  if (s < 15) return { label: 'Fresh (<15s)', class: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30' }
-  if (s < 30) return { label: 'Aging (15-30s)', class: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30' }
-  if (s < 60) return { label: 'Stale (>30s)', class: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30' }
-  return { label: 'Critical (>60s)', class: 'bg-red-500/20 text-red-600 dark:text-red-300 border-red-500/40 font-bold' }
-}
-
-const STATUS_COLORS = {
-  in_progress: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20',
-  driver_assigned: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
-  driver_arriving: 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/20',
-  arrived_pickup: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border-cyan-500/20',
-  waiting_for_otp: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20',
-  searching: 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/20',
-  requested: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/20',
-  completed: 'bg-gray-500/10 text-gray-700 dark:text-gray-400 border-gray-500/20',
-  cancelled: 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/20',
-}
-
-const SORT_OPTIONS = [
-  { value: 'sos_first', label: 'SOS Alerts First' },
-  { value: 'newest', label: 'Newest Request' },
-  { value: 'oldest', label: 'Oldest Request' },
-  { value: 'longest', label: 'Longest Duration' },
-  { value: 'highest_fare', label: 'Highest Fare' },
-  { value: 'speed', label: 'Highest Speed' },
-]
-
-const HEADING_LABELS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
-function getHeadingLabel(h) { return HEADING_LABELS[Math.round((h || 0) / 45) % 8] }
-
-function timeAgo(ts) {
-  if (!ts) return '—'
-  const s = Math.floor((Date.now() - new Date(ts).getTime()) / 1000)
-  if (s < 5) return 'just now'
-  if (s < 60) return `${s}s ago`
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`
-  return `${Math.floor(s / 3600)}h ago`
-}
-
-function formatDuration(seconds) {
-  if (!seconds) return '—'
-  const m = Math.floor(seconds / 60)
-  const s = Math.floor(seconds % 60)
-  return m > 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : m > 0 ? `${m}m ${s}s` : `${s}s`
-}
-
-function genderBadge(gender, small = false) {
-  if (!gender) return null
-  const g = gender.toLowerCase()
-  const sz = small ? 'text-[8px] px-1 py-0' : 'text-[9px] px-1.5 py-0.5'
-  return g === 'female'
-    ? <span className={`${sz} font-bold rounded bg-pink-100 text-pink-700 dark:bg-pink-950/40 dark:text-pink-400 border border-pink-200 dark:border-pink-900`}>♀ F</span>
-    : g === 'male'
-    ? <span className={`${sz} font-bold rounded bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400 border border-blue-200 dark:border-blue-900`}>♂ M</span>
-    : <span className={`${sz} font-bold rounded bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border border-gray-200 dark:border-gray-700`}>{g}</span>
-}
-
-function checkGenderViolation(driver, customer) {
-  if (!driver || !customer) return false
-  const dg = (driver.gender || '').toLowerCase()
-  const cg = (customer.gender || '').toLowerCase()
-  return dg === 'female' && cg !== 'female'
-}
-
-function getStopDuration(ride) {
-  if (!ride.location?.timestamp || (ride.status !== 'in_progress')) return null
-  const elapsed = (Date.now() - new Date(ride.location.timestamp).getTime()) / 1000
-  if (ride.location.speed > 2) return null
-  return elapsed
-}
-
-function haversineKm(lat1, lon1, lat2, lon2) {
-  const R = 6371
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLon = (lon2 - lon1) * Math.PI / 180
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-}
+import { SORT_OPTIONS, formatDuration, genderBadge, haversineKm } from './LiveRidesUtils'
+import LiveRideDetails from './LiveRideDetails'
+import LiveRideFleetCard from './LiveRideFleetCard'
 
 export default function LiveRides() {
   const { driverLocations, connected, telemetryUpdates, subscribeToRide, socket } = useSocket()
@@ -198,8 +92,6 @@ export default function LiveRides() {
   const [contextMenu, setContextMenu] = useState(null)
   const contextMenuRef = useRef(null)
 
-  const stopSosAlarm = () => {}
-
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type })
     setTimeout(() => setToast(null), 3000)
@@ -255,12 +147,10 @@ export default function LiveRides() {
       vehicleType: filterVehicle || undefined,
       search: searchQuery || undefined,
     }
-    if (filterCity === 'all') {
+    if (filterCity === 'all' || !filterCity) {
       queryParams.all = 'true'
-    } else if (!filterCity) {
-      queryParams.lat = opLat
-      queryParams.lng = opLng
-      queryParams.radiusKm = opRadius
+    } else {
+      queryParams.city = filterCity
     }
     await fetchLiveRides(queryParams)
     const data = await fetchLiveData()
@@ -289,12 +179,10 @@ export default function LiveRides() {
         vehicleType: filterVehicle || undefined,
         search: searchQuery || undefined,
       }
-      if (filterCity === 'all') {
+      if (filterCity === 'all' || !filterCity) {
         queryParams.all = 'true'
-      } else if (!filterCity) {
-        queryParams.lat = opLat
-        queryParams.lng = opLng
-        queryParams.radiusKm = opRadius
+      } else {
+        queryParams.city = filterCity
       }
       fetchLiveRides(queryParams)
     }
@@ -438,20 +326,8 @@ export default function LiveRides() {
       }
     })
 
-    if (filterCity === 'all') {
+    if (filterCity === 'all' || !filterCity) {
       return list
-    }
-
-    if (!filterCity) {
-      return list.filter((driver) => {
-        const hasLiveLoc = driver.location?.lat != null && driver.location?.lng != null &&
-          isWithinOperationalRegion(driver.location.lat, driver.location.lng, opLat, opLng, opRadius)
-        const hasOriginLoc = driver.origin?.lat != null && driver.origin?.lng != null &&
-          isWithinOperationalRegion(driver.origin.lat, driver.origin.lng, opLat, opLng, opRadius)
-        const hasDestLoc = driver.destination?.lat != null && driver.destination?.lng != null &&
-          isWithinOperationalRegion(driver.destination.lat, driver.destination.lng, opLat, opLng, opRadius)
-        return hasLiveLoc || hasOriginLoc || hasDestLoc
-      })
     }
 
     const c = filterCity.toLowerCase()
@@ -474,10 +350,7 @@ export default function LiveRides() {
       if (driver?.id == null || activeDriverIds.has(String(driver.id))) return false
       const dLat = driver.location?.lat ?? driver.lat
       const dLng = driver.location?.lng ?? driver.lng
-      if (filterCity === 'all') return true
-      if (!filterCity && dLat != null && dLng != null) {
-        return isWithinOperationalRegion(dLat, dLng, opLat, opLng, opRadius)
-      }
+      if (filterCity === 'all' || !filterCity) return true
       return true
     })
     .map((driver) => ({ ...driver, id: `nearby-${driver.id}`, driverId: driver.id, status: 'available' })),
@@ -517,7 +390,13 @@ export default function LiveRides() {
     }
     if (filterDriverGender) result = result.filter(d => (d.gender || '').toLowerCase() === filterDriverGender)
     if (filterCustomerGender) result = result.filter(d => (d.customer?.gender || '').toLowerCase() === filterCustomerGender)
-    if (filterStatus) result = result.filter(d => d.status === filterStatus)
+    if (filterStatus) {
+      if (filterStatus === 'driver_assigned' || filterStatus === 'accepted') {
+        result = result.filter(d => d.status === 'driver_assigned' || d.status === 'accepted')
+      } else {
+        result = result.filter(d => d.status === filterStatus)
+      }
+    }
     if (filterPayment) result = result.filter(d => d.paymentMethod === filterPayment)
     if (filterVehicle) result = result.filter(d => d.vehicle?.vehicleType === filterVehicle)
 
@@ -870,7 +749,6 @@ export default function LiveRides() {
             <button
               onClick={() => {
                 setDismissedSos(prev => new Set([...prev, ...sosActiveRides.map(r => r.id)]))
-                stopSosAlarm()
               }}
               className="px-2.5 py-1 bg-black/25 hover:bg-black/40 text-white rounded-lg text-xs font-semibold transition-colors border border-white/20"
             >
@@ -1272,7 +1150,8 @@ export default function LiveRides() {
                     >
                       <option value="">All Statuses</option>
                       <option value="in_progress">In Progress</option>
-                      <option value="driver_assigned">Driver Assigned</option>
+                      <option value="driver_assigned">Driver Assigned / Accepted</option>
+                      <option value="accepted">Accepted</option>
                       <option value="driver_arriving">Driver Arriving</option>
                       <option value="arrived_pickup">At Pickup</option>
                       <option value="searching">Searching Match</option>
@@ -1321,138 +1200,14 @@ export default function LiveRides() {
                     </p>
                   </div>
                 ) : (
-                  filteredDrivers.map((ride) => {
-                    const isSelected = selectedDriverId === ride.id
-                    const genderViolation = checkGenderViolation(ride, ride.customer)
-                    const stopDuration = getStopDuration(ride)
-                    const isSearching = !ride.driverId || ride.status === 'searching' || ride.status === 'requested'
-
-                    return (
-                      <div
-                        key={ride.rideId || ride.id}
-                        onClick={() => handleSelectRide(ride)}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer space-y-2.5 ${
-                          isSelected
-                            ? 'border-primary bg-primary/5 ring-1 ring-primary/30 shadow-xs'
-                            : ride.hasActiveSos
-                            ? 'border-red-500 bg-red-500/10 ring-1 ring-red-500/30'
-                            : 'border-outline-variant/70 bg-surface hover:bg-surface-container-low/60 hover:border-outline-variant'
-                        }`}
-                      >
-                        {/* Row 1: Ride ID + Badges + Status */}
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-mono text-xs font-bold text-on-surface">
-                              #{ride.rideNumber}
-                            </span>
-                            {ride.rideType === 'female_safe' && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-700 dark:text-purple-400 border border-purple-500/20 shrink-0">
-                                FEMALE SAFE
-                              </span>
-                            )}
-                            {ride.hasActiveSos && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white animate-pulse shrink-0">
-                                SOS ALERT
-                              </span>
-                            )}
-                            {genderViolation && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
-                                GENDER MISMATCH
-                              </span>
-                            )}
-                            {stopDuration && stopDuration > 600 && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white shrink-0">
-                                STOPPED {Math.floor(stopDuration / 60)}m
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Status badge */}
-                          <div className="shrink-0">
-                            {isSearching ? (
-                              <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
-                                Searching
-                              </span>
-                            ) : (
-                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border uppercase ${STATUS_COLORS[ride.status] || 'bg-gray-100 text-gray-700'}`}>
-                                {ride.status?.replace(/_/g, ' ')}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Row 1.5: AI Health & GPS Telemetry Pills */}
-                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          {(() => {
-                            const healthStatus = ride.health?.status || 'Healthy'
-                            const hConfig = HEALTH_CONFIG[healthStatus] || HEALTH_CONFIG.Healthy
-                            const gpsHealth = getGpsFreshness(ride.location?.timestamp || ride.lastLocation?.timestamp)
-                            return (
-                              <>
-                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border inline-flex items-center gap-1 ${hConfig.badge}`}>
-                                  <span className={`w-1.5 h-1.5 rounded-full ${hConfig.dot}`} />
-                                  {hConfig.label}
-                                </span>
-                                <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded border ${gpsHealth.class}`}>
-                                  {gpsHealth.label}
-                                </span>
-                                {ride.activeAlertCount > 0 && (
-                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white animate-pulse">
-                                    {ride.activeAlertCount} {ride.activeAlertCount === 1 ? 'Anomaly' : 'Anomalies'}
-                                  </span>
-                                )}
-                              </>
-                            )
-                          })()}
-                        </div>
-
-                        {/* Row 2: Route Origin → Destination */}
-                        <div className="space-y-1 p-2 rounded-lg bg-surface-container-low/40 border border-outline-variant/40 text-xs">
-                          <div className="flex items-start gap-2">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 mt-1 shrink-0" />
-                            <span className="font-medium text-on-surface line-clamp-1" title={ride.origin?.address}>
-                              {ride.origin?.address || 'Pickup origin'}
-                            </span>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <span className="w-2 h-2 rounded-full bg-rose-500 mt-1 shrink-0" />
-                            <span className="font-medium text-on-surface line-clamp-1" title={ride.destination?.address}>
-                              {ride.destination?.address || 'Drop destination'}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Row 3: Driver, Customer & Telemetry summary */}
-                        <div className="flex items-center justify-between text-xs pt-0.5">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-6 h-6 rounded-full bg-primary/10 text-primary font-bold text-[10px] flex items-center justify-center shrink-0">
-                              {ride.name?.charAt(0) || 'D'}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-on-surface truncate text-xs">{ride.name}</p>
-                              <p className="text-[10px] text-secondary truncate">
-                                {ride.vehicle?.vehicleType} • {ride.vehicle?.plateNumber}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <p className="font-bold font-mono text-on-surface text-xs">
-                              ₹{Number(ride.fareFinal || ride.fareEstimate || 0).toFixed(0)}
-                            </p>
-                            <p className="text-[10px] text-secondary font-mono">
-                              {ride.location?.speed != null && ride.location.speed > 0
-                                ? `${Math.round(ride.location.speed)} km/h`
-                                : ride.etaMinutes != null
-                                ? `ETA ${ride.etaMinutes}m`
-                                : timeAgo(ride.requestedAt)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })
+                  filteredDrivers.map((ride) => (
+                    <LiveRideFleetCard
+                      key={ride.rideId || ride.id}
+                      ride={ride}
+                      isSelected={selectedDriverId === ride.id}
+                      onSelect={() => handleSelectRide(ride)}
+                    />
+                  ))
                 )}
               </div>
             </div>
@@ -1462,487 +1217,7 @@ export default function LiveRides() {
           {sideTab === 'details' && (
             <div className="flex-1 overflow-y-auto p-4 space-y-4" style={{ scrollbarWidth: 'thin' }}>
               {selectedRide ? (
-                <>
-                  {/* Selected Ride Header */}
-                  <div className="flex items-center justify-between pb-3 border-b border-outline-variant/60">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setSideTab('fleet')}
-                          className="p-1 rounded-lg hover:bg-surface-container text-secondary hover:text-on-surface transition-colors"
-                          title="Back to fleet list"
-                        >
-                          <Icon name="arrow_back" size={16} />
-                        </button>
-                        <h3 className="font-bold text-base text-on-surface font-mono">
-                          #{selectedRide.rideNumber}
-                        </h3>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase ${STATUS_COLORS[selectedRide.status] || 'bg-gray-100 text-gray-700'}`}>
-                          {selectedRide.status?.replace(/_/g, ' ')}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-secondary mt-0.5 ml-7">
-                        Requested {timeAgo(selectedRide.requestedAt)} • {selectedRide.paymentMethod?.toUpperCase() || 'CASH'}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedRide(null)
-                        setSelectedDriverId(null)
-                        setOrigin(null)
-                        setDestination(null)
-                        setRouteData(null)
-                        setSideTab('fleet')
-                      }}
-                      className="p-1.5 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container transition-colors"
-                    >
-                      <Icon name="close" size={16} />
-                    </button>
-                  </div>
-
-                  {/* ── AI Ride Health & Anomaly Diagnostics ── */}
-                  {(() => {
-                    const healthData = selectedRideDetail?.health || selectedRide.health || { status: 'Healthy', signals: [] }
-                    const hConfig = HEALTH_CONFIG[healthData.status] || HEALTH_CONFIG.Healthy
-                    const alertsList = selectedRideDetail?.activeAlerts || selectedRide.activeAlerts || []
-
-                    return (
-                      <div className="p-3.5 rounded-xl border border-outline-variant/70 bg-surface space-y-3 shadow-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-secondary uppercase tracking-wider flex items-center gap-1.5">
-                            <Icon name="psychology" size={14} className="text-primary" />
-                            AI Ride Health & Telemetry
-                          </span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${hConfig.badge}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${hConfig.dot}`} />
-                            {hConfig.label}
-                          </span>
-                        </div>
-
-                        {/* Contributing Signals */}
-                        {healthData.signals && healthData.signals.length > 0 ? (
-                          <div className="space-y-1.5 pt-1">
-                            <p className="text-[10px] font-semibold text-secondary uppercase tracking-wider">Contributing Signals:</p>
-                            <div className="space-y-1">
-                              {healthData.signals.map((sig, idx) => (
-                                <div key={idx} className="flex items-start gap-2 p-2 rounded-lg bg-surface-container-low/60 border border-outline-variant/40 text-xs">
-                                  <span className={`w-2 h-2 rounded-full mt-1 shrink-0 ${sig.severity === 'critical' ? 'bg-red-500 animate-pulse' : sig.severity === 'high' ? 'bg-orange-500' : 'bg-amber-500'}`} />
-                                  <div className="min-w-0 flex-1">
-                                    <span className="font-semibold text-on-surface">{sig.type?.replace(/_/g, ' ').toUpperCase()}: </span>
-                                    <span className="text-secondary">{sig.description}</span>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <p className="text-xs text-secondary italic">
-                            All telemetry within normal bounds. GPS tracking fresh and on route.
-                          </p>
-                        )}
-
-                        {/* Active AI Alerts on Ride */}
-                        {alertsList.length > 0 && (
-                          <div className="pt-2 border-t border-outline-variant/40 space-y-2.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider flex items-center gap-1">
-                                <Icon name="warning" size={13} />
-                                Active Anomaly Alerts ({alertsList.length})
-                              </span>
-                            </div>
-
-                            {alertsList.map((al) => (
-                              <div key={al.id} className="p-3 rounded-xl border border-red-500/30 bg-red-500/5 text-xs space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="font-bold text-on-surface">{al.title || al.type?.replace(/_/g, ' ')}</span>
-                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white uppercase">
-                                    {al.severity}
-                                  </span>
-                                </div>
-
-                                <p className="text-secondary text-[11px] leading-relaxed">
-                                  {al.explanation || al.description}
-                                </p>
-
-                                {al.recommended_action && (
-                                  <div className="p-2 rounded-lg bg-primary/5 border border-primary/20 text-[11px]">
-                                    <span className="font-bold text-primary">Advisory Action: </span>
-                                    <span className="text-on-surface">{al.recommended_action}</span>
-                                  </div>
-                                )}
-
-                                <div className="flex items-center justify-end gap-2 pt-1 border-t border-red-500/20">
-                                  {al.status === 'active' && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAcknowledgeAlert(al.id)}
-                                      className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors"
-                                    >
-                                      Acknowledge
-                                    </button>
-                                  )}
-                                  {al.status !== 'resolved' && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleResolveAlert(al.id)}
-                                      className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
-                                    >
-                                      Resolve Alert
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })()}
-
-                  {/* ── Section 10: Route Stepper (Pickup ↓ Driver ↓ Destination) ── */}
-                  <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface-container-low/40 space-y-3">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-secondary uppercase tracking-wider">
-                      <span>Trip Route Tracking</span>
-                      {routeProgress.completed != null && (
-                        <span className="text-primary font-mono font-bold">
-                          {Math.round(routeProgress.completed * 100)}% Completed
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="relative pl-6 space-y-3.5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-gradient-to-b before:from-emerald-500 before:via-blue-500 before:to-rose-500">
-                      {/* 1. Pickup Origin */}
-                      <div className="relative">
-                        <span className="absolute -left-6 top-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" />
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Pickup</p>
-                            <span className="text-[10px] text-secondary font-mono">{timeAgo(selectedRide.requestedAt)}</span>
-                          </div>
-                          <p className="text-xs font-semibold text-on-surface mt-0.5 leading-snug">
-                            {selectedRide.origin?.address || 'Pickup origin location'}
-                          </p>
-                          {selectedRide.origin?.lat && (
-                            <p className="text-[10px] font-mono text-secondary mt-0.5">
-                              {Number(selectedRide.origin.lat).toFixed(4)}, {Number(selectedRide.origin.lng).toFixed(4)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* 2. Driver Position (Fresh vs Stale) */}
-                      {(() => {
-                        const isFresh = selectedRide.location?.lat != null &&
-                          selectedRide.location?.lng != null &&
-                          !selectedRide.isStale &&
-                          !selectedRide.driver?.isStale &&
-                          selectedRide.locationStatus === 'fresh';
-
-                        const lastGps = selectedRide.lastLocation || selectedRide.driver?.lastLocation;
-                        const lastGpsLat = lastGps?.latitude ?? lastGps?.lat;
-                        const lastGpsLng = lastGps?.longitude ?? lastGps?.lng;
-                        const lastGpsTs = lastGps?.timestamp;
-                        const lastUpdateText = lastGpsTs ? timeAgo(lastGpsTs) : 'unavailable';
-
-                        return (
-                          <div className="relative">
-                            <span className={`absolute -left-6 top-0.5 w-3 h-3 rounded-full ${isFresh ? 'bg-blue-500 ring-4 ring-blue-500/20 animate-pulse' : 'bg-amber-500 ring-4 ring-amber-500/20'}`} />
-                            <div className={`p-2.5 rounded-lg bg-surface border ${isFresh ? 'border-blue-500/20 shadow-xs' : 'border-amber-500/30 bg-amber-500/5'}`}>
-                              <div className="flex items-center justify-between">
-                                <p className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${isFresh ? 'text-blue-700 dark:text-blue-400' : 'text-amber-700 dark:text-amber-400'}`}>
-                                  <Icon name={isFresh ? 'navigation' : 'warning'} className="text-[14px]" />
-                                  {isFresh ? 'Current Driver Position' : 'Driver Position'}
-                                </p>
-                                {isFresh && selectedRide.location?.speed != null && (
-                                  <span className="text-[10px] font-mono font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
-                                    {Math.round(selectedRide.location.speed)} km/h
-                                  </span>
-                                )}
-                                {!isFresh && (
-                                  <span className="text-[10px] font-mono font-semibold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.5 rounded flex items-center gap-1">
-                                    <Icon name="history" size={12} />
-                                    {lastUpdateText}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="mt-1.5 space-y-1">
-                                <p className="text-xs font-semibold text-on-surface">
-                                  {selectedRide.name} ({selectedRide.vehicle?.plateNumber || 'Fleet Vehicle'})
-                                </p>
-
-                                {isFresh ? (
-                                  <p className="text-[10px] font-mono text-secondary">
-                                    GPS: {Number(selectedRide.location.lat).toFixed(6)}, {Number(selectedRide.location.lng).toFixed(6)}
-                                    {selectedRide.location?.timestamp && ` • Updated: ${timeAgo(selectedRide.location.timestamp)}`}
-                                  </p>
-                                ) : (
-                                  <div className="space-y-1 pt-0.5">
-                                    <div className="flex items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-400 font-medium">
-                                      <Icon name="location_off" size={14} className="shrink-0" />
-                                      <span>⚠ Driver location unavailable</span>
-                                    </div>
-                                    {lastGpsLat != null && lastGpsLng != null ? (
-                                      <div className="text-[10px] font-mono text-secondary bg-surface-container-low/60 rounded p-1.5 border border-outline-variant/40 space-y-0.5">
-                                        <div>Last GPS: {Number(lastGpsLat).toFixed(6)}, {Number(lastGpsLng).toFixed(6)}</div>
-                                        <div>Last update: {lastUpdateText}</div>
-                                        {selectedRide.driver?.suspiciousReason && (
-                                          <div className="text-amber-600 dark:text-amber-400 text-[9px] font-sans font-medium mt-0.5">
-                                            Notice: {selectedRide.driver.suspiciousReason}
-                                          </div>
-                                        )}
-                                      </div>
-                                    ) : (
-                                      <p className="text-[10px] text-secondary">No telemetry data reported for this driver</p>
-                                    )}
-                                  </div>
-                                )}
-
-                                {/* Driver ETA (Driver → Pickup) */}
-                                <div className="pt-1.5 border-t border-outline-variant/40 flex items-center justify-between text-[10px]">
-                                  <span className="text-secondary font-medium">Driver ETA to Pickup:</span>
-                                  <span className={`font-semibold font-mono ${isFresh ? 'text-primary' : 'text-amber-600 dark:text-amber-400'}`}>
-                                    {isFresh && selectedRide.driverEta?.minutes != null
-                                      ? `${selectedRide.driverEta.minutes} min`
-                                      : 'Unavailable'}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* 3. Destination */}
-                      <div className="relative">
-                        <span className="absolute -left-6 top-0.5 w-3 h-3 rounded-full bg-rose-500 ring-4 ring-rose-500/20" />
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <p className="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider">Destination</p>
-                            {selectedRide.etaMinutes != null && (
-                              <span className="text-[10px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded">
-                                ETA {selectedRide.etaMinutes}m
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs font-semibold text-on-surface mt-0.5 leading-snug">
-                            {selectedRide.destination?.address || 'Destination drop-off location'}
-                          </p>
-                          {selectedRide.destination?.lat && (
-                            <p className="text-[10px] font-mono text-secondary mt-0.5">
-                              {Number(selectedRide.destination.lat).toFixed(4)}, {Number(selectedRide.destination.lng).toFixed(4)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Trip Commercials & Distance */}
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="p-2.5 rounded-xl bg-surface-container-low/40 border border-outline-variant/60">
-                      <span className="text-[10px] font-semibold text-secondary uppercase block">Est. Fare</span>
-                      <span className="text-sm font-bold text-on-surface font-mono mt-0.5 block">
-                        ₹{Number(selectedRide.fareFinal || selectedRide.fareEstimate || 0).toFixed(0)}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-surface-container-low/40 border border-outline-variant/60">
-                      <span className="text-[10px] font-semibold text-secondary uppercase block">Distance</span>
-                      <span className="text-sm font-bold text-on-surface font-mono mt-0.5 block">
-                        {routeSummary?.distanceKm != null
-                          ? `${routeSummary.distanceKm} km`
-                          : selectedRide.distance
-                          ? `${Number(selectedRide.distance).toFixed(1)} km`
-                          : '—'}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-surface-container-low/40 border border-outline-variant/60">
-                      <span className="text-[10px] font-semibold text-secondary uppercase block">Duration</span>
-                      <span className="text-sm font-bold text-on-surface font-mono mt-0.5 block">
-                        {routeSummary?.durationText ||
-                          (routeSummary?.durationMinutes ? `${routeSummary.durationMinutes} min` : null) ||
-                          (selectedRide.duration ? formatDuration(selectedRide.duration) : 'Duration unavailable')}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Driver Card */}
-                  <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface space-y-2">
-                    <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">
-                      Assigned Driver
-                    </span>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary font-bold text-sm flex items-center justify-center border border-primary/20">
-                          {selectedRide.name?.charAt(0) || 'D'}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-bold text-on-surface">{selectedRide.name}</p>
-                            {genderBadge(selectedRide.gender, true)}
-                          </div>
-                          <p className="text-[11px] text-secondary">
-                            ★ {selectedRide.avgRating ? Number(selectedRide.avgRating).toFixed(1) : '5.0'} • {selectedRide.vehicle?.vehicleType} ({selectedRide.vehicle?.plateNumber})
-                          </p>
-                        </div>
-                      </div>
-                      {selectedRide.phone && selectedRide.phone !== '—' && (
-                        <button
-                          onClick={() => window.open(`tel:${selectedRide.phone}`)}
-                          className="p-2 rounded-xl bg-primary/10 text-primary hover:bg-primary hover:text-white transition-colors"
-                          title="Call Driver"
-                        >
-                          <Icon name="phone" size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Customer Card */}
-                  <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface space-y-2">
-                    <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">
-                      Rider Customer
-                    </span>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 font-bold text-sm flex items-center justify-center border border-blue-500/20">
-                          {selectedRide.customer?.name?.charAt(0) || 'C'}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-bold text-on-surface">
-                              {selectedRide.customer?.name || 'Customer'}
-                            </p>
-                            {genderBadge(selectedRide.customer?.gender, true)}
-                          </div>
-                          <p className="text-[11px] text-secondary font-mono">
-                            {selectedRide.customer?.phone || 'No phone provided'}
-                          </p>
-                        </div>
-                      </div>
-                      {selectedRide.customer?.phone && (
-                        <button
-                          onClick={() => window.open(`tel:${selectedRide.customer.phone}`)}
-                          className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 hover:bg-emerald-600 hover:text-white transition-colors"
-                          title="Call Customer"
-                        >
-                          <Icon name="phone" size={16} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* SOS Events (if any) */}
-                  {selectedRide.hasActiveSos && (
-                    <div className="p-3.5 rounded-xl border border-red-500/30 bg-red-500/5 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-red-600 uppercase flex items-center gap-1.5">
-                          <Icon name="warning" size={16} />
-                          Active Emergency Alert
-                        </span>
-                        {selectedRide.sosEvents?.find(e => e.status === 'active') && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const active = selectedRide.sosEvents.find(e => e.status === 'active')
-                              if (active) handleResolveSos(active.id)
-                            }}
-                            className="text-xs font-bold px-2.5 py-1 rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors shadow-xs"
-                          >
-                            Resolve SOS
-                          </button>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-secondary">
-                        An emergency alert was broadcast for this ride. Immediate supervisor oversight is required.
-                      </p>
-                    </div>
-                  )}
-
-                  {/* ── Operational Timeline ── */}
-                  <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface space-y-2.5">
-                    <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">
-                      Operational Timeline
-                    </span>
-                    {selectedTimeline && selectedTimeline.length > 0 ? (
-                      <div className="relative pl-5 space-y-2.5 before:absolute before:left-2 before:top-1.5 before:bottom-1.5 before:w-0.5 before:bg-outline-variant">
-                        {selectedTimeline.map((item, idx) => (
-                          <div key={idx} className="relative text-xs">
-                            <span className="absolute -left-5 top-1 w-2 h-2 rounded-full bg-primary ring-2 ring-surface" />
-                            <div className="flex items-baseline justify-between gap-2">
-                              <span className="font-semibold text-on-surface">
-                                {item.event?.replace(/_/g, ' ') || item.title || item.status}
-                              </span>
-                              <span className="text-[10px] font-mono text-secondary shrink-0">
-                                {item.timestamp ? formatTime(new Date(item.timestamp)) : ''}
-                              </span>
-                            </div>
-                            {item.description && (
-                              <p className="text-[11px] text-secondary mt-0.5">{item.description}</p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-secondary italic">Timeline initializing...</p>
-                    )}
-                  </div>
-
-                  {/* ── Operator Audit History ── */}
-                  {selectedRideDetail?.auditHistory && selectedRideDetail.auditHistory.length > 0 && (
-                    <div className="p-3.5 rounded-xl border border-outline-variant/60 bg-surface space-y-2.5">
-                      <span className="text-[10px] font-bold text-secondary uppercase tracking-wider flex items-center gap-1.5">
-                        <Icon name="manage_search" size={14} className="text-primary" />
-                        Operator Audit History
-                      </span>
-                      <div className="space-y-2 text-xs">
-                        {selectedRideDetail.auditHistory.map((log, idx) => (
-                          <div key={idx} className="p-2 rounded-lg bg-surface-container-low/60 border border-outline-variant/40 space-y-0.5">
-                            <div className="flex items-center justify-between">
-                              <span className="font-semibold text-on-surface font-mono">{log.action?.toUpperCase()}</span>
-                              <span className="text-[10px] text-secondary font-mono">
-                                {log.timestamp ? formatTime(new Date(log.timestamp)) : ''}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-secondary">
-                              Operator: <span className="font-medium text-on-surface">{log.admin_name || log.admin_id || 'System'}</span>
-                            </div>
-                            {log.details && (
-                              <p className="text-[10px] text-secondary font-mono">{typeof log.details === 'string' ? log.details : JSON.stringify(log.details)}</p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Actions Bar */}
-                  <div className="pt-2 flex flex-wrap gap-2 border-t border-outline-variant/60">
-                    <button
-                      type="button"
-                      onClick={() => handleCancelRide(selectedRide.rideId, 'Operations supervisor cancelled')}
-                      className="flex-1 py-2 px-3 rounded-xl border border-rose-500/30 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
-                    >
-                      <Icon name="cancel" size={15} />
-                      <span>Cancel Trip</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerSos(selectedRide)}
-                      disabled={triggeringSos}
-                      className="py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-xs"
-                    >
-                      <Icon name="emergency" size={15} />
-                      <span>Trigger SOS</span>
-                    </button>
-                  </div>
-                </>
+                <LiveRideDetails selectedRide={selectedRide} selectedRideDetail={selectedRideDetail} selectedTimeline={selectedTimeline} routeSummary={routeSummary} routeProgress={routeProgress} triggeringSos={triggeringSos} setOrigin={setOrigin} setDestination={setDestination} setRouteData={setRouteData} setSelectedDriverId={setSelectedDriverId} setSelectedRide={setSelectedRide} setSideTab={setSideTab} handleAcknowledgeAlert={handleAcknowledgeAlert} handleCancelRide={handleCancelRide} handleResolveAlert={handleResolveAlert} handleResolveSos={handleResolveSos} handleTriggerSos={handleTriggerSos} />
               ) : (
                 <div className="text-center py-16 text-secondary space-y-3">
                   <div className="w-12 h-12 rounded-2xl bg-surface-container-low text-secondary flex items-center justify-center mx-auto border border-outline-variant/60">

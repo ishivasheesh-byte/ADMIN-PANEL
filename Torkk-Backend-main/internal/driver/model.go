@@ -6,7 +6,9 @@ type DriverRegistration struct {
 	Name     string `json:"name"`
 	Gender   string `json:"gender"`
 	Email    string `json:"email"`
+	DOB      string `json:"dob"`
 	Aadhaar  string `json:"aadhaar_number"`
+	PAN      string `json:"pan_number"`
 	DlNumber string `json:"dl_number"`
 	RcNumber string `json:"rc_number"`
 }

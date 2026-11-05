@@ -12,6 +12,7 @@ const navGroups = [
     items: [
       { to: '/', icon: 'dashboard', label: 'Dashboard', permission: 'analytics.read' },
       { to: '/live-rides', icon: 'location_on', label: 'Live Rides', permission: 'rides.read' },
+      { to: '/service-areas', icon: 'map', label: 'Service Areas', permission: 'service_areas.read' },
       { to: '/ai-alerts', icon: 'psychology', label: 'AI Safety Alerts', permission: 'rides.read' },
       { to: '/ride-requests', icon: 'hail', label: 'Ride Requests', permission: 'rides.read' },
       { to: '/ride-history', icon: 'history', label: 'Ride History', permission: 'rides.read' },
@@ -43,7 +44,9 @@ const navGroups = [
     items: [
       { to: '/sos-alerts', icon: 'emergency', label: 'SOS Alerts', permission: 'sos.manage' },
       { to: '/support', icon: 'support_agent', label: 'Support Tickets', permission: 'support.read' },
-      { to: '/notifications', icon: 'notifications', label: 'Notifications', permission: 'notifications.read' },
+      { to: '/support/chats', icon: 'forum', label: 'AI Chat Inbox', permission: 'support.read' },
+      { to: '/support/flows', icon: 'account_tree', label: 'Flow & FAQ Builder', permission: 'support.manage_flows' },
+      { to: '/notifications', icon: 'notifications', label: 'Notification Center', permission: 'notifications.read' },
     ],
   },
   {
@@ -110,6 +113,13 @@ export default function Sidebar({ open, onClose }) {
     }
     if (itemTo === '/parcels/live') {
       return pathname === '/parcels/live' || pathname === '/parcels/tracking'
+    }
+    if (itemTo === '/support') {
+      return pathname === '/support'
+    }
+    // The bell's inbox is a separate destination from the notification center.
+    if (itemTo === '/notifications') {
+      return pathname === '/notifications'
     }
     if (itemTo === '/parcels/all') {
       const parcelStatusTabs = [
@@ -256,7 +266,7 @@ export default function Sidebar({ open, onClose }) {
         >
           <div className="brand-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-xl p-[2px] shadow-soft">
             <img
-              src="/torkk-brand-logo.jpg"
+              src="/torkk-brand-logo.webp"
               alt="Torkk"
               className="h-full w-full rounded-[10px] object-cover"
             />
@@ -278,7 +288,11 @@ export default function Sidebar({ open, onClose }) {
           }`}
         >
           {navGroups.map((group, groupIndex) => {
-            const items = group.items.filter((item) => hasPermission(item.permission))
+            const items = group.items.filter((item) => (
+              Array.isArray(item.permission)
+                ? item.permission.every(hasPermission)
+                : hasPermission(item.permission)
+            ))
             if (!items.length) return null
 
             const sectionKey = group.label.toUpperCase()

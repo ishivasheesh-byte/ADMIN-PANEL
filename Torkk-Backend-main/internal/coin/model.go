@@ -96,7 +96,7 @@ type FraudFlag struct {
 
 // Reward represents a catalog reward available for redemption.
 type Reward struct {
-	ID          int                    `json:"id"`
+	ID          string                 `json:"id"`
 	Code        string                 `json:"code"`
 	Name        string                 `json:"name"`
 	Description string                 `json:"description"`

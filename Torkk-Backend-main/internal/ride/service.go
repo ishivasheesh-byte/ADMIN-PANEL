@@ -4,14 +4,22 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"os"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Service coordinates business logic for ride lifecycle, estimations, and settlements.
 type Service struct {
-	store     *Repository
-	normalize func(string) string
-	dispatch  func(int, string, string)
+	store                    *Repository
+	normalize                func(string) string
+	dispatch                 func(int, string, string)
+	weather                  *WeatherService
+	weatherFareMu            sync.RWMutex
+	weatherFarePolicy        rainFarePolicy
+	weatherFarePolicyExpires time.Time
 }
 
 // RideManager is an alias for backwards compatibility.
@@ -31,6 +39,7 @@ func NewService(
 		store:     store,
 		normalize: normalize,
 		dispatch:  dispatch,
+		weather:   NewWeatherServiceFromEnv(),
 	}
 }
 
@@ -46,6 +55,11 @@ func NewRideManager(
 // Estimate calculates honest route distance in kilometers using the Haversine formula
 // and computes vehicle-specific fare without synthetic offsets.
 func (s *Service) Estimate(req EstimateRequest) (float64, float64) {
+	response := s.EstimateDetailed(req)
+	return response.DistanceKm, response.Fare
+}
+
+func (s *Service) EstimateDetailed(req EstimateRequest) EstimateResponse {
 	const earthRadiusKm = 6371.0
 
 	dLat := (req.DropLat - req.PickupLat) * math.Pi / 180.0
@@ -93,12 +107,187 @@ func (s *Service) Estimate(req EstimateRequest) (float64, float64) {
 		minFare = 50.0
 	}
 
-	fare := math.Round((base+distanceKm*rate)*100) / 100
-	if fare < minFare {
-		fare = minFare
+	var weather WeatherSnapshot
+	var weatherErr error
+	if s.weather != nil {
+		weather, weatherErr = s.weather.CurrentRain(req.PickupLat, req.PickupLng)
+	} else {
+		weatherErr = fmt.Errorf("weather service is not configured")
+	}
+	if weatherErr != nil {
+		weather = WeatherSnapshot{Available: false, Condition: "unavailable", RainLevel: "unknown"}
+	}
+	baseFare := math.Max(minFare, base+distanceKm*rate)
+	weatherPolicy := s.getRainFarePolicy()
+	selectedMultiplier := fareMultiplier(req.Vehicle, weather, weatherPolicy)
+	fare := math.Round(math.Max(minFare, baseFare*selectedMultiplier)*100) / 100
+	adjustmentPercent := int(math.Round((selectedMultiplier - 1) * 100))
+	adjustmentReason := "Weather adjustment not applied"
+	if weather.Available && weather.RainLevel != "none" {
+		if isBike(req.Vehicle) {
+			adjustmentReason = "Rain bike discount applied where minimum fare allows"
+		} else if isCar(req.Vehicle) {
+			adjustmentReason = "Rain demand adjustment applied to car fare"
+		} else {
+			adjustmentReason = "No rain fare adjustment for this vehicle type"
+		}
 	}
 
-	return distanceKm, fare
+	recommended := "Bike"
+	if weather.Available && weather.RainLevel != "none" {
+		recommended = "Cab"
+	}
+	options := make([]VehicleRecommendation, 0, 3)
+	for _, vehicle := range []string{"Cab", "Auto", "Bike"} {
+		optionMultiplier := fareMultiplier(vehicle, weather, weatherPolicy)
+		optionBase, optionRate, optionMin := ratesForVehicle(vehicle)
+		optionFare := math.Max(optionMin, optionBase+distanceKm*optionRate)
+		optionFare = math.Round(math.Max(optionMin, optionFare*optionMultiplier)*100) / 100
+		tag := "Alternative"
+		reason := "Balanced option for this route"
+		if vehicle == recommended {
+			tag = "Recommended"
+			if weather.Available && weather.RainLevel != "none" {
+				reason = "More weather protection in rainy conditions"
+			} else {
+				reason = "Lowest estimated fare"
+			}
+		} else if vehicle == "Bike" {
+			tag = "Lowest fare"
+			reason = "Lowest-cost option; consider weather before choosing"
+		}
+		options = append(options, VehicleRecommendation{VehicleType: vehicle, EstimatedFare: optionFare, Tag: tag, Reason: reason})
+	}
+
+	return EstimateResponse{
+		Status:     "success",
+		DistanceKm: distanceKm,
+		Fare:       fare,
+		Vehicle:    req.Vehicle,
+		Weather:    weather,
+		FareAdjustment: FareAdjustment{
+			Multiplier: selectedMultiplier,
+			Percent:    adjustmentPercent,
+			Reason:     adjustmentReason,
+		},
+		RecommendedVehicle:     recommended,
+		VehicleRecommendations: options,
+	}
+}
+
+func ratesForVehicle(vehicle string) (float64, float64, float64) {
+	v := strings.ToLower(strings.TrimSpace(vehicle))
+	switch {
+	case strings.Contains(v, "bike"), strings.Contains(v, "moto"):
+		return 25, 8, 30
+	case strings.Contains(v, "auto"):
+		return 35, 12, 40
+	case strings.Contains(v, "cab"), strings.Contains(v, "car"), strings.Contains(v, "sedan"):
+		return 50, 15, 70
+	default:
+		return 45, 14, 50
+	}
+}
+
+type rainFarePolicy struct {
+	BikeDiscount      int
+	LightSurcharge    int
+	ModerateSurcharge int
+	HeavySurcharge    int
+}
+
+func (s *Service) getRainFarePolicy() rainFarePolicy {
+	now := time.Now()
+	s.weatherFareMu.RLock()
+	if now.Before(s.weatherFarePolicyExpires) {
+		policy := s.weatherFarePolicy
+		s.weatherFareMu.RUnlock()
+		return policy
+	}
+	s.weatherFareMu.RUnlock()
+
+	policy := rainFarePolicy{
+		BikeDiscount:      configuredPercent("RAIN_BIKE_DISCOUNT_PERCENT", 5),
+		LightSurcharge:    configuredPercent("RAIN_CAR_SURCHARGE_LIGHT_PERCENT", 5),
+		ModerateSurcharge: configuredPercent("RAIN_CAR_SURCHARGE_MODERATE_PERCENT", 10),
+		HeavySurcharge:    configuredPercent("RAIN_CAR_SURCHARGE_HEAVY_PERCENT", 15),
+	}
+	if s.store != nil && s.store.db != nil {
+		rows, err := s.store.db.Query(`SELECT key, value FROM platform_settings WHERE key IN (
+			'rain_bike_discount_percent',
+			'rain_car_surcharge_light_percent',
+			'rain_car_surcharge_moderate_percent',
+			'rain_car_surcharge_heavy_percent'
+		)`)
+		if err == nil {
+			for rows.Next() {
+				var key, value string
+				if rows.Scan(&key, &value) != nil {
+					continue
+				}
+				percent, parseErr := strconv.Atoi(strings.TrimSpace(value))
+				if parseErr != nil || percent < 0 || percent > 30 {
+					continue
+				}
+				switch key {
+				case "rain_bike_discount_percent":
+					policy.BikeDiscount = percent
+				case "rain_car_surcharge_light_percent":
+					policy.LightSurcharge = percent
+				case "rain_car_surcharge_moderate_percent":
+					policy.ModerateSurcharge = percent
+				case "rain_car_surcharge_heavy_percent":
+					policy.HeavySurcharge = percent
+				}
+			}
+			rows.Close()
+		}
+	}
+	s.weatherFareMu.Lock()
+	s.weatherFarePolicy = policy
+	s.weatherFarePolicyExpires = now.Add(30 * time.Second)
+	s.weatherFareMu.Unlock()
+	return policy
+}
+
+func fareMultiplier(vehicle string, weather WeatherSnapshot, policy rainFarePolicy) float64 {
+	if !weather.Available || weather.RainLevel == "none" || weather.RainLevel == "unknown" {
+		return 1
+	}
+	if isBike(vehicle) {
+		return 1 - float64(policy.BikeDiscount)/100
+	}
+	if isCar(vehicle) {
+		percent := 5
+		switch weather.RainLevel {
+		case "moderate":
+			percent = policy.ModerateSurcharge
+		case "heavy":
+			percent = policy.HeavySurcharge
+		default:
+			percent = policy.LightSurcharge
+		}
+		return 1 + float64(percent)/100
+	}
+	return 1
+}
+
+func configuredPercent(key string, fallback int) int {
+	value, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || value < 0 || value > 30 {
+		return fallback
+	}
+	return value
+}
+
+func isBike(vehicle string) bool {
+	v := strings.ToLower(strings.TrimSpace(vehicle))
+	return strings.Contains(v, "bike") || strings.Contains(v, "moto")
+}
+
+func isCar(vehicle string) bool {
+	v := strings.ToLower(strings.TrimSpace(vehicle))
+	return strings.Contains(v, "cab") || strings.Contains(v, "car") || strings.Contains(v, "sedan")
 }
 
 // PriceRoute is an alias for Estimate.
@@ -110,6 +299,15 @@ func (s *Service) PriceRoute(req EstimateRequest) (float64, float64) {
 func (s *Service) CreateRide(req RideRequest) (CreateRideResult, error) {
 	phone := s.normalize(req.Phone)
 	req.Phone = phone
+	estimate := s.EstimateDetailed(EstimateRequest{
+		PickupLat: req.PickupLat,
+		PickupLng: req.PickupLng,
+		DropLat:   req.DropLat,
+		DropLng:   req.DropLng,
+		Vehicle:   req.Vehicle,
+	})
+	req.DistanceKm = estimate.DistanceKm
+	req.Fare = estimate.Fare
 
 	if err := s.store.EnsureCustomer(phone); err != nil {
 		// Log but continue; customer might already exist
@@ -127,8 +325,10 @@ func (s *Service) CreateRide(req RideRequest) (CreateRideResult, error) {
 	}
 
 	return CreateRideResult{
-		RideID:    id,
-		PickupOTP: pickupOTP,
+		RideID:     id,
+		PickupOTP:  pickupOTP,
+		Fare:       req.Fare,
+		DistanceKm: req.DistanceKm,
 	}, nil
 }
 

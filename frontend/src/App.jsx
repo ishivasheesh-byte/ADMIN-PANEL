@@ -22,9 +22,12 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 const NotificationInbox = lazy(() => import("./pages/NotificationInbox"));
 const Analytics = lazy(() => import("./pages/Analytics"));
 const SupportDesk = lazy(() => import("./pages/SupportDesk"));
+const ChatInbox = lazy(() => import("./pages/ChatInbox"));
+const SupportFlowBuilder = lazy(() => import("./pages/SupportFlowBuilder"));
 const Settings = lazy(() => import("./pages/Settings"));
 const ActivityLogs = lazy(() => import("./pages/ActivityLogs"));
 const FareManagement = lazy(() => import("./pages/FareManagement"));
+const ServiceAreas = lazy(() => import("./pages/ServiceAreas"));
 
 const ParcelDashboard = lazy(() => import("./pages/ParcelDashboard"));
 const AllParcels = lazy(() => import("./pages/AllParcels"));
@@ -150,8 +153,11 @@ export default function App() {
             />
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/support" element={<SupportDesk />} />
+            <Route path="/support/chats" element={<ChatInbox />} />
+            <Route path="/support/flows" element={<SupportFlowBuilder />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/fare-management" element={<FareManagement />} />
+            <Route path="/service-areas" element={<ServiceAreas />} />
             <Route path="/activity-logs" element={<ActivityLogs />} />
             {/* Parcel Management Routes */}
             <Route path="/parcels" element={<ParcelDashboard />} />

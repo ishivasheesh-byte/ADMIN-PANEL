@@ -1,11 +1,15 @@
 package coin
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"strings"
+	"time"
 )
 
 // Service coordinates business logic for Coin rewards, ledger entries, and tier progression.
@@ -213,21 +217,7 @@ func (s *Service) ProcessDriverVerified(driverPhone string) error {
 		return fmt.Errorf("resolve driver ID for coins: %w", err)
 	}
 
-	eventID := fmt.Sprintf("driver:%d:verified", driverID)
-	_, err = s.ProcessEvent(EventRequest{
-		EventID:   eventID,
-		EventType: "DRIVER_VERIFIED",
-		UserType:  UserTypeDriver,
-		UserID:    driverID,
-		Metadata: map[string]interface{}{
-			"phone": driverPhone,
-		},
-	})
-	if err != nil && !errors.Is(err, ErrEventAlreadyProcessed) && !errors.Is(err, ErrRuleNotFound) {
-		return fmt.Errorf("process driver verification coins: %w", err)
-	}
-
-	return nil
+	return s.awardWelcomeBonus(UserTypeDriver, driverID, fmt.Sprintf("driver:%d:verified", driverID), driverPhone)
 }
 
 // ProcessProfileCompleted awards onboarding coins for profile completion.
@@ -243,20 +233,7 @@ func (s *Service) ProcessProfileCompleted(customerPhone string) error {
 	}
 
 	eventID := fmt.Sprintf("profile-completed-user-%d", customerID)
-	_, err = s.ProcessEvent(EventRequest{
-		EventID:   eventID,
-		EventType: "PROFILE_COMPLETED",
-		UserType:  UserTypeCustomer,
-		UserID:    customerID,
-		Metadata: map[string]interface{}{
-			"phone": customerPhone,
-		},
-	})
-	if err != nil && !errors.Is(err, ErrEventAlreadyProcessed) && !errors.Is(err, ErrRuleNotFound) {
-		return fmt.Errorf("process profile completion coins: %w", err)
-	}
-
-	return nil
+	return s.awardWelcomeBonus(UserTypeCustomer, customerID, eventID, customerPhone)
 }
 
 // GetAccount loads the user's Coin account and current level.
@@ -289,8 +266,246 @@ func (s *Service) GetAccount(userType string, userID int) (*Account, *Level, err
 	return account, level, nil
 }
 
+// GetAccountByPhone resolves a customer or driver and returns their shared coin account.
+func (s *Service) GetAccountByPhone(userType, phone string) (*Account, *Level, error) {
+	phone = strings.TrimSpace(phone)
+	if phone == "" {
+		return nil, nil, ErrInvalidUserID
+	}
+	var userID int
+	var err error
+	if userType == UserTypeDriver {
+		userID, err = s.repository.GetDriverIDByPhone(phone)
+	} else if userType == UserTypeCustomer {
+		userID, err = s.repository.GetCustomerIDByPhone(phone)
+	} else {
+		return nil, nil, ErrInvalidUserType
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.GetAccount(userType, userID)
+}
+
+// CreditByPhone applies a manual/operational credit to the same customer or driver ledger.
+func (s *Service) CreditByPhone(userType, phone string, amount int, reason, referenceID, actorID string) (map[string]interface{}, error) {
+	phone = strings.TrimSpace(phone)
+	if phone == "" {
+		return nil, fmt.Errorf("phone is required")
+	}
+	if amount <= 0 {
+		return nil, ErrInvalidCoinsAmount
+	}
+	if strings.TrimSpace(reason) == "" {
+		return nil, fmt.Errorf("reason is required")
+	}
+	if userType == "" {
+		customerID, customerErr := s.repository.GetCustomerIDByPhone(phone)
+		driverID, driverErr := s.repository.GetDriverIDByPhone(phone)
+		customerFound := customerErr == nil && customerID > 0
+		driverFound := driverErr == nil && driverID > 0
+		switch {
+		case customerFound && driverFound:
+			return nil, ErrAmbiguousUser
+		case customerFound:
+			userType = UserTypeCustomer
+		case driverFound:
+			userType = UserTypeDriver
+		default:
+			return nil, ErrUserNotFound
+		}
+	}
+	var userID int
+	var err error
+	if userType == UserTypeCustomer {
+		userID, err = s.repository.GetCustomerIDByPhone(phone)
+	} else if userType == UserTypeDriver {
+		userID, err = s.repository.GetDriverIDByPhone(phone)
+	} else {
+		return nil, ErrInvalidUserType
+	}
+	if err != nil || userID <= 0 {
+		return nil, ErrUserNotFound
+	}
+
+	eventID := "admin-credit:" + userType + ":" + fmt.Sprint(userID) + ":"
+	if strings.TrimSpace(referenceID) != "" {
+		eventID += strings.TrimSpace(referenceID)
+	} else {
+		eventID += fmt.Sprint(time.Now().UnixNano())
+	}
+
+	tx, err := s.repository.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("begin admin coin credit: %w", err)
+	}
+	defer tx.Rollback()
+	if err := s.repository.EnsureAccount(tx, userType, userID); err != nil {
+		return nil, fmt.Errorf("ensure coin account: %w", err)
+	}
+	account, err := s.repository.GetAccountForUpdate(tx, userType, userID)
+	if err != nil {
+		return nil, fmt.Errorf("lock coin account: %w", err)
+	}
+	var accountStatus string
+	if err := tx.QueryRow(`SELECT status FROM coin_accounts WHERE id = $1`, account.ID).Scan(&accountStatus); err != nil {
+		return nil, err
+	}
+	if accountStatus != "active" {
+		return nil, ErrInactiveCoinAccount
+	}
+	var duplicate bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM coin_events WHERE event_id = $1)`, eventID).Scan(&duplicate); err != nil {
+		return nil, fmt.Errorf("check credit idempotency: %w", err)
+	}
+	if duplicate {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return map[string]interface{}{"credited": 0, "new_balance": account.Balance, "idempotent": true}, nil
+	}
+
+	newBalance := account.Balance + amount
+	if _, err := tx.Exec(`UPDATE coin_accounts SET balance = $1, lifetime_earned = lifetime_earned + $2, updated_at = NOW() WHERE id = $3`, newBalance, amount, account.ID); err != nil {
+		return nil, fmt.Errorf("update coin account: %w", err)
+	}
+	eventType := "ADMIN_CREDIT"
+	referenceType := "admin_credit"
+	adminID := strings.TrimSpace(actorID)
+	if adminID == "" {
+		adminID = "admin-backend"
+	}
+	metadata := map[string]interface{}{"reason": strings.TrimSpace(reason), "phone": phone, "user_type": userType, "reference_id": referenceID, "admin_id": adminID}
+	if _, err := s.repository.InsertTransaction(tx, &Transaction{
+		AccountID: account.ID, Amount: amount, BalanceAfter: newBalance,
+		Reason: strings.TrimSpace(reason), EventType: &eventType,
+		ReferenceType: &referenceType, EventID: &eventID, Metadata: metadata,
+	}); err != nil {
+		return nil, fmt.Errorf("record admin credit transaction: %w", err)
+	}
+	if err := s.repository.RecordEvent(tx, &Event{
+		EventID: eventID, EventType: eventType, UserType: userType, UserID: userID,
+		Metadata: metadata,
+	}); err != nil {
+		return nil, fmt.Errorf("record admin credit event: %w", err)
+	}
+	level, levelErr := s.repository.DetermineLevel(tx, userType, account.LifetimeEarned+amount)
+	if levelErr != nil && !errors.Is(levelErr, sql.ErrNoRows) {
+		return nil, fmt.Errorf("determine level after credit: %w", levelErr)
+	}
+	if level != nil {
+		if err := s.repository.UpdateAccountLevel(tx, account.ID, level.ID); err != nil {
+			return nil, fmt.Errorf("update coin level after credit: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit admin coin credit: %w", err)
+	}
+	return map[string]interface{}{"credited": amount, "new_balance": newBalance, "user_type": userType, "user_id": userID}, nil
+}
+
+// AdjustByPhone applies an audited admin credit or debit to the shared user_type/user_id ledger.
+func (s *Service) AdjustByPhone(userType, phone string, amount int, adjustmentType, reason, referenceID, actorID string) (map[string]interface{}, error) {
+	if strings.EqualFold(adjustmentType, "CREDIT") {
+		return s.CreditByPhone(userType, phone, amount, reason, referenceID, actorID)
+	}
+	if !strings.EqualFold(adjustmentType, "DEBIT") || amount <= 0 || strings.TrimSpace(reason) == "" {
+		return nil, ErrInvalidCoinsAmount
+	}
+	userType = strings.ToLower(strings.TrimSpace(userType))
+	phone = strings.TrimSpace(phone)
+	var userID int
+	var err error
+	if userType == "" {
+		customerID, customerErr := s.repository.GetCustomerIDByPhone(phone)
+		driverID, driverErr := s.repository.GetDriverIDByPhone(phone)
+		if customerErr == nil && driverErr == nil {
+			return nil, ErrAmbiguousUser
+		}
+		if customerErr == nil {
+			userType, userID = UserTypeCustomer, customerID
+		} else if driverErr == nil {
+			userType, userID = UserTypeDriver, driverID
+		} else {
+			return nil, ErrUserNotFound
+		}
+	} else if userType == UserTypeCustomer {
+		userID, err = s.repository.GetCustomerIDByPhone(phone)
+	} else if userType == UserTypeDriver {
+		userID, err = s.repository.GetDriverIDByPhone(phone)
+	} else {
+		return nil, ErrInvalidUserType
+	}
+	if err != nil || userID <= 0 {
+		return nil, ErrUserNotFound
+	}
+	eventID := "admin-debit:" + userType + ":" + fmt.Sprint(userID) + ":"
+	if strings.TrimSpace(referenceID) != "" {
+		eventID += strings.TrimSpace(referenceID)
+	} else {
+		eventID += fmt.Sprint(time.Now().UnixNano())
+	}
+	tx, err := s.repository.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("begin admin coin debit: %w", err)
+	}
+	defer tx.Rollback()
+	if err = s.repository.EnsureAccount(tx, userType, userID); err != nil {
+		return nil, err
+	}
+	account, err := s.repository.GetAccountForUpdate(tx, userType, userID)
+	if err != nil {
+		return nil, err
+	}
+	var accountStatus string
+	if err = tx.QueryRow(`SELECT status FROM coin_accounts WHERE id = $1`, account.ID).Scan(&accountStatus); err != nil {
+		return nil, err
+	}
+	if accountStatus != "active" {
+		return nil, ErrInactiveCoinAccount
+	}
+	var duplicate bool
+	if err = tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM coin_events WHERE event_id = $1)`, eventID).Scan(&duplicate); err != nil {
+		return nil, err
+	}
+	if duplicate {
+		if err = tx.Commit(); err != nil {
+			return nil, err
+		}
+		return map[string]interface{}{"debited": 0, "new_balance": account.Balance, "idempotent": true}, nil
+	}
+	if account.Balance < amount {
+		return nil, ErrInsufficientCoinBalance
+	}
+	newBalance := account.Balance - amount
+	if err = s.repository.DebitAccount(tx, account.ID, amount, newBalance); err != nil {
+		return nil, err
+	}
+	eventType, referenceType := "ADMIN_DEBIT", "admin_adjustment"
+	adminID := strings.TrimSpace(actorID)
+	if adminID == "" {
+		adminID = "admin-backend"
+	}
+	metadata := map[string]interface{}{"reason": strings.TrimSpace(reason), "phone": phone, "user_type": userType, "reference_id": referenceID, "admin_id": adminID}
+	if _, err = s.repository.InsertDebitTransaction(tx, &Transaction{AccountID: account.ID, Amount: amount, BalanceAfter: newBalance, Reason: strings.TrimSpace(reason), EventType: &eventType, ReferenceType: &referenceType, EventID: &eventID, Metadata: metadata}); err != nil {
+		return nil, err
+	}
+	if err = s.repository.RecordEvent(tx, &Event{EventID: eventID, EventType: eventType, UserType: userType, UserID: userID, Metadata: metadata}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"debited": amount, "new_balance": newBalance, "user_type": userType, "user_id": userID}, nil
+}
+
 // GetHistory retrieves the user's transaction ledger history.
 func (s *Service) GetHistory(userType string, userID int, limit int) ([]Transaction, error) {
+	return s.GetHistoryPage(userType, userID, limit, 0)
+}
+
+// GetHistoryPage retrieves one ordered page of the user's transaction ledger.
+func (s *Service) GetHistoryPage(userType string, userID int, limit int, offset int) ([]Transaction, error) {
 	account, _, err := s.GetAccount(userType, userID)
 	if err != nil {
 		return nil, err
@@ -299,7 +514,7 @@ func (s *Service) GetHistory(userType string, userID int, limit int) ([]Transact
 		return []Transaction{}, nil
 	}
 
-	return s.repository.GetTransactions(account.ID, limit)
+	return s.repository.GetTransactionsPage(account.ID, limit, offset)
 }
 
 // RedeemCoins executes an atomic coin redemption with row locking.
@@ -380,14 +595,175 @@ func (s *Service) RedeemCoins(userType string, userID int, coins int, referenceT
 	}, nil
 }
 
+// RedeemReward validates a catalog reward, debits the shared customer/driver
+// ledger atomically, and returns a reusable idempotent voucher result.
+func (s *Service) RedeemReward(userType string, userID int, rewardRef string, amount int, idempotencyKey string) (*RedemptionResult, error) {
+	userType = strings.ToLower(strings.TrimSpace(userType))
+	rewardRef = strings.TrimSpace(rewardRef)
+	if (userType != UserTypeCustomer && userType != UserTypeDriver) || userID <= 0 || rewardRef == "" {
+		return nil, ErrInvalidUserType
+	}
+	key := strings.TrimSpace(idempotencyKey)
+	if len(key) > 100 {
+		return nil, ErrInvalidReference
+	}
+	if key == "" {
+		key = newCoinToken(16)
+	}
+	redemptionKey := fmt.Sprintf("redeem:%s:%d:%s", userType, userID, key)
+	eventID := "reward:" + redemptionKey
+	if len(eventID) > 160 {
+		return nil, ErrInvalidReference
+	}
+
+	tx, err := s.repository.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var priorAccountID, priorCoins, priorBalance, priorTxID int
+	var priorVoucher string
+	err = tx.QueryRow(`SELECT account_id,coins_used,voucher_code FROM coin_redemptions WHERE redemption_key=$1 FOR UPDATE`, redemptionKey).Scan(&priorAccountID, &priorCoins, &priorVoucher)
+	if err == nil {
+		_ = tx.QueryRow(`SELECT balance FROM coin_accounts WHERE id=$1`, priorAccountID).Scan(&priorBalance)
+		_ = tx.QueryRow(`SELECT id FROM coin_transactions WHERE event_id=$1`, eventID).Scan(&priorTxID)
+		if commitErr := tx.Commit(); commitErr != nil {
+			return nil, commitErr
+		}
+		return &RedemptionResult{TransactionID: priorTxID, CoinsUsed: priorCoins, NewBalance: priorBalance, VoucherCode: priorVoucher, EventID: eventID}, nil
+	}
+	if err != sql.ErrNoRows {
+		return nil, err
+	}
+
+	var rewardID, code, name, audience, status string
+	var cost int
+	var inventoryCap sql.NullInt64
+	var inventoryIssued int64
+	err = tx.QueryRow(`SELECT id::text,code,name,audience,coin_cost,status,inventory_cap,inventory_issued
+      FROM coin_rewards WHERE (id::text=$1 OR code=$1) FOR UPDATE`, rewardRef).Scan(&rewardID, &code, &name, &audience, &cost, &status, &inventoryCap, &inventoryIssued)
+	if err == sql.ErrNoRows {
+		return nil, ErrRewardNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Recheck after locking the catalog row. Concurrent retries with the same
+	// key serialize on this row and then return the first committed voucher.
+	err = tx.QueryRow(`SELECT account_id,coins_used,voucher_code FROM coin_redemptions WHERE redemption_key=$1 FOR UPDATE`, redemptionKey).Scan(&priorAccountID, &priorCoins, &priorVoucher)
+	if err == nil {
+		_ = tx.QueryRow(`SELECT balance FROM coin_accounts WHERE id=$1`, priorAccountID).Scan(&priorBalance)
+		_ = tx.QueryRow(`SELECT id FROM coin_transactions WHERE event_id=$1`, eventID).Scan(&priorTxID)
+		if commitErr := tx.Commit(); commitErr != nil {
+			return nil, commitErr
+		}
+		return &RedemptionResult{TransactionID: priorTxID, CoinsUsed: priorCoins, NewBalance: priorBalance, VoucherCode: priorVoucher, EventID: eventID}, nil
+	}
+	if err != sql.ErrNoRows {
+		return nil, err
+	}
+	if status != "active" {
+		return nil, ErrRewardNotFound
+	}
+	if audience != "both" && audience != userType {
+		return nil, ErrRewardAudience
+	}
+	if amount > 0 && amount != cost {
+		return nil, ErrInvalidCoinsAmount
+	}
+	if inventoryCap.Valid && inventoryIssued >= inventoryCap.Int64 {
+		return nil, ErrRewardUnavailable
+	}
+	if err = s.repository.EnsureAccount(tx, userType, userID); err != nil {
+		return nil, err
+	}
+	account, err := s.repository.GetAccountForUpdate(tx, userType, userID)
+	if err != nil {
+		return nil, err
+	}
+	var accountStatus string
+	if err = tx.QueryRow(`SELECT status FROM coin_accounts WHERE id=$1`, account.ID).Scan(&accountStatus); err != nil {
+		return nil, err
+	}
+	if accountStatus != "active" {
+		return nil, ErrInactiveCoinAccount
+	}
+	if account.Balance < cost {
+		return nil, ErrInsufficientCoinBalance
+	}
+	newBalance := account.Balance - cost
+	if err = s.repository.DebitAccount(tx, account.ID, cost, newBalance); err != nil {
+		return nil, err
+	}
+	voucherCode := "TORKK" + newCoinToken(8)
+	refType := "reward"
+	meta := map[string]interface{}{"reward_id": rewardID, "reward_code": code, "reward_name": name, "user_type": userType, "user_id": userID, "voucher_code": voucherCode}
+	metadataJSON, err := json.Marshal(meta)
+	if err != nil {
+		return nil, fmt.Errorf("encode redemption metadata: %w", err)
+	}
+	transaction := &Transaction{AccountID: account.ID, Amount: cost, BalanceAfter: newBalance, Reason: name, EventType: stringPtr("REDEMPTION"), ReferenceType: &refType, EventID: &eventID, Metadata: meta}
+	txID, err := s.repository.InsertDebitTransaction(tx, transaction)
+	if err != nil {
+		return nil, err
+	}
+	if err = tx.QueryRow(`INSERT INTO coin_redemptions(account_id,coins_used,benefit_amount,reference_type,reward_id,voucher_code,redemption_key,metadata,status)
+	      VALUES($1,$2,$3,$4,$5::uuid,$6,$7,$8,'completed') RETURNING id`, account.ID, cost, cost, refType, rewardID, voucherCode, redemptionKey, metadataJSON).Scan(&priorTxID); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(`UPDATE coin_rewards SET inventory_issued=inventory_issued+1,updated_at=NOW() WHERE id=$1::uuid`, rewardID); err != nil {
+		return nil, err
+	}
+	if err = s.repository.RecordEvent(tx, &Event{EventID: eventID, EventType: "REDEMPTION", UserType: userType, UserID: userID, Metadata: meta}); err != nil {
+		return nil, err
+	}
+	level, _ := s.repository.DetermineLevel(tx, userType, newBalance)
+	if level != nil {
+		if err = s.repository.UpdateAccountLevel(tx, account.ID, level.ID); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &RedemptionResult{TransactionID: txID, CoinsUsed: cost, BenefitAmount: float64(cost), NewBalance: newBalance, Level: level, ReferenceType: refType, VoucherCode: voucherCode, EventID: eventID}, nil
+}
+
+func newCoinToken(bytes int) string {
+	buffer := make([]byte, bytes)
+	if _, err := rand.Read(buffer); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return strings.ToUpper(hex.EncodeToString(buffer))
+}
+
+func stringPtr(value string) *string { return &value }
+
 // GetRewards returns available catalog rewards.
 func (s *Service) GetRewards(userType string) ([]Reward, error) {
-	// Standard active rewards catalog
-	return []Reward{
-		{ID: 1, Code: "RIDE_DISCOUNT_10", Name: "₹10 Off Ride", Description: "Get ₹10 off your next ride", Audience: userType, CoinCost: 10, Status: "active"},
-		{ID: 2, Code: "RIDE_DISCOUNT_25", Name: "₹25 Off Ride", Description: "Get ₹25 off your next ride", Audience: userType, CoinCost: 25, Status: "active"},
-		{ID: 3, Code: "RIDE_DISCOUNT_50", Name: "₹50 Off Ride", Description: "Get ₹50 off your next ride", Audience: userType, CoinCost: 50, Status: "active"},
-	}, nil
+	userType = strings.ToLower(strings.TrimSpace(userType))
+	if userType != UserTypeCustomer && userType != UserTypeDriver {
+		return nil, ErrInvalidUserType
+	}
+	rows, err := s.repository.db.Query(`SELECT id::text,code,name,COALESCE(description,''),audience,coin_cost,eligibility,status
+      FROM coin_rewards WHERE status='active' AND (audience=$1 OR audience='both') ORDER BY created_at DESC`, userType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	rewards := []Reward{}
+	for rows.Next() {
+		var reward Reward
+		var eligibility []byte
+		if err = rows.Scan(&reward.ID, &reward.Code, &reward.Name, &reward.Description, &reward.Audience, &reward.CoinCost, &eligibility, &reward.Status); err != nil {
+			return nil, err
+		}
+		if len(eligibility) > 0 {
+			_ = json.Unmarshal(eligibility, &reward.Eligibility)
+		}
+		rewards = append(rewards, reward)
+	}
+	return rewards, rows.Err()
 }
 
 // GetMilestones returns milestone progress for the user.

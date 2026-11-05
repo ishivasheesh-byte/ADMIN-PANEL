@@ -4,6 +4,7 @@ import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
 import PageHeader from '../components/PageHeader'
 import { formatDateTime } from '../lib/formatDate'
+import { formatCurrency as formatCurrencyWithDecimals } from '../lib/formatCurrency'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import SearchToolbar from '../components/SearchToolbar'
@@ -53,6 +54,22 @@ export default function Payments() {
   const toastTimer = useRef(null)
   const abortRef = useRef(null)
   const payoutCloseTimer = useRef(null)
+  const [selectedDriverBank, setSelectedDriverBank] = useState(null)
+  const [bankLoading, setBankLoading] = useState(false)
+
+  useEffect(() => {
+    if (selectedPayoutDriver?.driver?.id) {
+      setBankLoading(true)
+      api.get(`/drivers/${selectedPayoutDriver.driver.id}`)
+        .then((res) => {
+          setSelectedDriverBank(res.data?.data?.bankAccount || null)
+        })
+        .catch(() => setSelectedDriverBank(null))
+        .finally(() => setBankLoading(false))
+    } else {
+      setSelectedDriverBank(null)
+    }
+  }, [selectedPayoutDriver])
 
   useEffect(() => {
     return () => {
@@ -119,7 +136,7 @@ export default function Payments() {
     return () => socket.off('db:change', refresh)
   }, [socket, fetchStats, fetchPayments, pagination.page])
 
-  const fmt = (n) => `₹${(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 0 })}`
+  const fmt = (n) => formatCurrencyWithDecimals(n, { maximumFractionDigits: 3 })
 
   const handleExport = async () => {
     try {
@@ -183,7 +200,7 @@ export default function Payments() {
     }
     setPayoutLoading(true)
     try {
-      await api.post('/driver-wallet/topup', {
+      await api.post('/driver-wallet/withdraw', {
         driverId: selectedPayoutDriver.driver.id,
         amount,
         method: payoutMethod,
@@ -209,7 +226,7 @@ export default function Payments() {
   const showEnd = Math.min(pagination.page * pagination.limit, pagination.total)
 
   return (
-    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {toast && (
         <div
           className={`fixed top-6 right-6 left-6 sm:left-auto max-w-[calc(100vw-3rem)] z-[60] px-5 py-3 rounded-xl shadow-lg text-xs font-bold ${
@@ -499,6 +516,63 @@ export default function Payments() {
                     <option value="cash">Direct Cash Disbursal</option>
                   </select>
                 </div>
+
+
+                {payoutMethod === 'bank_transfer' && (
+                  <div className="rounded-xl border border-outline-variant/70 bg-surface-container-low p-3 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[11px] text-secondary flex items-center gap-1.5">
+                        <Icon name="account_balance" size={14} className="text-primary" />
+                        Driver Registered Bank Account
+                      </span>
+                      {selectedDriverBank?.verificationStatus && (
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                          selectedDriverBank.verificationStatus === 'verified'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        }`}>
+                          {selectedDriverBank.verificationStatus}
+                        </span>
+                      )}
+                    </div>
+                    {bankLoading ? (
+                      <p className="text-[11px] text-secondary animate-pulse">Fetching bank records...</p>
+                    ) : selectedDriverBank ? (
+                      <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                        <div>
+                          <span className="text-secondary text-[10px] block">Bank Name</span>
+                          <span className="font-semibold text-on-surface">{selectedDriverBank.bankName || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-secondary text-[10px] block">A/C Number</span>
+                          <span className="font-mono font-bold text-on-surface">{selectedDriverBank.accountNumberMasked || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-secondary text-[10px] block">IFSC Code</span>
+                          <span className="font-mono font-bold text-primary">{selectedDriverBank.ifscCode || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-secondary text-[10px] block">Account Holder</span>
+                          <span className="font-semibold text-on-surface truncate block">{selectedDriverBank.accountHolderName || selectedPayoutDriver?.driver?.name}</span>
+                        </div>
+                      </div>
+                    ) : selectedPayoutDriver ? (
+                      <div className="flex items-start gap-2 pt-1 text-amber-600 dark:text-amber-400 text-[11px]">
+                        <Icon name="warning" size={14} className="shrink-0 mt-0.5" />
+                        <p>No verified bank account on file for this driver. Disbursal requires registered bank details in Driver Profile.</p>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-secondary italic">Select a driver above to view payout account details.</p>
+                    )}
+                  </div>
+                )}
+
+                {payoutMethod === 'upi' && selectedPayoutDriver && (
+                  <div className="rounded-xl border border-outline-variant/70 bg-surface-container-low p-2.5 flex items-center gap-2 text-[11px]">
+                    <Icon name="qr_code_2" size={16} className="text-primary shrink-0" />
+                    <span className="text-secondary">UPI Disbursal to linked phone: <strong className="text-on-surface font-mono">{selectedPayoutDriver?.driver?.phone || '—'}</strong></span>
+                  </div>
+                )}
 
                 <div>
                   <label className="block font-bold text-secondary mb-1">Note / Reference</label>

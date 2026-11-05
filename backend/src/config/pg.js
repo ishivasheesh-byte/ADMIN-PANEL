@@ -27,7 +27,7 @@ function parseDatabaseUrl(url) {
     user: u.username ? decodeURIComponent(u.username) : 'postgres',
     password: u.password ? decodeURIComponent(u.password) : '',
     database: u.pathname.slice(1),
-    ssl: isSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: isSsl ? { rejectUnauthorized: (sslmode === 'verify-full' || sslmode === 'verify-ca' || process.env.PG_REJECT_UNAUTHORIZED === 'true') } : undefined,
   };
 }
 

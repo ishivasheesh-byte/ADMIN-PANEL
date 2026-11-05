@@ -61,7 +61,8 @@ const hpp = require("hpp");
 
 const prisma = require("./config/database");
 const redis = require("./config/redis");
-const { initSocketIO, broadcastToAdmins } = require("./config/socket");
+const RedisRateLimitStore = require("./config/redisRateLimitStore");
+const { initSocketIO, configureSocketRedisAdapter, closeSocketRedisAdapter } = require("./config/socket");
 const { errorHandler } = require("./middleware/errorHandler");
 const { authenticate, authorize } = require("./middleware/auth");
 
@@ -80,6 +81,9 @@ const couponRoutes = require("./routes/coupons");
 const notificationRoutes = require("./routes/notifications");
 const analyticsRoutes = require("./routes/analytics");
 const supportRoutes = require("./routes/support");
+const supportFlowRoutes = require("./routes/supportFlows");
+const adminSupportRoutes = require("./routes/adminSupport");
+const adminChatRoutes = require("./routes/adminChat");
 const trackingRoutes = require("./routes/tracking");
 const settingsRoutes = require("./routes/settings");
 const sosRoutes = require("./routes/sos");
@@ -91,10 +95,10 @@ const fareRoutes = require("./routes/fare");
 const adminNotificationRoutes = require("./routes/adminNotifications");
 const parcelRoutes = require("./routes/parcels");
 const coinsRoutes = require("./routes/coins");
+const adminScratchCardRoutes = require("./routes/adminScratchCards");
 const bootstrap = require("./utils/bootstrap");
 const { ensureDbTables } = require("./utils/ensureDbTables");
 const { seedFare } = require("./utils/seedFare");
-const { seedMockLocations } = require("./utils/seedMockLocations");
 const { initSettings } = require("./controllers/settingsController");
 const { initQueueService, startWorkers } = require("./services/queueService");
 const { startDbListener } = require("./services/dbListener");
@@ -109,6 +113,8 @@ const {
   startAutoRechargeScheduler,
   stopAutoRechargeScheduler,
 } = require("./services/autoRechargeScheduler");
+const { startWeatherAlertScheduler, stopWeatherAlertScheduler } = require("./services/weatherAlertScheduler");
+const { startLocationNotificationOutbox, stopLocationNotificationOutbox } = require("./services/locationAreaNotificationService");
 
 const app = express();
 const server = http.createServer(app);
@@ -131,7 +137,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// CORS: configurable via CORS_ORIGINS (comma-separated). Supports Vercel preview/production domains and localhost.
+// CORS: configurable via CORS_ORIGINS (comma-separated). Production requires exact trusted origins.
 const { getCorsOrigins, isAllowedOrigin } = require("./config/corsHelper");
 const corsOrigins = getCorsOrigins();
 
@@ -169,12 +175,18 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(hpp());
+// KYC files contain sensitive identity data. They are served only through the
+// authenticated verification download endpoint, never from the public static tree.
+app.use('/uploads/kyc', (_req, res) => {
+  res.status(404).json({ success: false, message: 'Document not found.' });
+});
 app.use('/uploads', express.static(path.resolve(__dirname, '../public/uploads')));
 
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: process.env.NODE_ENV === "development" ? 50000 : 5000,
+  ...(process.env.NODE_ENV === "production" && { store: new RedisRateLimitStore("api") }),
   skip: (req) => {
     const ip = req.ip || req.connection?.remoteAddress || "";
     if (
@@ -200,19 +212,11 @@ app.use("/api", limiter);
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  ...(process.env.NODE_ENV === "production" && { store: new RedisRateLimitStore("auth") }),
   skipSuccessfulRequests: true,
   message: {
     success: false,
     message: "Too many auth attempts. Please try again later.",
-  },
-});
-
-const refreshLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  message: {
-    success: false,
-    message: "Too many refresh attempts. Please try again later.",
   },
 });
 
@@ -223,12 +227,14 @@ app.get("/api/health", async (req, res) => {
     .catch(() => false);
   const redisOk = redis.isRedisConnected();
   const socketConnections = io.engine ? io.engine.clientsCount : 0;
+  const redisRequired = process.env.REQUIRE_REDIS === "true";
+  const healthy = dbOk && (!redisRequired || redisOk);
 
-  res.json({
+  res.status(healthy ? 200 : 503).json({
     success: true,
-    status: dbOk ? "healthy" : "degraded",
+    status: healthy ? "healthy" : "degraded",
     database: dbOk ? "connected" : "disconnected",
-    redis: redisOk ? "connected" : "in-memory fallback",
+    redis: redisOk ? "connected" : redisRequired ? "disconnected" : "in-memory fallback",
     websocket: { status: "active", connections: socketConnections },
     timestamp: new Date().toISOString(),
   });
@@ -281,6 +287,11 @@ app.use("/api/coupons", couponRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/analytics", analyticsRoutes);
 app.use("/api/support", supportRoutes);
+app.use("/api/support/flows", supportFlowRoutes);
+// Documented admin-panel contract. Keep the legacy routes above available for existing clients.
+app.use("/api/admin/support", adminSupportRoutes);
+app.use("/api/admin/chat", adminChatRoutes);
+app.use("/api/admin/support/flows", supportFlowRoutes);
 app.use("/api/tracking", trackingRoutes);
 app.use("/api/settings", settingsRoutes);
 app.use("/api/sos", sosRoutes);
@@ -290,12 +301,14 @@ app.use("/api/subscriptions", subscriptionRoutes);
 app.use("/api/subscriptions/drivers", subscriptionRoutes);
 app.use("/api/auto-recharge", autoRechargeRoutes);
 app.use("/api/admin/fare", fareRoutes);
+app.use("/api/admin/service-areas", require("./routes/serviceAreas"));
 app.use("/api/admin/notifications", adminNotificationRoutes);
 app.use("/api/admin-notifications", adminNotificationRoutes);
 app.use("/api/parcels", parcelRoutes);
 app.use("/api/admin/parcels", parcelRoutes);
 app.use("/api/coins", coinsRoutes);
 app.use("/api/admin/coins", coinsRoutes);
+app.use("/api/admin/scratch-cards", adminScratchCardRoutes);
 
 // ─── API Documentation ──────────────────────────────────────────
 app.get("/api", (req, res) => {
@@ -400,6 +413,17 @@ app.get("/api", (req, res) => {
         "GET /api/analytics/city-breakdown": "City-wise breakdown",
       },
       support: {
+        "GET /api/admin/support/stats": "Admin support stats",
+        "GET /api/admin/support/tickets": "List/filter support tickets (limit + offset)",
+        "GET /api/admin/support/tickets/:id": "Ticket detail with responses",
+        "PATCH /api/admin/support/tickets/:id/status": "Update status and resolution notes",
+        "GET /api/admin/support/flows/nodes": "List support flow nodes",
+        "POST /api/admin/support/flows/nodes": "Create flow node",
+        "PUT /api/admin/support/flows/nodes/:id": "Update flow node",
+        "DELETE /api/admin/support/flows/nodes/:id": "Deactivate flow node",
+        "POST /api/admin/support/flows/nodes/:id/options": "Add option to flow node",
+        "DELETE /api/admin/support/flows/options/:id": "Remove flow option",
+        "POST /api/admin/support/flows/publish": "Publish active support flows",
         "GET /api/support": "List support tickets",
         "GET /api/support/stats": "Support stats",
         "GET /api/support/:id": "Ticket detail with responses",
@@ -407,6 +431,19 @@ app.get("/api", (req, res) => {
         "PUT /api/support/:id/assign": "Assign ticket to admin",
         "PUT /api/support/:id/status": "Update ticket status",
         "POST /api/support/:id/respond": "Add response to ticket",
+      },
+      chat: {
+        "GET /api/admin/chat/conversations": "List pending and active AI support conversations",
+        "GET /api/admin/chat/:id/history": "Read a chat conversation history",
+        "POST /api/admin/chat/:id/assign": "Accept and assign a conversation to the signed-in admin",
+        "POST /api/admin/chat/:id/message": "Send an agent reply",
+        "POST /api/admin/chat/:id/close": "Close a support conversation",
+      },
+      scratchCards: {
+        "GET /api/admin/scratch-cards": "List scratch card campaigns and claim totals",
+        "POST /api/admin/scratch-cards": "Publish and assign a scratch card campaign",
+        "DELETE /api/admin/scratch-cards/:id": "Deactivate a scratch card campaign",
+        "POST /api/admin/coins/credit": "Credit customer or driver coins through the shared Go ledger",
       },
       tracking: {
         "POST /api/tracking/driver-location":
@@ -490,9 +527,18 @@ const start = async () => {
     initCloudinary();
     initEmailService();
     startNotificationScheduler();
+    startWeatherAlertScheduler();
+    startLocationNotificationOutbox();
     startAutoRechargeScheduler();
 
-    await redis.connectRedis();
+    const redisClient = await redis.connectRedis();
+    if (process.env.NODE_ENV === "production" && !redisClient) {
+      if (process.env.REQUIRE_REDIS === "true") {
+        throw new Error("Redis is required in production. Configure a shared REDIS_URL or Upstash credentials.");
+      }
+      console.warn("[Redis] Redis not configured or reachable. Operating with in-memory fallback.");
+    }
+    if (redisClient) await configureSocketRedisAdapter(redisClient);
     await initQueueService();
     startWorkers(prisma);
     startDbListener();
@@ -509,11 +555,16 @@ const start = async () => {
   }
 };
 
-start();
+if (require.main === module) {
+  start();
+}
 
 process.on("SIGTERM", async () => {
   stopNotificationScheduler();
+  stopWeatherAlertScheduler();
+  stopLocationNotificationOutbox();
   stopAutoRechargeScheduler();
+  await closeSocketRedisAdapter();
   await redis.disconnect();
   await prisma.$disconnect();
   process.exit(0);

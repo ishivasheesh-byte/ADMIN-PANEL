@@ -40,15 +40,20 @@ const router = require('./src/routes/coins');
 Module._load = originalLoad;
 
 const app = express();
+app.use(express.json());
 app.use('/api/coins', router);
 let server;
 let base;
 
-function request(method, path, permission) {
+function request(method, path, permission, payload) {
   return new Promise((resolve, reject) => {
+    const body = payload === undefined ? undefined : JSON.stringify(payload);
     const req = http.request(`${base}${path}`, {
       method,
-      headers: permission ? { authorization: `Bearer ${permission}` } : {},
+      headers: {
+        ...(permission ? { authorization: `Bearer ${permission}` } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
     }, (res) => {
       let body = '';
       res.on('data', (chunk) => { body += chunk; });
@@ -59,7 +64,7 @@ function request(method, path, permission) {
       });
     });
     req.on('error', reject);
-    req.end();
+    req.end(body);
   });
 }
 
@@ -110,8 +115,16 @@ test('management routes enforce their resource-specific permissions', async () =
   }
 });
 
-test('balance and ledger mutation endpoints are not exposed', async () => {
-  for (const path of ['/credit', '/debit', '/redeem', '/reverse', '/expire', '/ledger']) {
+test('admin credit requires coins.adjust while ledger mutation endpoints stay private', async () => {
+  assert.equal((await request('POST', '/api/coins/credit')).status, 401);
+  assert.equal((await request('POST', '/api/coins/credit', 'coins.read')).status, 403);
+  const credit = await request('POST', '/api/coins/credit', 'coins.adjust', {
+    phone: '9876543210', coins: 5, reason: 'Route test', reference_id: 'test-credit-1',
+  });
+  assert.equal(credit.status, 201);
+  assert.equal(credit.body.handler, 'creditCoins');
+
+  for (const path of ['/debit', '/redeem', '/reverse', '/expire', '/ledger']) {
     assert.equal((await request('POST', `/api/coins${path}`, 'coins.read')).status, 404, path);
   }
 });

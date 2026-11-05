@@ -259,9 +259,20 @@ func CreditDriverWalletHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
+		var driverExists bool
+		if err := db.QueryRowContext(r.Context(), "SELECT EXISTS(SELECT 1 FROM drivers WHERE id = $1)", req.DriverID).Scan(&driverExists); err != nil {
+			Error(w, r, http.StatusInternalServerError, "DATABASE_ERROR", "Failed to validate driver")
+			return
+		}
+		if !driverExists {
+			Error(w, r, http.StatusNotFound, "DRIVER_NOT_FOUND", "Driver not found")
+			return
+		}
+
 		var (
-			walletID     int
-			balanceAfter float64
+			walletID        int
+			balanceAfter    float64
+			alreadyCredited bool
 		)
 
 		err := database.WithTransaction(r.Context(), db, func(ctx context.Context, tx *sql.Tx) error {
@@ -281,6 +292,23 @@ func CreditDriverWalletHandler(db *sql.DB) http.HandlerFunc {
 				}
 			} else if err != nil {
 				return fmt.Errorf("failed to lock driver wallet: %w", err)
+			}
+
+			// A payment may be delivered more than once through retries or webhooks.
+			// Use its stable reference to avoid crediting the same captured payment twice.
+			if req.ReferenceID != "" {
+				var exists bool
+				if err := tx.QueryRowContext(ctx,
+					"SELECT EXISTS(SELECT 1 FROM driver_wallet_transactions WHERE driver_id = $1 AND reference = $2)",
+					fmt.Sprintf("%d", req.DriverID), req.ReferenceID,
+				).Scan(&exists); err != nil {
+					return fmt.Errorf("failed to check duplicate driver wallet reference: %w", err)
+				}
+				if exists {
+					balanceAfter = currentBalance
+					alreadyCredited = true
+					return nil
+				}
 			}
 
 			balanceAfter = currentBalance + req.Amount
@@ -305,11 +333,14 @@ func CreditDriverWalletHandler(db *sql.DB) http.HandlerFunc {
 				method = "platform"
 			}
 			txID := fmt.Sprintf("DWT-%d-%d", req.DriverID, time.Now().UnixNano())
-			_, _ = tx.ExecContext(ctx, `
+			_, err = tx.ExecContext(ctx, `
 				INSERT INTO driver_wallet_transactions (
 					id, wallet_id, driver_id, type, amount, balance_after, method, status, reference, description, created_at
 				) VALUES ($1, $2, $3, $4, $5, $6, $7, 'completed', $8, $9, NOW())
 			`, txID, fmt.Sprintf("%d", walletID), fmt.Sprintf("%d", req.DriverID), txType, req.Amount, balanceAfter, method, req.ReferenceID, desc)
+			if err != nil {
+				return fmt.Errorf("failed to record driver wallet transaction: %w", err)
+			}
 
 			return nil
 		})
@@ -320,10 +351,11 @@ func CreditDriverWalletHandler(db *sql.DB) http.HandlerFunc {
 		}
 
 		JSON(w, r, http.StatusOK, map[string]interface{}{
-			"walletId":     walletID,
-			"driverId":     req.DriverID,
-			"amount":       req.Amount,
-			"balanceAfter": balanceAfter,
+			"walletId":        walletID,
+			"driverId":        req.DriverID,
+			"amount":          req.Amount,
+			"balanceAfter":    balanceAfter,
+			"alreadyCredited": alreadyCredited,
 		}, "Driver wallet credited successfully")
 	}
 }

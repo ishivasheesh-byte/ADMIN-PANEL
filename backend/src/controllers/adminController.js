@@ -3,6 +3,7 @@ const prisma = require('../config/database');
 const { logActivity } = require('../middleware/auth');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
+const { disconnectAdminSessions } = require('../config/socket');
 
 exports.getAll = async (req, res, next) => {
   try {
@@ -92,6 +93,10 @@ exports.create = async (req, res, next) => {
     const role = await prisma.role.findUnique({ where: { id: roleId } });
     if (!role) throw new AppError('Invalid role.', 400);
 
+    if (role.name === 'support_executive' && password.length < 12) {
+      throw new AppError('Support agent passwords must be at least 12 characters.', 400);
+    }
+
     if (role.name === 'super_admin' && req.admin.role !== 'super_admin') {
       throw new AppError('Only super_admin can create super_admin accounts.', 403);
     }
@@ -120,7 +125,10 @@ exports.update = async (req, res, next) => {
     const { id } = req.params;
     const { name, email, phone, roleId, isActive } = req.body;
 
-    const admin = await prisma.admin.findUnique({ where: { id } });
+    const admin = await prisma.admin.findUnique({
+      where: { id },
+      include: { role: { select: { name: true } } },
+    });
     if (!admin) throw new AppError('Admin not found.', 404);
 
     const superAdminRole = await prisma.role.findUnique({ where: { name: 'super_admin' } });
@@ -133,9 +141,11 @@ exports.update = async (req, res, next) => {
       throw new AppError('Only super_admin can modify a super_admin account.', 403);
     }
 
+    let nextRoleName = admin.role.name;
     if (roleId) {
       const role = await prisma.role.findUnique({ where: { id: roleId } });
       if (!role) throw new AppError('Invalid role.', 400);
+      nextRoleName = role.name;
 
       if (role.name === 'super_admin' && req.admin.role !== 'super_admin') {
         throw new AppError('Only super_admin can assign the super_admin role.', 403);
@@ -147,17 +157,33 @@ exports.update = async (req, res, next) => {
       if (emailExists) throw new AppError('Email already in use.', 409);
     }
 
-    const updated = await prisma.admin.update({
+    const activeStatusChanged = typeof isActive === 'boolean' && admin.isActive !== isActive;
+    const roleChanged = Boolean(roleId && roleId !== admin.roleId);
+    const invalidateSessions = activeStatusChanged || roleChanged;
+    const releaseSupportTickets = admin.role.name === 'support_executive'
+      && (isActive === false || (roleChanged && nextRoleName !== 'support_executive'));
+    const updateData = {
+      ...(name && { name }),
+      ...(email && { email }),
+      ...(phone !== undefined && { phone }),
+      ...(roleId && { roleId }),
+      ...(isActive !== undefined && { isActive }),
+      ...(invalidateSessions && { authVersion: { increment: 1 } }),
+    };
+    const operations = [prisma.admin.update({
       where: { id },
-      data: {
-        ...(name && { name }),
-        ...(email && { email }),
-        ...(phone !== undefined && { phone }),
-        ...(roleId && { roleId }),
-        ...(isActive !== undefined && { isActive }),
-      },
+      data: updateData,
       include: { role: { select: { name: true } } },
-    });
+    })];
+    if (invalidateSessions) operations.push(prisma.refreshToken.deleteMany({ where: { adminId: id } }));
+    if (releaseSupportTickets) {
+      operations.push(prisma.supportTicket.updateMany({
+        where: { assignedToId: id, status: { in: ['open', 'in_progress'] } },
+        data: { assignedToId: null, status: 'open' },
+      }));
+    }
+    const [updated] = await prisma.$transaction(operations);
+    if (invalidateSessions) disconnectAdminSessions(updated.id);
 
     await logActivity(req.admin.id, 'update', 'admins', id, req);
 
@@ -182,6 +208,7 @@ exports.remove = async (req, res, next) => {
     if (id === req.admin.id) throw new AppError('Cannot delete your own account.', 400);
 
     await prisma.refreshToken.deleteMany({ where: { adminId: id } });
+    disconnectAdminSessions(id);
     await prisma.admin.delete({ where: { id } });
 
     await logActivity(req.admin.id, 'delete', 'admins', id, req);
@@ -197,8 +224,15 @@ exports.resetPassword = async (req, res, next) => {
     const { id } = req.params;
     const { password } = req.body;
 
-    const admin = await prisma.admin.findUnique({ where: { id } });
+    const admin = await prisma.admin.findUnique({
+      where: { id },
+      include: { role: { select: { name: true } } },
+    });
     if (!admin) throw new AppError('Admin not found.', 404);
+
+    if (admin.role?.name === 'support_executive' && password.length < 12) {
+      throw new AppError('Support agent passwords must be at least 12 characters.', 400);
+    }
 
     const superAdminRole = await prisma.role.findUnique({ where: { name: 'super_admin' } });
     if (admin.roleId === superAdminRole?.id && req.admin.role !== 'super_admin') {
@@ -206,12 +240,18 @@ exports.resetPassword = async (req, res, next) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    await prisma.admin.update({ where: { id }, data: { passwordHash } });
-    await prisma.refreshToken.updateMany({ where: { adminId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await prisma.admin.update({
+      where: { id },
+      data: { passwordHash, authVersion: { increment: 1 } },
+    });
+    // Delete every refresh token so the refresh endpoint's concurrent-rotation grace
+    // cannot revive a token just invalidated by a password reset.
+    await prisma.refreshToken.deleteMany({ where: { adminId: id } });
+    disconnectAdminSessions(id);
 
     await logActivity(req.admin.id, 'reset_password', 'admins', id, req);
 
-    res.json({ success: true, message: 'Password reset successfully. All sessions revoked.' });
+    res.json({ success: true, message: 'Password reset successfully. All sessions were revoked.' });
   } catch (error) {
     next(error);
   }
@@ -243,18 +283,35 @@ exports.getRoles = async (req, res, next) => {
 exports.updateRolePermissions = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { permissionIds } = req.body;
+    const permissionIds = [...new Set(req.body.permissionIds)];
 
     const role = await prisma.role.findUnique({ where: { id } });
     if (!role) throw new AppError('Role not found.', 404);
-
-    await prisma.rolePermission.deleteMany({ where: { roleId: id } });
-
-    if (permissionIds && permissionIds.length > 0) {
-      await prisma.rolePermission.createMany({
-        data: permissionIds.map((pid) => ({ roleId: id, permissionId: pid })),
-      });
+    if (role.isSystem && req.admin.role !== 'super_admin') {
+      throw new AppError('Only super_admin can modify a system role.', 403);
     }
+
+    if (permissionIds.length > 0) {
+      const existingPermissions = await prisma.permission.findMany({
+        where: { id: { in: permissionIds } },
+        select: { id: true },
+      });
+      if (existingPermissions.length !== permissionIds.length) {
+        throw new AppError('One or more permissions are invalid.', 400);
+      }
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.rolePermission.deleteMany({ where: { roleId: id } });
+      if (permissionIds.length > 0) {
+        await tx.rolePermission.createMany({
+          data: permissionIds.map((permissionId) => ({ roleId: id, permissionId })),
+        });
+      }
+    });
+
+    const roleAdminIds = await prisma.admin.findMany({ where: { roleId: id }, select: { id: true } });
+    roleAdminIds.forEach(({ id: adminId }) => disconnectAdminSessions(adminId));
 
     await logActivity(req.admin.id, 'update', 'roles', id, req);
 

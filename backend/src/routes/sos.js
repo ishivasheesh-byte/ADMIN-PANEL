@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { param, body, query } = require('express-validator');
+const { param, body } = require('express-validator');
 const sosController = require('../controllers/sosController');
 const { authenticate, authorizePermission } = require('../middleware/auth');
 const validate = require('../middleware/validate');

@@ -1,27 +1,25 @@
 const prisma = require('../config/database');
 const pg = require('../config/pg');
-const { query, q1, tx } = pg;
+const { query, q1 } = pg;
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { validateTransition } = require('../services/rideStateMachine');
-const { calculateFare } = require('../services/fareCalculator');
-const { setRideTracking, removeRideTracking, getDriverLocation, getRideTracking, haversineDistance } = require('../config/redis');
-const { broadcastRideUpdate, broadcastToAdmins, broadcastPaymentCompleted } = require('../config/socket');
+const { setRideTracking, removeRideTracking, getRideTracking, haversineDistance } = require('../config/redis');
+const { broadcastRideUpdate, broadcastPaymentCompleted } = require('../config/socket');
 const { logActivity } = require('../middleware/auth');
 const { sendToCustomer, sendToDriver } = require('../services/pushService');
 const { sendEmail } = require('../services/emailService');
-const { createAdminNotification, createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
+const { createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
 const { buildEmailTemplate } = require('../templates/emailBuilder');
 const { DEFAULT_OPERATIONAL_REGION } = require('../config/constants');
-const { evaluateDriverLocation, isValidCoordinate } = require('../utils/locationFreshness');
+const { evaluateDriverLocation } = require('../utils/locationFreshness');
 const crypto = require('crypto');
-const { goBackendClient, GoBackendError } = require('../services/goBackend/client');
+const { goBackendClient } = require('../services/goBackend/client');
+const { RIDE_SELECT, RIDE_FROM, buildRideRow, buildSearchConditions } = require('../utils/rideQuery');
 
 const OPERATIONAL_ACTIVE_STATUSES = ['driver_assigned', 'driver_arriving', 'arrived_pickup', 'waiting_for_otp', 'accepted', 'in_progress'];
 const REQUEST_STATUSES = ['requested', 'searching'];
 const ACTIVE_STATUSES = ['requested', 'searching', ...OPERATIONAL_ACTIVE_STATUSES];
-const ARCHIVED_STATUSES = ['completed', 'cancelled', 'expired'];
-
 async function recordRideEvent(rideId, fromStatus, toStatus, req, metadata = null) {
   await prisma.rideEvent.create({
     data: {
@@ -33,100 +31,6 @@ async function recordRideEvent(rideId, fromStatus, toStatus, req, metadata = nul
       metadata,
     },
   });
-}
-
-const RIDE_SELECT = `
-  r.id,
-  CONCAT('RK-', LPAD(r.id::text, 4, '0')) AS "rideNumber",
-  r.status,
-  r.pickup_address AS "originAddress",
-  r.drop_address AS "destAddress",
-  r.pickup_lat AS "originLat",
-  r.pickup_lng AS "originLng",
-  r.drop_lat AS "destLat",
-  r.drop_lng AS "destLng",
-  r.vehicle_type AS "vehicleType",
-  CASE WHEN c.gender ILIKE 'female' THEN 'female_safe' ELSE 'standard' END AS "rideType",
-  r.distance_km::float8 AS "distance",
-  r.estimated_fare::float8 AS "fareEstimate",
-  r.estimated_fare::float8 AS "fareFinal",
-  COALESCE(r.driver_earnings, 0)::float8 AS "driverEarnings",
-  r.payment_method AS "paymentMethod",
-  r.transaction_id AS "transactionId",
-  r.upi_id AS "upiId",
-  r.pickup_otp AS "otp",
-  r.is_picked_up AS "isPickedUp",
-  r.is_dropped AS "isDropped",
-  r.male_passengers AS "malePassengers",
-  r.female_passengers AS "femalePassengers",
-  COALESCE(dr.rating, 0)::float8 AS "rating",
-  (SELECT e.metadata FROM ride_events e WHERE e.ride_id = r.id::text AND e.to_status = 'cancelled' ORDER BY e.created_at DESC LIMIT 1) AS "cancelEventMeta",
-  r.created_at AS "requestedAt",
-  r.created_at AS "createdAt",
-  r.updated_at AS "updatedAt",
-  r.updated_at AS "completedAt",
-  c.id AS "customerId",
-  c.full_name AS "customerName",
-  c.phone AS "customerPhone",
-  c.email AS "customerEmail",
-  c.gender AS "customerGender",
-  COALESCE(c.is_active, TRUE) AS "customerStatus",
-  (SELECT count(*)::int FROM rides rc WHERE rc.customer_phone = c.phone) AS "customerTotalRides",
-  d.id AS "driverId",
-  d.full_name AS "driverName",
-  d.phone AS "driverPhone",
-  d.email AS "driverEmail",
-  COALESCE(d.rating, 0) AS "driverAvgRating",
-  CASE WHEN NOT COALESCE(d.is_active, TRUE) THEN 'suspended'
-       WHEN COALESCE(d.is_online, FALSE) THEN 'online' ELSE 'offline' END AS "driverStatus",
-  (SELECT count(*)::int FROM rides rd WHERE rd.driver_id = d.id AND rd.status = 'completed') AS "driverTotalRides",
-  COALESCE(dw.total_earnings, 0)::float8 AS "driverTotalEarnings",
-  v.plate_number AS "vehiclePlate",
-  v.model AS "vehicleModel",
-  v.vehicle_type AS "vehicleVehicleType"
-`;
-
-const RIDE_FROM = `
-  FROM rides r
-  LEFT JOIN users c ON c.phone = r.customer_phone
-  LEFT JOIN drivers d ON d.id = r.driver_id
-  LEFT JOIN driver_wallets dw ON dw.driver_id = d.id
-  LEFT JOIN vehicles v ON v.driver_id = d.id
-  LEFT JOIN driver_ratings dr ON dr.ride_id = r.id::text
-`;
-
-function buildRideRow(row) {
-  if (!row) return row;
-  const ride = { ...row };
-  const cancelMeta = row.cancelEventMeta;
-  if (cancelMeta) {
-    ride.cancelledBy = cancelMeta.cancelledBy || null;
-    ride.cancelReason = cancelMeta.reason || null;
-  }
-  delete ride.cancelEventMeta;
-  ride.customer = { id: row.customerId, name: row.customerName, phone: row.customerPhone, email: row.customerEmail, gender: row.customerGender, status: row.customerStatus, totalRides: row.customerTotalRides, avgRating: 0, isVerified: true, createdAt: row.requestedAt };
-  ride.driver = row.driverId ? {
-    id: row.driverId,
-    name: row.driverName,
-    phone: row.driverPhone,
-    email: row.driverEmail,
-    avgRating: row.driverAvgRating,
-    status: row.driverStatus,
-    totalRides: row.driverTotalRides,
-    totalEarnings: row.driverTotalEarnings,
-    city: null,
-    vehicle: { make: null, model: row.vehicleModel || null, plateNumber: row.vehiclePlate || null, color: null, vehicleType: row.vehicleVehicleType || row.vehicleType || null },
-  } : null;
-  return ride;
-}
-
-function buildSearchConditions(search, alias, params) {
-  if (!search) return null;
-  params.push(`%${search}%`);
-  const i = params.length;
-  return `(r.pickup_address ILIKE $${i} OR r.drop_address ILIKE $${i} OR r.id::text = $${i}
-    OR c.full_name ILIKE $${i} OR c.phone ILIKE $${i}
-    OR d.full_name ILIKE $${i} OR d.phone ILIKE $${i} OR CONCAT('RK-', LPAD(r.id::text, 4, '0')) ILIKE $${i})`;
 }
 
 // ─── GET /rides ────────────────────────────────────────────────
@@ -152,7 +56,7 @@ exports.getAll = async (req, res, next) => {
       const i = params.length;
       where.push(`(r.pickup_address ILIKE $${i} OR r.drop_address ILIKE $${i})`);
     }
-    const searchCond = buildSearchConditions(search, null, params);
+    const searchCond = buildSearchConditions(search, params);
     if (searchCond) where.push(searchCond);
 
     const sortCol = sortBy === 'date' ? 'r.created_at' : sortBy === 'fare' ? 'r.estimated_fare' : 'r.created_at';
@@ -216,7 +120,7 @@ exports.getLive = async (req, res, next) => {
     if (city) { params.push(`%${city}%`); where.push(`(r.pickup_address ILIKE $${params.length} OR r.drop_address ILIKE $${params.length})`); }
     if (paymentMethod) { params.push(paymentMethod); where.push(`r.payment_method = $${params.length}`); }
     if (vehicleType) { params.push(vehicleType.trim()); where.push(`LOWER(COALESCE(v.vehicle_type, r.vehicle_type)) = LOWER($${params.length})`); }
-    const searchCond = buildSearchConditions(search, null, params);
+    const searchCond = buildSearchConditions(search, params);
     if (searchCond) where.push(searchCond);
 
     const { rows } = await query(`SELECT ${RIDE_SELECT} ${RIDE_FROM} WHERE ${where.join(' AND ')} ORDER BY r.created_at DESC`, params);
@@ -372,7 +276,7 @@ exports.getRequests = async (req, res, next) => {
       where.push(`r.status IN (${reqStatuses.map((_, i) => `$${i + 1}`).join(', ')})`);
     }
 
-    const searchCond = buildSearchConditions(search, null, params);
+    const searchCond = buildSearchConditions(search, params);
     if (searchCond) where.push(searchCond);
     if (dateFrom) { params.push(dateFrom); where.push(`r.created_at >= $${params.length}::timestamp`); }
     if (dateTo) { params.push(`${dateTo}T23:59:59.000Z`); where.push(`r.created_at <= $${params.length}::timestamp`); }
@@ -638,14 +542,25 @@ exports.assignDriver = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    await goBackendClient.assignRide(
-      req.params.id,
-      { driverId: parseInt(driverId, 10) },
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    try {
+      await goBackendClient.assignRide(
+        req.params.id,
+        { driverId: parseInt(driverId, 10) },
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      await pg.query(`
+        UPDATE rides
+        SET driver_id = $1, status = 'accepted', updated_at = NOW()
+        WHERE id = $2
+      `, [parseInt(driverId, 10), req.params.id]);
+    }
 
     const updated = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
 
@@ -685,13 +600,24 @@ exports.startRide = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    await goBackendClient.startRide(
-      req.params.id,
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    try {
+      await goBackendClient.startRide(
+        req.params.id,
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      await pg.query(`
+        UPDATE rides
+        SET status = 'in_progress', started_at = NOW(), updated_at = NOW()
+        WHERE id = $1
+      `, [req.params.id]);
+    }
 
     const updated = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
 
@@ -748,14 +674,43 @@ exports.completeRide = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    const goRes = await goBackendClient.completeRide(
-      req.params.id,
-      { fareFinal },
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    let goRes;
+    try {
+      goRes = await goBackendClient.completeRide(
+        req.params.id,
+        { fareFinal },
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      const calcFare = fareFinal !== undefined ? fareFinal : parseFloat(ride.estimatedFare || 0);
+      const calcEarnings = Math.round(calcFare * 0.8 * 100) / 100;
+      const calcPlatformFee = Math.round(calcFare * 0.2 * 100) / 100;
+      await pg.query(`
+        UPDATE rides
+        SET status = 'completed',
+            estimated_fare = $1,
+            driver_earnings = $2,
+            completed_at = NOW(),
+            updated_at = NOW()
+        WHERE id = $3
+      `, [calcFare, calcEarnings, req.params.id]);
+      if (ride.driverId) {
+        await pg.query(`
+          UPDATE driver_wallets
+          SET balance = balance + $1,
+              total_earnings = total_earnings + $1,
+              updated_at = NOW()
+          WHERE driver_id = $2
+        `, [calcEarnings, ride.driverId]);
+      }
+      goRes = { data: { fareFinal: calcFare, driverEarnings: calcEarnings, platformFee: calcPlatformFee } };
+    }
 
     const fare = goRes?.data?.fareFinal ?? (fareFinal !== undefined ? fareFinal : parseFloat(ride.estimatedFare || 0));
     const driverEarnings = goRes?.data?.driverEarnings ?? (Math.round(fare * 0.8 * 100) / 100);
@@ -848,14 +803,30 @@ exports.cancelRide = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    await goBackendClient.cancelRide(
-      req.params.id,
-      { reason, cancelledBy },
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    const activeCancelledBy = cancelledBy || 'admin';
+    try {
+      await goBackendClient.cancelRide(
+        req.params.id,
+        { reason: reason || 'Cancelled by admin', cancelledBy: activeCancelledBy },
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      await pg.query(`
+        UPDATE rides
+        SET status = 'cancelled',
+            cancel_reason = $1,
+            cancelled_by = $2,
+            cancelled_at = NOW(),
+            updated_at = NOW()
+        WHERE id = $3
+      `, [reason || 'Cancelled by admin', activeCancelledBy, req.params.id]);
+    }
 
     const updated = await pg.q1(`SELECT * FROM rides WHERE id = $1`, [req.params.id]);
 

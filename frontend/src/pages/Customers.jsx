@@ -12,6 +12,7 @@ import { TableSkeleton } from '../components/LoadingSkeleton'
 import { getProfileImageUrl } from '../lib/profileImage'
 import WhatsAppLink from '../components/WhatsAppLink'
 import { formatDate } from '../lib/formatDate'
+import EmergencyContactsSection from '../components/EmergencyContactsSection'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'CU'
@@ -304,7 +305,7 @@ export default function Customers() {
   const showEnd = Math.min(pagination.page * pagination.limit, pagination.total)
 
   return (
-    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* Page Header */}
       <PageHeader
         title="Customer Management"
@@ -515,26 +516,26 @@ export default function Customers() {
 
       {/* Customer Detail Drawer */}
       {drawerOpen && selectedCustomer && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
           <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs transition-opacity"
+            className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm transition-opacity"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative w-full max-w-md h-full bg-surface border-l border-outline-variant shadow-2xl flex flex-col z-10">
-            <div className="p-5 border-b border-outline-variant/70 flex items-center justify-between">
+          <div className="relative z-10 flex max-h-[min(90vh,900px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-2xl">
+            <div className="flex items-center justify-between border-b border-outline-variant/70 px-6 py-4">
               <div className="flex items-center gap-2.5">
                 <Icon name="person" size={20} className="text-primary" />
                 <h3 className="text-base font-bold text-on-surface">Customer Details</h3>
               </div>
               <button
                 onClick={() => setDrawerOpen(false)}
-                className="p-1 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container"
+                className="rounded-lg p-1 text-secondary hover:bg-surface-container hover:text-on-surface"
               >
                 <Icon name="close" size={20} />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto flex-1 space-y-6">
+            <div className="flex-1 space-y-6 overflow-y-auto p-6">
               <div className="flex flex-col items-center text-center">
                 <CustomerAvatar customer={selectedCustomer} size={80} className="text-xl border border-outline-variant shadow-soft mb-3" />
                 <h4 className="text-lg font-bold text-on-surface">{selectedCustomer.name}</h4>
@@ -557,6 +558,7 @@ export default function Customers() {
               </div>
 
               <div className="space-y-4 text-xs">
+                <EmergencyContactsSection personType="customers" personId={selectedCustomer.id} />
                 <div>
                   <h5 className="font-bold text-secondary uppercase tracking-wider mb-2.5 text-[10px]">Contact Info</h5>
                   <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
@@ -595,7 +597,7 @@ export default function Customers() {
               </div>
             </div>
 
-            <div className="p-5 border-t border-outline-variant/70 bg-surface flex gap-3">
+            <div className="flex gap-3 border-t border-outline-variant/70 bg-surface px-6 py-4">
               <button
                 type="button"
                 onClick={() => {

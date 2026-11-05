@@ -3,19 +3,6 @@ import { useToast } from '../contexts/ToastContext'
 import { useNavigate } from 'react-router-dom'
 import Icon from './Icon'
 
-const PROGRESS_COLORS = {
-  '#3B82F6': 'bg-blue-500',
-  '#22C55E': 'bg-green-500',
-  '#F97316': 'bg-orange-500',
-  '#EF4444': 'bg-red-500',
-  '#A855F7': 'bg-purple-500',
-  '#14B8A6': 'bg-teal-500',
-  '#F59E0B': 'bg-amber-500',
-  '#DC2626': 'bg-red-600',
-  '#6366F1': 'bg-indigo-500',
-  '#6B7280': 'bg-gray-500',
-}
-
 function ProgressBar({ startTime, duration, isCritical, color }) {
   const [elapsed, setElapsed] = useState(0)
 

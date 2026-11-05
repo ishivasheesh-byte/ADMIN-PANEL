@@ -5,15 +5,12 @@ import { useSocket } from '../contexts/SocketContext'
 import { useToast } from '../contexts/ToastContext'
 import PageHeader from '../components/PageHeader'
 import { formatDateTime } from '../lib/formatDate'
+import { formatCurrency } from '../lib/formatCurrency'
 import StatCard from '../components/StatCard'
 import StatusBadge from '../components/StatusBadge'
 import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
-
-function formatCurrency(amount) {
-  return `₹${Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-}
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'RH'
@@ -198,7 +195,7 @@ export default function RideHistory() {
   const showEnd = Math.min(pagination.page * pagination.limit, pagination.total)
 
   return (
-    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* Page Header */}
       <PageHeader
         title="Ride History & Audit"

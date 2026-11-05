@@ -6,6 +6,7 @@ import Icon from '../components/Icon';
 import { CardSkeleton } from '../components/LoadingSkeleton';
 import parcelService from '../lib/parcelService';
 import ComplianceBadge from '../components/ComplianceBadge';
+import { formatCurrency } from '../lib/formatCurrency';
 
 export default function ParcelDashboard() {
   const navigate = useNavigate();
@@ -54,7 +55,7 @@ export default function ParcelDashboard() {
   const failureRate = total > 0 ? Math.round(((failed + returned) / total) * 100) : 0;
 
   return (
-    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
+    <main className="px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       <PageHeader
         eyebrow="Logistics & Dispatch Operations"
         title="Parcel Operations Dashboard"
@@ -145,21 +146,21 @@ export default function ParcelDashboard() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               title="Gross Parcel Revenue"
-              value={`₹${Math.round(totalRevenue).toLocaleString()}`}
+              value={formatCurrency(totalRevenue)}
               sub="Total delivered & completed fares"
               icon="currency_rupee"
               iconBg="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
             />
             <StatCard
               title="Driver Partner Payouts"
-              value={`₹${Math.round(driverEarnings).toLocaleString()}`}
+              value={formatCurrency(driverEarnings)}
               sub="Settled earnings in driver wallets"
               icon="account_balance_wallet"
               iconBg="bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"
             />
             <StatCard
               title="Platform Net Revenue"
-              value={`₹${Math.round(platformRevenue).toLocaleString()}`}
+              value={formatCurrency(platformRevenue)}
               sub="Torkk platform commission margin"
               icon="payments"
               iconBg="bg-purple-500/10 text-purple-600 dark:text-purple-400"

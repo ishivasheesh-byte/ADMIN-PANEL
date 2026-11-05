@@ -62,6 +62,27 @@ async function ensureAiTables() {
         -- Ensure sos_events triage and resolution columns exist
         IF NOT EXISTS (
           SELECT 1 FROM information_schema.columns 
+          WHERE table_schema = 'public' AND table_name = 'sos_events' AND column_name = 'reason'
+        ) THEN
+          ALTER TABLE sos_events ADD COLUMN reason TEXT;
+        END IF;
+
+        IF NOT EXISTS (
+          SELECT 1 FROM information_schema.columns 
+          WHERE table_schema = 'public' AND table_name = 'sos_events' AND column_name = 'triggered_by'
+        ) THEN
+          ALTER TABLE sos_events ADD COLUMN triggered_by VARCHAR(20) DEFAULT 'customer';
+        END IF;
+
+        IF NOT EXISTS (
+          SELECT 1 FROM information_schema.columns 
+          WHERE table_schema = 'public' AND table_name = 'sos_events' AND column_name = 'priority'
+        ) THEN
+          ALTER TABLE sos_events ADD COLUMN priority VARCHAR(20) DEFAULT 'critical';
+        END IF;
+
+        IF NOT EXISTS (
+          SELECT 1 FROM information_schema.columns 
           WHERE table_schema = 'public' AND table_name = 'sos_events' AND column_name = 'resolution'
         ) THEN
           ALTER TABLE sos_events ADD COLUMN resolution TEXT;

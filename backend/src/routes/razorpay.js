@@ -17,7 +17,7 @@ router.post('/verify', authorizePermission('subscriptions.create'), [
   body('razorpay_order_id').notEmpty(),
   body('razorpay_payment_id').notEmpty(),
   body('razorpay_signature').notEmpty(),
-  body('paymentRecordId').optional(),
+  body('paymentRecordId').isString().trim().notEmpty(),
   validate,
 ], paymentGatewayController.verifyPayment);
 

@@ -1,4 +1,4 @@
-const { tx, query, q1 } = require('../config/pg');
+const { tx, query } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { roundPaisa } = require('./parcelPricingService');
 const { broadcastToAdmins } = require('../config/socket');

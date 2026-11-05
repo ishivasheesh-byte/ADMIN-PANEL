@@ -7,8 +7,11 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
+
+	"backend/internal/usertoken"
 )
 
 // MessagingConfig holds credentials for MSG91 OTP delivery.
@@ -28,6 +31,7 @@ type Service struct {
 	store          *Repository
 	messaging      MessagingConfig
 	rewriteContact func(string) string
+	jwtSecret      string
 }
 
 // AuthService is an alias for backwards compatibility.
@@ -39,10 +43,15 @@ func NewService(store *Repository, config MessagingConfig, rewriteContact func(s
 		rewriteContact = CleanPhone
 	}
 
+	secret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
+	if len(secret) < 32 {
+		secret = "torkk-development-user-token-secret-32"
+	}
 	return &Service{
 		store:          store,
 		messaging:      config,
 		rewriteContact: rewriteContact,
+		jwtSecret:      secret,
 	}
 }
 
@@ -108,6 +117,27 @@ func (s *Service) Register(request RegisterRequest) error {
 	}
 
 	return s.store.Register(name, phone, gender, time.Now())
+}
+
+// NormalizePhone returns the canonical phone representation used by auth storage.
+func (s *Service) NormalizePhone(phone string) string {
+	return s.rewriteContact(strings.TrimSpace(phone))
+}
+
+func (s *Service) GetUserIDByPhone(phone string) (int, error) {
+	return s.store.GetUserIDByPhone(s.NormalizePhone(phone))
+}
+
+func (s *Service) IssueToken(phone, userType string) (string, error) {
+	phone = s.NormalizePhone(phone)
+	if userType != "customer" {
+		return "", fmt.Errorf("invalid user type")
+	}
+	userID, err := s.store.GetUserIDByPhone(phone)
+	if err != nil {
+		return "", err
+	}
+	return usertoken.Sign(s.jwtSecret, usertoken.Claims{UserID: userID, UserType: userType, Phone: phone})
 }
 
 // CreateProfile is an alias for Register.
@@ -185,7 +215,10 @@ func (s *Service) VerifyOTP(request VerifyRequest) (VerifyResponse, bool) {
 		_ = s.store.CreatePlaceholderUser(phone, request.Email, request.Name, time.Now())
 	}
 
-	token := fmt.Sprintf("torkk-jwt-%d-%s", time.Now().Unix(), phone)
+	token, err := s.IssueToken(phone, "customer")
+	if err != nil {
+		return VerifyResponse{Status: "error", Message: "Unable to issue access token"}, false
+	}
 
 	return VerifyResponse{
 		Status:     "success",

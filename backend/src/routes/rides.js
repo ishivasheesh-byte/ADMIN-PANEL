@@ -91,7 +91,7 @@ router.post('/:id/complete', authorizePermission('rides.update'), [
 router.post('/:id/cancel', authorizePermission('rides.cancel'), [
   param('id').notEmpty(),
   body('reason').optional().trim(),
-  body('cancelledBy').isIn(['customer', 'driver', 'admin', 'system']),
+  body('cancelledBy').optional().isIn(['customer', 'driver', 'admin', 'system']),
   validate,
 ], rideController.cancelRide);
 

@@ -13,7 +13,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
-    if (admin) navigate('/', { replace: true });
+    if (admin) navigate(admin.role === 'support_executive' ? '/support' : '/', { replace: true });
   }, [admin, navigate]);
 
   const handleSubmit = async (e) => {
@@ -21,8 +21,8 @@ export default function Login() {
     setError('');
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate('/', { replace: true });
+      const result = await login(email, password);
+      navigate(result.admin?.role === 'support_executive' ? '/support' : '/', { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Check your credentials.');
     } finally {
@@ -37,7 +37,7 @@ export default function Login() {
       <div className="relative w-full max-w-[430px]">
         <div className="mb-8 text-center">
           <div className="brand-gradient mx-auto mb-5 flex h-16 w-16 rounded-2xl p-[3px] shadow-card">
-            <img src="/torkk-brand-logo.jpg" alt="Torkk" className="h-full w-full rounded-[13px] object-cover" />
+            <img src="/torkk-brand-logo.webp" alt="Torkk" className="h-full w-full rounded-[13px] object-cover" />
           </div>
           <p className="brand-gradient-text mb-2 text-[11px] font-bold uppercase tracking-[0.18em]">Operations workspace</p>
           <h1 className="text-3xl font-semibold tracking-tight text-on-surface">Welcome back</h1>

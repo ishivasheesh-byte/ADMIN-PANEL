@@ -2,8 +2,10 @@ package ride
 
 // CreateRideResult represents the result of creating a new ride request.
 type CreateRideResult struct {
-	RideID    int    `json:"ride_id"`
-	PickupOTP string `json:"pickup_otp"`
+	RideID     int     `json:"ride_id"`
+	PickupOTP  string  `json:"pickup_otp"`
+	Fare       float64 `json:"fare"`
+	DistanceKm float64 `json:"distance_km"`
 }
 
 // MatchRideResult represents the result of matching a driver to a ride.

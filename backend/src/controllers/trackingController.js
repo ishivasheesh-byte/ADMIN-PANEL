@@ -1,7 +1,7 @@
 const prisma = require('../config/database');
 const { query, q1 } = require('../config/pg');
 const redis = require('../config/redis');
-const { broadcastDriverLocation, broadcastRideUpdate, broadcastToAdmins } = require('../config/socket');
+const { broadcastDriverLocation, broadcastRideUpdate } = require('../config/socket');
 const { haversineDistance } = require('../config/redis');
 const { enqueueGpsBulkWrite } = require('../services/queueService');
 const { DEFAULT_OPERATIONAL_REGION } = require('../config/constants');
@@ -73,16 +73,16 @@ exports.updateTelemetry = async (req, res, next) => {
     try {
       await prisma.driverTelemetry.create({
         data: {
-          driverId,
-          rideId: rideId || null,
-          battery,
-          speed,
-          gpsAccuracy: accuracy,
-          heading,
-          networkType: network,
-          signalStrength,
-          lat,
-          lng,
+          driverId: String(driverId),
+          rideId: rideId ? String(rideId) : null,
+          battery: battery != null ? Number(battery) : null,
+          speed: speed != null ? Number(speed) : null,
+          gpsAccuracy: accuracy != null ? Number(accuracy) : null,
+          heading: heading != null ? Number(heading) : null,
+          networkType: network ? String(network) : null,
+          signalStrength: signalStrength != null ? Number(signalStrength) : null,
+          lat: lat != null ? Number(lat) : null,
+          lng: lng != null ? Number(lng) : null,
         },
       });
     } catch (err) {
@@ -103,7 +103,23 @@ exports.updateTelemetry = async (req, res, next) => {
 // ─── Get single driver's live location ──────────────────────────
 exports.getDriverLocation = async (req, res, next) => {
   try {
-    const location = await redis.getDriverLocation(req.params.driverId);
+    let location = await redis.getDriverLocation(req.params.driverId);
+    if (!location) {
+      const dbLoc = await q1(
+        `SELECT latitude AS lat, longitude AS lng, EXTRACT(EPOCH FROM updated_at) * 1000 AS timestamp FROM driver_locations WHERE driver_id = $1`,
+        [req.params.driverId]
+      );
+      if (dbLoc && dbLoc.lat != null && dbLoc.lng != null) {
+        location = {
+          lat: parseFloat(dbLoc.lat),
+          lng: parseFloat(dbLoc.lng),
+          speed: 0,
+          heading: 0,
+          accuracy: 10,
+          timestamp: Number(dbLoc.timestamp) || Date.now(),
+        };
+      }
+    }
     if (!location) return res.json({ success: true, data: null, message: 'Driver location not available' });
 
     const driver = await q1(`
@@ -146,6 +162,35 @@ exports.getDriverLocation = async (req, res, next) => {
 exports.getAllOnlineLocations = async (req, res, next) => {
   try {
     let locations = await redis.getAllOnlineDriverLocations();
+    const redisDriverIds = new Set(locations.map((l) => String(l.driverId)));
+
+    // Fallback/enrich with PostgreSQL driver_locations for drivers online in core backend
+    try {
+      const dbOnlineDrivers = await query(`
+        SELECT dl.driver_id AS "driverId", dl.latitude AS lat, dl.longitude AS lng,
+               EXTRACT(EPOCH FROM dl.updated_at) * 1000 AS timestamp
+        FROM driver_locations dl
+        JOIN drivers d ON d.id = dl.driver_id
+        WHERE COALESCE(d.is_online, FALSE) = TRUE AND COALESCE(d.is_active, TRUE) = TRUE
+      `);
+      for (const row of dbOnlineDrivers.rows) {
+        if (!redisDriverIds.has(String(row.driverId)) && row.lat != null && row.lng != null) {
+          locations.push({
+            driverId: row.driverId,
+            lat: parseFloat(row.lat),
+            lng: parseFloat(row.lng),
+            speed: 0,
+            heading: 0,
+            accuracy: 10,
+            timestamp: Number(row.timestamp) || Date.now(),
+          });
+          redisDriverIds.add(String(row.driverId));
+        }
+      }
+    } catch (dbErr) {
+      console.warn('[getAllOnlineLocations] DB fallback warning:', dbErr.message);
+    }
+
     if (req.query.all !== 'true') {
       const centerLat = req.query.lat != null ? parseFloat(req.query.lat) : DEFAULT_OPERATIONAL_REGION.latitude;
       const centerLng = req.query.lng != null ? parseFloat(req.query.lng) : DEFAULT_OPERATIONAL_REGION.longitude;
@@ -201,8 +246,40 @@ exports.findNearbyDrivers = async (req, res, next) => {
     if (lat == null || lng == null) return res.status(400).json({ success: false, message: 'lat and lng are required' });
 
     const effectiveRadius = parseFloat(radiusKm) || parseFloat(radius) || DEFAULT_OPERATIONAL_REGION.radiusKm;
-    const nearby = await redis.findDriversNearby(parseFloat(lng), parseFloat(lat), effectiveRadius);
-    const driverIds = nearby.map((d) => d.driverId);
+    let nearby = await redis.findDriversNearby(parseFloat(lng), parseFloat(lat), effectiveRadius);
+
+    // Fallback to PostgreSQL driver_locations if Redis returns no nearby drivers
+    if (!nearby || nearby.length === 0) {
+      try {
+        const dbNearby = await query(`
+          SELECT dl.driver_id AS "driverId", dl.latitude AS lat, dl.longitude AS lng
+          FROM driver_locations dl
+          JOIN drivers d ON d.id = dl.driver_id
+          WHERE COALESCE(d.is_online, FALSE) = TRUE
+            AND COALESCE(d.is_active, TRUE) = TRUE
+            AND COALESCE(d.is_verified, FALSE) = TRUE
+        `);
+        const pLat = parseFloat(lat);
+        const pLng = parseFloat(lng);
+        nearby = dbNearby.rows
+          .map((r) => ({
+            driverId: r.driverId,
+            lat: parseFloat(r.lat),
+            lng: parseFloat(r.lng),
+            speed: 0,
+            heading: 0,
+          }))
+          .filter((r) => haversineDistance(pLat, pLng, r.lat, r.lng) <= effectiveRadius);
+      } catch (dbErr) {
+        console.warn('[findNearbyDrivers] DB fallback warning:', dbErr.message);
+      }
+    }
+
+    const driverIds = (nearby || []).map((d) => d.driverId);
+    if (!driverIds.length) {
+      return res.json({ success: true, data: [] });
+    }
+
     let drivers = await query(`
       SELECT d.id, d.full_name AS "name", d.phone, COALESCE(d.rating, 0)::float8 AS "avgRating", d.gender,
         v.plate_number AS "vehiclePlateNumber", v.model AS "vehicleModel", v.vehicle_type AS "vehicleType"

@@ -7,8 +7,11 @@ import GlobalSosBanner from './GlobalSosBanner'
 import ScrollToTop from './ScrollToTop'
 import ToastContainer from './ToastContainer'
 import ToastBridge from './ToastBridge'
+import { PagePermissionGate } from './ProtectedRoute'
+import { useAuth } from '../contexts/AuthContext'
 
 export default function Layout() {
+  const { hasPermission } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const { isCollapsed } = useSidebar()
   const mainRef = useRef(null)
@@ -30,7 +33,7 @@ export default function Layout() {
     <div className="h-dvh-safe flex flex-col overflow-hidden bg-background">
       <ScrollToTop scrollRef={mainRef} />
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <GlobalSosBanner />
+      {hasPermission('sos.manage') && <GlobalSosBanner />}
       <TopBar onMenuClick={() => setSidebarOpen(true)} />
       <ToastContainer />
       <ToastBridge />
@@ -40,7 +43,9 @@ export default function Layout() {
           isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
         }`}
       >
-        <Outlet />
+        <PagePermissionGate>
+          <Outlet />
+        </PagePermissionGate>
       </div>
     </div>
   )

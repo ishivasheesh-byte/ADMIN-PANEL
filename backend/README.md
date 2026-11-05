@@ -7,7 +7,7 @@ Admin API + realtime dashboard backend for the Torkk women-only ride-hailing pla
 - **Express 5** REST API + **Socket.IO** realtime layer
 - **Prisma 5** — admin-only tables
 - **pg** (raw SQL) — shared app tables on `torkk_db`
-- **Redis (ioredis)** — live driver locations, ride tracking, token blocklist, BullMQ queues (auto-falls back to in-memory / direct execution when unreachable)
+- **Redis (ioredis)** — live driver locations, ride tracking, token blocklist, BullMQ queues, and cross-instance Socket.IO broadcasts (required in production; local development can fall back to memory)
 - **Firebase Admin** (push), **Cloudinary** (uploads), **Razorpay** (payments), **Nodemailer** (email)
 
 ## Shared Database Contract (`torkk_db`)
@@ -45,7 +45,7 @@ Copy `.env.example` to `.env` and fill in:
 DATABASE_URL=postgresql://postgres:****@localhost:5432/torkk_db?sslmode=disable
 JWT_SECRET=...
 PORT=5000
-REDIS_URL=redis://localhost:6379        # optional — falls back to in-memory
+REDIS_URL=redis://localhost:6379        # required in production; optional for local development
 GOOGLE_MAPS_API_KEY=...                 # optional
 FIREBASE_PROJECT_ID=...                 # optional
 CLOUDINARY_URL=...
@@ -70,7 +70,7 @@ npm run db:setup     # node db/createDb.js
 
 It never alters or drops existing app tables, so existing production data is preserved.
 
-> Note: `db/createDb.js` connects as `postgres`/`Sonal@123` on `localhost:5432` (see the `CONFIG` constant at the top of the file) — adjust if your Postgres credentials differ.
+> Note: `db/createDb.js` only supports a local PostgreSQL host and reads credentials from `DATABASE_URL` or the `PGHOST` / `PGPORT` / `PGUSER` / `PGPASSWORD` variables in `.env`.
 
 ### 4. Start
 
@@ -83,7 +83,7 @@ On boot the server:
 - bootstraps RBAC (roles/permissions, creates the super admin from `.env`)
 - seeds fare configuration
 - starts notification + auto-recharge schedulers
-- connects Redis (falls back to in-memory store), initializes BullMQ queues
+- connects Redis (required in production; local development can fall back to in-memory storage), initializes BullMQ queues and the Socket.IO Redis adapter
 - listens on `PORT` (default 5000)
 
 ## Data Access Rules
@@ -96,6 +96,12 @@ On boot the server:
   `CASE WHEN NOT is_active THEN 'suspended' WHEN is_online THEN 'online' ELSE 'offline' END`.
 - `drivers` has no `city` column and no password — only the admin tables carry password hashes.
 
+### Contextual location and weather notifications
+
+Saved alert zones are evaluated by the backend scheduler. The scheduler reuses the zone's cached Open-Meteo result for geofence arrivals and rain alerts. A customer entering a zone during rain receives one combined arrival-and-weather push; that customer is excluded from a separate rain push for that zone during the configured zone cooldown. Existing geofence entry tracking and zone cooldowns prevent repeat arrival prompts while a customer remains inside.
+
+Contextual pushes respect the notification controls in the admin Notifications page: automatic location/weather switches, a daily recipient cap, quiet hours, and editable message templates. Manual nearby weather sends are separate from the scheduler and remain available even when automatic weather alerts are paused; they still respect the daily cap and quiet hours. Saved values are stored in `platform_settings`; environment variables provide defaults until an admin saves values. Arrival templates support `{area}` and `{rainLevel}`; weather templates also support `{rainMm}`, `{temperature}`, `{humidity}`, `{wind}`, and `{audienceNote}`. The customer app must continue submitting permitted, fresh location updates and register an FCM token for targeted delivery.
+
 ### Known caveats
 
 - **Transaction boundary**: inside `prisma.$transaction`, pg `query`/`q1`/`tx` calls use the pg pool and are **not** part of the Prisma transaction. This affects wallet-balance writes in `autoRechargeScheduler.js` / `paymentGatewayController.js` (functional, but not atomic with the Prisma writes). Review if strict atomicity is required.
@@ -104,10 +110,10 @@ On boot the server:
 ## Realtime / Schedulers
 
 - `src/config/socket.js` — driver auth via the `drivers` table; city rooms, ride subscriptions, live driver location events.
-- `src/config/redis.js` — driver location store, ride tracking, token blocklist, geo search (`findDriversNearby`), with in-memory fallback when Redis is down.
+- `src/config/redis.js` — driver location store, ride tracking, token blocklist, geo search (`findDriversNearby`); in-memory fallback is limited to non-production environments.
 - `src/services/notificationScheduler.js` — polls DB for pending notifications every 30s.
 - `src/services/autoRechargeScheduler.js` — checks `auto_recharge_settings` every 60s and triggers Razorpay auto-debit top-ups.
-- `src/services/queueService.js` — BullMQ queues with direct-execution fallback (so the API works without Redis).
+- `src/services/queueService.js` — BullMQ queues; direct-execution fallback is limited to local development.
 
 ## Useful scripts
 
@@ -118,3 +124,14 @@ On boot the server:
 | `npm run db:generate` | Regenerate the admin Prisma client |
 | `npm run db:migrate` | **No-op** (db is shared with the Go backend — use `db:setup`) |
 | `npm run db:reset` | **No-op** (would drop real app tables) |
+# Service area availability notifications
+
+The authenticated admin API manages service areas at `/api/admin/service-areas`.
+New areas are created inactive; activating an inactive area commits both the
+activation and a location-notification outbox row before calling the Go API at
+`POST ${GO_BACKEND_URL}/internal/v1/location/areas/{areaID}/notify`.
+
+Set `GO_INTERNAL_API_KEY` to the shared secret expected by Go. Failed calls are
+logged and retried with exponential backoff from the durable outbox. Area and
+outbox tables are created by backend startup and are also defined in
+`db/location_service_areas.sql`.

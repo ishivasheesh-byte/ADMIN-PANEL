@@ -64,7 +64,27 @@ func surepassSubmitOTPHandler(w http.ResponseWriter, r *http.Request) {
 	// Update driver in database with verified Aadhaar details
 	updateQuery := `
 		UPDATE drivers 
-		SET aadhaar_number = $1, full_name = $2, dob = $3, gender = $4, is_verified = TRUE, kyc_status = 'approved', updated_at = NOW()
+		SET aadhaar_number = $1, full_name = $2, dob = $3, gender = $4,
+			is_verified = ((SELECT COUNT(DISTINCT CASE
+				WHEN UPPER(doc_type) IN ('DRIVING_LICENCE', 'DRIVING_LICENSE', 'LICENSE') THEN 'license'
+				WHEN UPPER(doc_type) IN ('AADHAAR', 'AADHAR') THEN 'aadhaar'
+				WHEN UPPER(doc_type) IN ('RC_BOOK', 'RC') THEN 'rc'
+				WHEN UPPER(doc_type) IN ('PAN', 'PAN_CARD') THEN 'pan'
+				WHEN UPPER(doc_type) IN ('INSURANCE', 'VEHICLE_INSURANCE', 'INSURANCE_CERTIFICATE') THEN 'insurance'
+				WHEN UPPER(doc_type) IN ('VEHICLE_PHOTO', 'VEHICLE_PHOTOS', 'VEHICLE_IMAGE', 'VEHICLE_IMAGES') THEN 'vehicle_photos'
+				ELSE NULL
+			END) FROM driver_documents WHERE driver_id = drivers.id AND verification_status = 'APPROVED') >= 6),
+			kyc_status = CASE WHEN (SELECT COUNT(DISTINCT CASE
+				WHEN UPPER(doc_type) IN ('DRIVING_LICENCE', 'DRIVING_LICENSE', 'LICENSE') THEN 'license'
+				WHEN UPPER(doc_type) IN ('AADHAAR', 'AADHAR') THEN 'aadhaar'
+				WHEN UPPER(doc_type) IN ('RC_BOOK', 'RC') THEN 'rc'
+				WHEN UPPER(doc_type) IN ('PAN', 'PAN_CARD') THEN 'pan'
+				WHEN UPPER(doc_type) IN ('INSURANCE', 'VEHICLE_INSURANCE', 'INSURANCE_CERTIFICATE') THEN 'insurance'
+				WHEN UPPER(doc_type) IN ('VEHICLE_PHOTO', 'VEHICLE_PHOTOS', 'VEHICLE_IMAGE', 'VEHICLE_IMAGES') THEN 'vehicle_photos'
+				ELSE NULL
+			END) FROM driver_documents WHERE driver_id = drivers.id AND verification_status = 'APPROVED') >= 6
+				THEN 'approved' ELSE 'pending' END,
+			updated_at = NOW()
 		WHERE phone = $5
 	`
 	_, dbErr := db.Exec(updateQuery, res.Data.AadhaarNumber, res.Data.FullName, res.Data.Dob, res.Data.Gender, req.Phone)

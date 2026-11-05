@@ -1,4 +1,4 @@
-const { query, q1 } = require('../config/pg');
+const { q1 } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const coinService = require('./coinService');
 

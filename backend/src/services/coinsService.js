@@ -100,10 +100,7 @@ const mapLedger = (row) => ({
 });
 
 const mapRule = (row) => ({ ...row, fixedCoinAmount: row.fixedCoinAmount });
-const mapLevel = (row) => ({ ...row });
-const mapReward = (row) => ({ ...row });
-const mapRedemption = (row) => ({ ...row });
-const mapRewardEvent = (row) => ({ ...row });
+const mapRecord = (row) => ({ ...row });
 
 async function paged(sql, params, mapper, req) {
   const p = page(req.query.page);
@@ -547,41 +544,44 @@ const ledgerSql = `SELECT id,account_id,event_key,entry_type,amount,signed_delta
   redemption_id,reversal_of_id,metadata,created_at FROM coin_ledger`;
 exports.accountLedger = (id, req) => paged(`${ledgerSql} WHERE account_id = $3 ORDER BY created_at DESC LIMIT $1 OFFSET $2`, [id], mapLedger, req);
 exports.ledger = (req) => paged(`${ledgerSql} ORDER BY created_at DESC LIMIT $1 OFFSET $2`, [], mapLedger, req);
-exports.rules = (req) => paged('SELECT * FROM coin_rules ORDER BY created_at DESC LIMIT $1 OFFSET $2', [], mapRule, req);
-exports.levels = (req) => paged('SELECT * FROM coin_levels ORDER BY min_lifetime_earned ASC LIMIT $1 OFFSET $2', [], mapLevel, req);
-exports.rewards = (req) => paged('SELECT * FROM coin_rewards ORDER BY created_at DESC LIMIT $1 OFFSET $2', [], mapReward, req);
-exports.redemptions = async (req) => {
-  const p = page(req?.query?.page);
-  const l = limit(req?.query?.limit);
-  try {
-    const result = await read(`
-      SELECT 
-        cr.*,
-        rw.name AS reward_name, rw.coin_cost,
-        u.full_name AS customer_name,
-        d.full_name AS driver_name
-      FROM coin_redemptions cr
-      LEFT JOIN coin_rewards rw ON cr.reward_id = rw.id
-      LEFT JOIN coin_accounts ca ON cr.account_id = ca.id
-      LEFT JOIN users u ON ca.customer_id = u.id
-      LEFT JOIN drivers d ON ca.driver_id = d.id
-      ORDER BY cr.created_at DESC
-      LIMIT $1 OFFSET $2
-    `, [l, (p - 1) * l]);
-    return result.rows.map((row) => ({
-      ...row,
-      rewardName: row.rewardName || 'Reward',
-      userName: row.customerName || row.driverName || `${row.requesterType} #${row.requesterId}`,
-    }));
-  } catch {
-    return paged('SELECT * FROM coin_redemptions ORDER BY created_at DESC LIMIT $1 OFFSET $2', [], mapRedemption, req);
-  }
+exports.rules = async (req) => {
+  const rows = await paged('SELECT * FROM coin_rules ORDER BY created_at DESC LIMIT $1 OFFSET $2', [], mapRecord, req);
+  return rows.map((row) => ({
+    id: row.id, code: row.ruleCode, name: row.name, description: row.description,
+    eventKey: row.eventType, audience: row.userType, fixedCoinAmount: Number(row.coinAmount || 0),
+    dailyLimit: row.conditions?.daily_limit ?? null, monthlyLimit: row.conditions?.monthly_limit ?? null,
+    validFrom: row.conditions?.valid_from ?? null, validUntil: row.conditions?.valid_until ?? null,
+    priority: Number(row.conditions?.priority || 0), isEnabled: Boolean(row.isActive),
+    config: row.conditions?.legacy_config || row.conditions || {}, createdAt: row.createdAt,
+  }));
 };
-exports.rewardEvents = (req) => paged('SELECT * FROM coin_reward_events ORDER BY occurred_at DESC LIMIT $1 OFFSET $2', [], mapRewardEvent, req);
+exports.levels = async (req) => {
+  const rows = await paged('SELECT * FROM coin_levels ORDER BY min_coins ASC LIMIT $1 OFFSET $2', [], mapRecord, req);
+  return rows.map((row) => ({
+    id: row.id, code: String(row.name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
+    name: row.name, audience: row.userType, minLifetimeEarned: Number(row.minCoins || 0),
+    maxLifetimeEarned: row.maxCoins == null ? null : Number(row.maxCoins),
+    benefits: row.benefits || {}, status: 'active', createdAt: row.createdAt,
+  }));
+};
+exports.rewards = (req) => paged('SELECT * FROM coin_rewards ORDER BY created_at DESC LIMIT $1 OFFSET $2', [], mapRecord, req);
+exports.redemptions = async (req) => {
+  return paged(`SELECT cr.*,COALESCE(cr.redemption_key,'legacy:'||cr.id::text) AS redemption_key,
+      cr.coins_used AS requested_amount,rw.name AS reward_name,rw.coin_cost,
+      ca.user_type AS requester_type,ca.user_id AS requester_id,
+      COALESCE(NULLIF(u.full_name,''),NULLIF(d.full_name,''),INITCAP(ca.user_type)||' #'||ca.user_id::text) AS user_name
+    FROM coin_redemptions cr
+    JOIN coin_accounts ca ON ca.id=cr.account_id
+    LEFT JOIN coin_rewards rw ON rw.id=cr.reward_id
+    LEFT JOIN users u ON ca.user_type='customer' AND ca.user_id=u.id
+    LEFT JOIN drivers d ON ca.user_type='driver' AND ca.user_id=d.id
+    ORDER BY cr.created_at DESC LIMIT $1 OFFSET $2`, [], mapRecord, req);
+};
+exports.rewardEvents = (req) => paged(`SELECT id,event_id AS event_key,event_type,user_type,user_id,reference_type,reference_id,status,
+  metadata,processed_at AS occurred_at,created_at FROM coin_events ORDER BY processed_at DESC LIMIT $1 OFFSET $2`, [], mapRecord, req);
 
 // Manual Coin Adjustments (PDF Section 8)
 exports.adjust = async (options, admin) => {
-  const accountId = required(options.accountId, 'accountId');
   const amount = positiveAmount(options.amount, 'amount');
   const type = options.type === 'DEBIT' ? 'DEBIT' : 'CREDIT';
   const reason = required(options.reason, 'reason');
@@ -590,36 +590,104 @@ exports.adjust = async (options, admin) => {
   const adminName = admin?.name || options.adminName || 'System Admin';
 
   const delta = type === 'CREDIT' ? amount : -amount;
-  const eventKey = `adjust:${accountId}:${Date.now()}`;
 
   return tx(async (db) => {
-    const account = await db.q1('SELECT * FROM coin_accounts WHERE id = $1 FOR UPDATE', [accountId]);
-    if (!account) throw new CoinsValidationError('Coin account not found', 404);
+    let account = null;
 
-    const before = Number(account.currentBalance);
+    if (options.accountId) {
+      account = await db.q1('SELECT * FROM coin_accounts WHERE id::text = $1 FOR UPDATE', [String(options.accountId)]);
+    }
+
+    if (!account && options.phone) {
+      const phone = String(options.phone).trim();
+      const userType = String(options.user_type || options.userType || 'customer').toLowerCase();
+      if (userType === 'driver') {
+        const drv = await db.q1('SELECT id FROM drivers WHERE phone = $1', [phone]);
+        if (!drv) throw new CoinsValidationError('Driver with phone ' + phone + ' not found', 404);
+        account = await db.q1('SELECT * FROM coin_accounts WHERE user_type = $1 AND user_id = $2 FOR UPDATE', ['driver', drv.id]);
+        if (!account) {
+          account = await db.q1(
+            `INSERT INTO coin_accounts (user_type, user_id, balance, status)
+             VALUES ('driver', $1, 0, 'active')
+             ON CONFLICT (user_type, user_id) DO UPDATE SET updated_at = NOW()
+             RETURNING *`,
+            [drv.id]
+          );
+        }
+      } else {
+        const usr = await db.q1('SELECT id FROM users WHERE phone = $1', [phone]);
+        if (!usr) throw new CoinsValidationError('Customer with phone ' + phone + ' not found', 404);
+        account = await db.q1('SELECT * FROM coin_accounts WHERE user_type = $1 AND user_id = $2 FOR UPDATE', ['customer', usr.id]);
+        if (!account) {
+          account = await db.q1(
+            `INSERT INTO coin_accounts (user_type, user_id, balance, status)
+             VALUES ('customer', $1, 0, 'active')
+             ON CONFLICT (user_type, user_id) DO UPDATE SET updated_at = NOW()
+             RETURNING *`,
+            [usr.id]
+          );
+        }
+      }
+    }
+
+    if (!account) {
+      throw new CoinsValidationError('Coin account not found', 404);
+    }
+
+    const accountId = account.id;
+    const eventKey = `adjust:${accountId}:${Date.now()}`;
+    const before = Number(account.balance ?? account.current_balance ?? 0);
     const after = before + delta;
     if (after < 0) throw new CoinsValidationError('Insufficient coin balance for deduction', 409);
 
-    const ledger = await db.q1(
-      `INSERT INTO coin_ledger
-        (account_id, event_key, entry_type, amount, signed_delta, balance_before, balance_after,
-         source, reference_type, reference_id, actor_type, actor_id, metadata)
-       VALUES ($1, $2, 'ADMIN_ADJUSTMENT', $3, $4, $5, $6, 'admin_adjustment', 'coin_adjustment',
-               $7, 'admin', $8, $9)
-       RETURNING *`,
-      [accountId, eventKey, amount, delta, before, after, eventKey, adminId,
-       { reason, adminNote, adminName }],
-    );
+    // Record transaction in coin_transactions or coin_ledger
+    let txnId = null;
+    try {
+      const txnType = type === 'CREDIT' ? 'credit' : 'debit';
+      const txn = await db.q1(
+        `INSERT INTO coin_transactions
+          (account_id, transaction_type, amount, balance_after, reason, event_type, reference_type, metadata)
+         VALUES ($1, $2, $3, $4, $5, 'admin_adjustment', 'manual', $6)
+         RETURNING id`,
+        [accountId, txnType, amount, after, reason, JSON.stringify({ adminNote, adminId, adminName })]
+      );
+      if (txn) txnId = txn.id;
+    } catch (txnErr) {
+      try {
+        const led = await db.q1(
+          `INSERT INTO coin_ledger
+            (account_id, event_key, entry_type, amount, signed_delta, balance_before, balance_after,
+             source, reference_type, actor_type, actor_id, metadata)
+           VALUES ($1, $2, 'ADMIN_ADJUSTMENT', $3, $4, $5, $6, 'admin_adjustment', 'coin_adjustment', 'admin', $7, $8)
+           RETURNING id`,
+          [accountId, eventKey, amount, delta, before, after, adminId, JSON.stringify({ reason, adminNote, adminName })]
+        );
+        if (led) txnId = led.id;
+      } catch {}
+    }
 
-    await db.query(
-      `UPDATE coin_accounts
-       SET current_balance = $2,
-           lifetime_earned = lifetime_earned + $3,
-           lifetime_redeemed = lifetime_redeemed + $4,
-           updated_at = NOW()
-       WHERE id = $1`,
-      [accountId, after, type === 'CREDIT' ? amount : 0, type === 'DEBIT' ? amount : 0],
-    );
+    // Update coin_accounts balance
+    if (account.balance !== undefined) {
+      await db.query(
+        `UPDATE coin_accounts
+         SET balance = $2,
+             lifetime_earned = lifetime_earned + $3,
+             lifetime_redeemed = lifetime_redeemed + $4,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [accountId, after, type === 'CREDIT' ? amount : 0, type === 'DEBIT' ? amount : 0]
+      );
+    } else {
+      await db.query(
+        `UPDATE coin_accounts
+         SET current_balance = $2,
+             lifetime_earned = lifetime_earned + $3,
+             lifetime_redeemed = lifetime_redeemed + $4,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [accountId, after, type === 'CREDIT' ? amount : 0, type === 'DEBIT' ? amount : 0]
+      );
+    }
 
     let adjustment = null;
     try {
@@ -629,18 +697,17 @@ exports.adjust = async (options, admin) => {
            balance_before, balance_after, reason, admin_note, ledger_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *`,
-        [accountId, adminId, adminName, type, amount, delta, before, after, reason, adminNote, ledger.id],
+        [accountId, adminId, adminName, type, amount, delta, before, after, reason, adminNote, txnId],
       );
     } catch {
-      // If coin_adjustments table not migrated yet
       adjustment = {
-        id: ledger.id, accountId, adminId, adminName, adjustmentType: type,
+        id: txnId, accountId, adminId, adminName, adjustmentType: type,
         amount, signedDelta: delta, balanceBefore: before, balanceAfter: after,
         reason, adminNote, createdAt: new Date(),
       };
     }
 
-    return { adjustment, ledger };
+    return { adjustment, newBalance: after };
   });
 };
 
@@ -841,17 +908,17 @@ exports.getMatchRewards = async (req) => {
 // Toggle Rule (PDF Section 4)
 exports.toggleRule = async (id, isEnabled) => {
   return tx(async (db) => db.q1(
-    'UPDATE coin_rules SET is_enabled = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+    'UPDATE coin_rules SET is_active = $1 WHERE id = $2 RETURNING *',
     [Boolean(isEnabled), id],
   ));
 };
 
 // Enhanced Analytics (PDF Section 14)
 exports.analytics = async () => {
-  const result = await read(`SELECT event_key, COUNT(*)::int AS entries,
-    COALESCE(SUM(signed_delta) FILTER (WHERE signed_delta > 0), 0)::bigint AS issued,
-    COALESCE(SUM(ABS(signed_delta)) FILTER (WHERE signed_delta < 0), 0)::bigint AS deducted
-    FROM coin_ledger GROUP BY event_key ORDER BY event_key`);
+  const result = await read(`SELECT COALESCE(event_type,transaction_type) AS event_key, COUNT(*)::int AS entries,
+    COALESCE(SUM(amount) FILTER (WHERE transaction_type='credit'), 0)::bigint AS issued,
+    COALESCE(SUM(amount) FILTER (WHERE transaction_type='debit'), 0)::bigint AS deducted
+    FROM coin_transactions GROUP BY COALESCE(event_type,transaction_type) ORDER BY event_key`);
 
   let customerAnalytics = {
     totalCustomers: 0,
@@ -878,12 +945,12 @@ exports.analytics = async () => {
     const custStats = await read(`
       SELECT 
         COUNT(ca.id)::int AS total_customers,
-        COALESCE(AVG(ca.current_balance), 0)::int AS avg_balance,
+        COALESCE(AVG(ca.balance), 0)::int AS avg_balance,
         COALESCE(SUM(ca.lifetime_earned), 0)::bigint AS total_earned,
         COALESCE(SUM(ca.lifetime_redeemed), 0)::bigint AS total_redeemed,
         ROUND(COALESCE(SUM(ca.lifetime_redeemed)::numeric / NULLIF(SUM(ca.lifetime_earned), 0) * 100, 0), 1)::float AS redemption_rate
       FROM coin_accounts ca
-      WHERE ca.customer_id IS NOT NULL
+      WHERE ca.user_type = 'customer'
     `);
     if (custStats.rows[0]) {
       customerAnalytics = { ...customerAnalytics, ...custStats.rows[0] };
@@ -894,10 +961,10 @@ exports.analytics = async () => {
     const driverStats = await read(`
       SELECT 
         COUNT(ca.id)::int AS total_drivers,
-        COALESCE(AVG(ca.current_balance), 0)::int AS avg_balance,
+        COALESCE(AVG(ca.balance), 0)::int AS avg_balance,
         COALESCE(SUM(ca.lifetime_earned), 0)::bigint AS total_earned
       FROM coin_accounts ca
-      WHERE ca.driver_id IS NOT NULL
+      WHERE ca.user_type = 'driver'
     `);
     if (driverStats.rows[0]) {
       driverAnalytics = { ...driverAnalytics, ...driverStats.rows[0] };
@@ -932,6 +999,57 @@ function managementTable(kind) {
 
 exports.createManagementResource = async (kind, input) => {
   const table = managementTable(kind);
+  if (kind === 'levels') {
+    const name = required(input.name, 'name');
+    const minimum = nonNegativeInteger(required(input.minLifetimeEarned, 'minLifetimeEarned'), 'minLifetimeEarned');
+    const maximum = nonNegativeInteger(input.maxLifetimeEarned, 'maxLifetimeEarned');
+    const audience = input.audience || 'both';
+    if (!['customer', 'driver', 'both'].includes(audience)) throw new CoinsValidationError('Invalid level audience');
+    const audiences = audience === 'both' ? ['customer', 'driver'] : [audience];
+    return tx(async (db) => {
+      const created = [];
+      for (const userType of audiences) {
+        created.push(await db.q1(
+          `INSERT INTO coin_levels(user_type,name,min_coins,max_coins,benefits) VALUES($1,$2,$3,$4,$5) RETURNING *`,
+          [userType, name, minimum, maximum, input.benefits || {}],
+        ));
+      }
+      const row = created[0];
+      return { id: row.id, code: name.toUpperCase().replace(/[^A-Z0-9]+/g, '_'), name, audience,
+        minLifetimeEarned: Number(row.minCoins), maxLifetimeEarned: row.maxCoins, benefits: row.benefits, status: input.status || 'active' };
+    });
+  }
+  if (kind === 'rules') {
+    const code = required(input.code, 'code').trim();
+    const name = required(input.name, 'name');
+    const eventType = required(input.eventKey, 'eventKey').slice(0, 80);
+    const audience = required(input.audience, 'audience');
+    if (!['customer', 'driver', 'both'].includes(audience)) throw new CoinsValidationError('Invalid rule audience');
+    const amount = positiveAmount(input.fixedCoinAmount, 'fixedCoinAmount');
+    const conditions = {
+      ...(input.config || {}), daily_limit: nonNegativeInteger(input.dailyLimit, 'dailyLimit'),
+      monthly_limit: nonNegativeInteger(input.monthlyLimit, 'monthlyLimit'),
+      valid_from: input.validFrom || null, valid_until: input.validUntil || null,
+      priority: Number(input.priority || 0),
+    };
+    const audiences = audience === 'both' ? ['customer', 'driver'] : [audience];
+    return tx(async (db) => {
+      const created = [];
+      for (const userType of audiences) {
+        const ruleCode = (audience === 'both' ? `${code}_${userType}` : code).slice(0, 80);
+        const row = await db.q1(
+          `INSERT INTO coin_rules(user_type,rule_code,name,event_type,reward_type,coin_amount,description,conditions,is_active)
+           VALUES($1,$2,$3,$4,'event',$5,$6,$7,$8) RETURNING *`,
+          [userType, ruleCode, name, eventType, amount, input.description || null, conditions, input.isEnabled === true],
+        );
+        created.push(row);
+      }
+      const row = created[0];
+      return { id: row.id, code: row.ruleCode, name: row.name, description: row.description, eventKey: row.eventType,
+        audience: audience, fixedCoinAmount: Number(row.coinAmount), dailyLimit: conditions.daily_limit,
+        monthlyLimit: conditions.monthly_limit, isEnabled: Boolean(row.isActive), config: input.config || {} };
+    });
+  }
   const values = kind === 'levels'
     ? [required(input.code, 'code'), required(input.name, 'name'), nonNegativeInteger(required(input.minLifetimeEarned, 'minLifetimeEarned'), 'minLifetimeEarned'), nonNegativeInteger(input.maxLifetimeEarned, 'maxLifetimeEarned'), input.benefits || {}, input.status || 'active']
     : kind === 'rules'
@@ -950,6 +1068,51 @@ exports.createManagementResource = async (kind, input) => {
 
 exports.updateManagementResource = async (kind, id, input) => {
   const table = managementTable(kind);
+  if (kind === 'levels') {
+    const current = await read('SELECT * FROM coin_levels WHERE id=$1', [id]);
+    if (!current.rows[0]) return null;
+    const row = current.rows[0];
+    const updated = await tx((db) => db.q1(
+      `UPDATE coin_levels SET name=$1,min_coins=$2,max_coins=$3,benefits=$4 WHERE id=$5 RETURNING *`,
+      [input.name ?? row.name,
+        input.minLifetimeEarned !== undefined ? nonNegativeInteger(input.minLifetimeEarned, 'minLifetimeEarned') : row.minCoins,
+        input.maxLifetimeEarned !== undefined ? nonNegativeInteger(input.maxLifetimeEarned, 'maxLifetimeEarned') : row.maxCoins,
+        input.benefits ?? row.benefits, id],
+    ));
+    return updated ? { id: updated.id, code: String(updated.name).toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
+      name: updated.name, audience: updated.userType, minLifetimeEarned: updated.minCoins,
+      maxLifetimeEarned: updated.maxCoins, benefits: updated.benefits, status: 'active' } : null;
+  }
+  if (kind === 'rules') {
+    const existing = await read('SELECT * FROM coin_rules WHERE id = $1', [id]);
+    if (!existing.rows[0]) return null;
+    const current = existing.rows[0];
+    const priorConditions = current.conditions || {};
+    const conditions = {
+      ...priorConditions,
+      ...(input.dailyLimit !== undefined ? { daily_limit: nonNegativeInteger(input.dailyLimit, 'dailyLimit') } : {}),
+      ...(input.monthlyLimit !== undefined ? { monthly_limit: nonNegativeInteger(input.monthlyLimit, 'monthlyLimit') } : {}),
+      ...(input.validFrom !== undefined ? { valid_from: input.validFrom || null } : {}),
+      ...(input.validUntil !== undefined ? { valid_until: input.validUntil || null } : {}),
+      ...(input.priority !== undefined ? { priority: Number(input.priority) } : {}),
+      ...(input.config !== undefined ? { ...input.config } : {}),
+    };
+    const values = [
+      input.name ?? current.name, input.description ?? current.description,
+      input.eventKey ? String(input.eventKey).slice(0, 80) : current.eventType,
+      input.audience && ['customer', 'driver'].includes(input.audience) ? input.audience : current.userType,
+      input.fixedCoinAmount !== undefined ? positiveAmount(input.fixedCoinAmount, 'fixedCoinAmount') : current.coinAmount,
+      input.isEnabled !== undefined ? Boolean(input.isEnabled) : current.isActive,
+      conditions, id,
+    ];
+    const row = await tx((db) => db.q1(
+      `UPDATE coin_rules SET name=$1,description=$2,event_type=$3,user_type=$4,coin_amount=$5,is_active=$6,conditions=$7
+       WHERE id=$8 RETURNING *`, values,
+    ));
+    return row ? { id: row.id, code: row.ruleCode, name: row.name, description: row.description, eventKey: row.eventType,
+      audience: row.userType, fixedCoinAmount: Number(row.coinAmount), dailyLimit: row.conditions?.daily_limit ?? null,
+      monthlyLimit: row.conditions?.monthly_limit ?? null, isEnabled: Boolean(row.isActive), config: row.conditions?.legacy_config || row.conditions || {} } : null;
+  }
   const allowed = kind === 'levels'
     ? { name: 'name', minLifetimeEarned: 'min_lifetime_earned', maxLifetimeEarned: 'max_lifetime_earned', benefits: 'benefits', status: 'status' }
     : kind === 'rules'
@@ -976,18 +1139,7 @@ exports.updateRedemptionStatus = async (id, input) => {
   const allowed = ['requested', 'approved', 'rejected', 'fulfilled', 'cancelled', 'failed'];
   if (!allowed.includes(status)) throw new CoinsValidationError('Invalid redemption status', 400);
   return tx(async (db) => db.q1(
-    `UPDATE coin_redemptions
-     SET status = $1,
-         reviewed_at = CASE WHEN $1 IN ('approved','rejected') THEN NOW() ELSE reviewed_at END,
-         reviewed_by_type = CASE WHEN $1 IN ('approved','rejected') THEN $4 ELSE reviewed_by_type END,
-         reviewed_by_id = CASE WHEN $1 IN ('approved','rejected') THEN $5 ELSE reviewed_by_id END,
-         rejected_at = CASE WHEN $1 = 'rejected' THEN NOW() ELSE rejected_at END,
-         rejection_reason = CASE WHEN $1 = 'rejected' THEN $2 ELSE rejection_reason END,
-         fulfilled_at = CASE WHEN $1 = 'fulfilled' THEN NOW() ELSE fulfilled_at END,
-         updated_at = NOW()
-     WHERE id = $3
-     RETURNING *`,
-    [status, input.rejectionReason || null, id, input.reviewedByType || 'admin', input.reviewedById || 'system'],
+    `UPDATE coin_redemptions SET status=$1 WHERE id=$2 RETURNING *`, [status, id],
   ));
 };
 

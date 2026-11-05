@@ -15,10 +15,15 @@ var (
 	ErrEventAlreadyProcessed      = errors.New("coin event already processed")
 	ErrRuleNotFound               = errors.New("active coin rule not found")
 	ErrUserNotFound               = errors.New("coin user not found")
+	ErrAmbiguousUser              = errors.New("user_type is required when the phone belongs to a customer and a driver")
 	ErrInvalidCoinsAmount         = errors.New("invalid redemption coin amount")
 	ErrInvalidReference           = errors.New("invalid redemption reference")
 	ErrRedemptionCustomerOnly     = errors.New("coin redemption is only available for customers")
+	ErrRewardNotFound             = errors.New("reward not found or inactive")
+	ErrRewardAudience             = errors.New("reward is not available to this user type")
+	ErrRewardUnavailable          = errors.New("reward inventory is exhausted")
 	ErrInsufficientCoinBalance    = errors.New("insufficient coin balance")
+	ErrInactiveCoinAccount        = errors.New("coin account is not active")
 	ErrRedemptionAlreadyProcessed = errors.New("coin redemption already processed")
 )
 
@@ -56,6 +61,7 @@ type RedemptionResult struct {
 	ReferenceType string  `json:"reference_type"`
 	ReferenceID   int     `json:"reference_id"`
 	EventID       string  `json:"event_id"`
+	VoucherCode   string  `json:"voucher_code,omitempty"`
 }
 
 // CoinAccountResponse represents the Coin account data exposed by the API.

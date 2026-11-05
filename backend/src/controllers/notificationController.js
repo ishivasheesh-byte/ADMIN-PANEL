@@ -48,11 +48,11 @@ exports.getStats = async (req, res, next) => {
       }),
     ]);
 
-    const totalSent = aggregates._sum.totalSent || 1;
+    const totalSent = aggregates._sum.totalSent || 0;
     const totalDelivered = aggregates._sum.totalDelivered || 0;
     const totalOpened = aggregates._sum.totalOpened || 0;
 
-    const deliveryRate = Math.round((totalDelivered / totalSent) * 1000) / 10;
+    const deliveryRate = totalSent > 0 ? Math.round((totalDelivered / totalSent) * 1000) / 10 : 0;
     const openRate = totalDelivered > 0 ? Math.round((totalOpened / totalDelivered) * 1000) / 10 : 0;
 
     let peakHour = null;
@@ -104,6 +104,7 @@ exports.getDashboard = async (req, res, next) => {
       peakData,
       totalCampaigns,
       sentCampaigns,
+      scheduledCount,
     ] = await Promise.all([
       prisma.notification.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
       prisma.notification.count({ where: { status: 'sent', sentAt: { gte: today } } }),
@@ -115,13 +116,14 @@ exports.getDashboard = async (req, res, next) => {
       }),
       prisma.notification.count(),
       prisma.notification.count({ where: { status: 'sent' } }),
+      prisma.notification.count({ where: { status: 'scheduled' } }),
     ]);
 
-    const totalSent = aggregates._sum.totalSent || 1;
+    const totalSent = aggregates._sum.totalSent || 0;
     const totalDelivered = aggregates._sum.totalDelivered || 0;
     const totalOpened = aggregates._sum.totalOpened || 0;
 
-    const deliveryRate = Math.round((totalDelivered / totalSent) * 1000) / 10;
+    const deliveryRate = totalSent > 0 ? Math.round((totalDelivered / totalSent) * 1000) / 10 : 0;
     const openRate = totalDelivered > 0 ? Math.round((totalOpened / totalDelivered) * 1000) / 10 : 0;
 
     let peakHour = null;
@@ -157,6 +159,9 @@ exports.getDashboard = async (req, res, next) => {
           peakEngagement,
           totalCampaigns,
           sentCampaigns,
+          totalSent,
+          deliveredCount: totalDelivered,
+          scheduledCount,
         },
       },
     });
@@ -270,42 +275,69 @@ const resolveContactInfo = async (recipientIds, recipientType) => {
 const executeSend = async (notification) => {
   const { recipientIds, recipientType, recipientCount } = await resolveRecipients(notification.targetAudience);
 
+  if (recipientCount === 0) {
+    await prisma.notification.update({
+      where: { id: notification.id },
+      data: { status: 'failed', sentAt: null, totalSent: 0, totalDelivered: 0, totalOpened: 0, totalFailed: 0 },
+    });
+    throw new AppError('No active recipients match the selected audience. The campaign was not sent.', 422);
+  }
+
   let totalDelivered = 0;
   let totalFailed = 0;
 
-  if (notification.channel === 'push' || notification.channel === 'in_app') {
-    const pushResult = await sendBulkPush({
-      title: notification.title,
-      body: notification.message,
-      recipientType,
-      recipientIds,
+  try {
+    if (notification.channel === 'push' || notification.channel === 'in_app') {
+      const pushResult = await sendBulkPush({
+        title: notification.title,
+        body: notification.message,
+        recipientType,
+        recipientIds,
+      });
+      totalDelivered = pushResult.totalSent;
+      totalFailed = pushResult.totalFailed + (pushResult.totalNoToken || 0);
+    } else if (notification.channel === 'email') {
+      const recipients = await resolveContactInfo(recipientIds, recipientType);
+      const emailResult = await sendBulkEmail({
+        recipients,
+        subject: notification.title,
+        templateName: 'broadcast',
+        templateData: { title: notification.title, message: notification.message },
+        channel: 'email',
+      });
+      totalDelivered = emailResult.totalSent;
+      totalFailed = emailResult.totalFailed;
+    }
+  } catch (error) {
+    await prisma.notification.update({
+      where: { id: notification.id },
+      data: { status: 'failed', sentAt: null, totalSent: recipientCount, totalDelivered, totalOpened: 0, totalFailed },
     });
-    totalDelivered = pushResult.totalSent;
-    totalFailed = pushResult.totalFailed;
-  } else if (notification.channel === 'email') {
-    const recipients = await resolveContactInfo(recipientIds, recipientType);
-    const emailResult = await sendBulkEmail({
-      recipients,
-      subject: notification.title,
-      templateName: 'broadcast',
-      templateData: { title: notification.title, message: notification.message },
-      channel: 'email',
-    });
-    totalDelivered = emailResult.totalSent;
-    totalFailed = emailResult.totalFailed;
+    throw error;
   }
 
-  return prisma.notification.update({
+  const status = totalDelivered > 0 ? 'sent' : 'failed';
+
+  const updated = await prisma.notification.update({
     where: { id: notification.id },
     data: {
-      status: 'sent',
-      sentAt: new Date(),
+      status,
+      sentAt: status === 'sent' ? new Date() : null,
       totalSent: recipientCount,
       totalDelivered,
       totalOpened: 0,
       totalFailed,
     },
   });
+
+  if (status === 'failed') {
+    const errorDetail = totalFailed > 0
+      ? `Campaign delivery failed: none of the ${recipientCount} targeted ${recipientType}s have an active device token or received the push (${totalFailed} delivery failures).`
+      : 'Campaign delivery failed: no recipients received the notification.';
+    throw new AppError(errorDetail, 422);
+  }
+
+  return updated;
 };
 
 exports.sendNow = async (req, res, next) => {
@@ -369,12 +401,37 @@ exports.schedule = async (req, res, next) => {
 };
 
 exports.sendExisting = async (req, res, next) => {
+  let claimed = false;
   try {
+    const claim = await query(`
+      UPDATE notifications
+      SET status = 'processing', updated_at = NOW()
+      WHERE id = $1 AND status IN ('draft', 'scheduled', 'failed')
+      RETURNING id
+    `, [req.params.id]);
+
+    if (!claim.rows?.length) {
+      const notification = await prisma.notification.findUnique({ where: { id: req.params.id }, select: { id: true } });
+      if (!notification) throw new AppError('Notification not found.', 404);
+      throw new AppError('This campaign is already sent or being processed.', 409);
+    }
+    claimed = true;
+
     const notification = await prisma.notification.findUnique({ where: { id: req.params.id } });
     if (!notification) throw new AppError('Notification not found.', 404);
-    if (notification.status === 'sent') throw new AppError('Notification already sent.', 400);
 
-    const updated = await executeSend(notification);
+    let updated;
+    try {
+      updated = await executeSend(notification);
+    } catch (error) {
+      await prisma.notification.updateMany({
+        where: { id: notification.id, status: 'processing' },
+        data: { status: 'failed', sentAt: null },
+      });
+      claimed = false;
+      throw error;
+    }
+    claimed = false;
 
     broadcastToAdmins('notification:new', {
       id: updated.id,
@@ -390,6 +447,12 @@ exports.sendExisting = async (req, res, next) => {
 
     res.json({ success: true, message: 'Notification sent', data: updated });
   } catch (error) {
+    if (claimed) {
+      await prisma.notification.updateMany({
+        where: { id: req.params.id, status: 'processing' },
+        data: { status: 'failed', sentAt: null },
+      }).catch(() => {});
+    }
     next(error);
   }
 };
@@ -411,15 +474,6 @@ exports.update = async (req, res, next) => {
     });
 
     res.json({ success: true, message: 'Notification updated', data: notification });
-  } catch (error) {
-    next(error);
-  }
-};
-
-exports.remove = async (req, res, next) => {
-  try {
-    await prisma.notification.delete({ where: { id: req.params.id } });
-    res.json({ success: true, message: 'Notification deleted' });
   } catch (error) {
     next(error);
   }

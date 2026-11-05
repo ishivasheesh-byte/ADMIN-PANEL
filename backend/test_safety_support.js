@@ -8,7 +8,7 @@ async function testSafetySupport() {
   console.log('=== TESTING SAFETY & SUPPORT MODULE ===');
 
   const token = jwt.sign(
-    { id: 'cmtt45i5h0053jgsiqehqdjjb', email: 'torkk@admin.in', role: 'super_admin', permissions: ['sos.manage', 'support.read', 'support.create', 'support.update'], jti: crypto.randomUUID() },
+    { id: 'cmtt45i5h0053jgsiqehqdjjb', email: 'admin@test.invalid', role: 'super_admin', permissions: ['sos.manage', 'support.read', 'support.create', 'support.update'], jti: crypto.randomUUID() },
     process.env.JWT_SECRET,
     { issuer: 'torkk-admin', audience: 'torkk-admin-api', expiresIn: '1h' }
   );

@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS drivers (
     gender VARCHAR(20),
     dob VARCHAR(50),
     aadhaar_number VARCHAR(30) UNIQUE,
+    pan_number VARCHAR(20) UNIQUE,
     driving_licence_number VARCHAR(50) UNIQUE,
     rc_number VARCHAR(50) UNIQUE,
     profile_photo_url TEXT,
@@ -92,7 +93,10 @@ CREATE TABLE IF NOT EXISTS vehicles (
     driver_id INTEGER REFERENCES drivers(id),
     vehicle_type VARCHAR(50) NOT NULL,
     plate_number VARCHAR(30) UNIQUE NOT NULL,
-    model VARCHAR(100)
+    model VARCHAR(100),
+    insurance_provider VARCHAR(120),
+    insurance_policy_number VARCHAR(80),
+    insurance_expiry_date DATE
 );
 
 CREATE INDEX IF NOT EXISTS idx_vehicles_driver ON vehicles(driver_id);
@@ -105,6 +109,41 @@ CREATE TABLE IF NOT EXISTS driver_locations (
     latitude DECIMAL(10, 8),
     longitude DECIMAL(11, 8),
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS weather_alert_zones (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    latitude DECIMAL(10, 7) NOT NULL,
+    longitude DECIMAL(11, 7) NOT NULL,
+    radius_km INTEGER NOT NULL DEFAULT 5 CHECK (radius_km BETWEEN 1 AND 50),
+    notify_customers BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_drivers BOOLEAN NOT NULL DEFAULT TRUE,
+    notify_on_arrival BOOLEAN NOT NULL DEFAULT FALSE,
+    arrival_message TEXT,
+    cooldown_minutes INTEGER NOT NULL DEFAULT 60 CHECK (cooldown_minutes BETWEEN 15 AND 360),
+    is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_observed_level VARCHAR(16) NOT NULL DEFAULT 'none',
+    last_alerted_level VARCHAR(16) NOT NULL DEFAULT 'none',
+    last_alert_attempt_at TIMESTAMPTZ,
+    last_checked_at TIMESTAMPTZ,
+    created_by_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE weather_alert_zones ADD COLUMN IF NOT EXISTS notify_on_arrival BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE weather_alert_zones ADD COLUMN IF NOT EXISTS arrival_message TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_weather_alert_zones_enabled ON weather_alert_zones(is_enabled);
+
+CREATE TABLE IF NOT EXISTS location_alert_zone_members (
+    zone_id INTEGER NOT NULL REFERENCES weather_alert_zones(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    is_inside BOOLEAN NOT NULL DEFAULT FALSE,
+    last_attempt_at TIMESTAMPTZ,
+    last_notified_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (zone_id, user_id)
 );
 
 -- ============================================
@@ -179,6 +218,13 @@ CREATE TABLE IF NOT EXISTS sos_events (
     lat DECIMAL(10, 8),
     lng DECIMAL(11, 8),
     status VARCHAR(50) DEFAULT 'active',
+    reason TEXT,
+    resolution TEXT,
+    notes TEXT,
+    triggered_by VARCHAR(20) DEFAULT 'customer',
+    priority VARCHAR(20) DEFAULT 'critical',
+    acknowledged_at TIMESTAMP,
+    resolved_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

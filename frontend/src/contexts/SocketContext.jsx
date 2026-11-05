@@ -1,10 +1,16 @@
 import { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
-import { API_BASE_URL } from '../lib/api';
-import { playNotificationSound, playCriticalSound } from '../lib/notificationSound';
+import { API_BASE_URL, getAccessToken, refreshAuthToken } from '../lib/api';
+import { playNotificationSoundOnce } from '../lib/notificationSound';
 
 const SocketContext = createContext(null);
+
+function notificationSoundKey(namespace, data) {
+  const id = data?.notificationId ?? data?.alertId ?? data?.id;
+  const fallback = [data?.title, data?.message, data?.timestamp ?? data?.sentAt].filter(Boolean).join('|');
+  return `${namespace}:${id ?? (fallback || Date.now())}`;
+}
 
 export function SocketProvider({ children }) {
   const { admin } = useAuth();
@@ -21,12 +27,14 @@ export function SocketProvider({ children }) {
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [liveNotifications, setLiveNotifications] = useState([]);
   const socketRef = useRef(null);
+  const subscriptionsRef = useRef({ rides: new Set(), cities: new Set() });
 
   useEffect(() => {
     if (!admin) {
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
+        subscriptionsRef.current = { rides: new Set(), cities: new Set() };
         setSocket(null);
         setConnected(false);
         setDriverLocations(new Map());
@@ -43,7 +51,7 @@ export function SocketProvider({ children }) {
       return;
     }
 
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     if (!token) return;
 
     // WS endpoint mirrors the API host (VITE_WS_URL overrides). Never falls back to
@@ -51,22 +59,34 @@ export function SocketProvider({ children }) {
     const wsUrl = import.meta.env.VITE_WS_URL || API_BASE_URL.replace(/\/api\/?$/, '').replace(/^http/, 'ws');
 
     const s = io(wsUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
+      auth: (callback) => callback({ token: getAccessToken() }),
+      transports: ['websocket'],
       reconnection: true,
-      reconnectionAttempts: 10,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 2000,
+      reconnectionDelayMax: 30000,
     });
 
     s.on('connect', () => {
       console.log('Socket.IO connected');
       setConnected(true);
       s.emit('rides:subscribe_live');
+      subscriptionsRef.current.rides.forEach((rideId) => s.emit('ride:subscribe', rideId));
+      subscriptionsRef.current.cities.forEach((city) => s.emit('city:subscribe', city));
     });
 
     s.on('disconnect', (reason) => {
       console.log('Socket.IO disconnected:', reason);
       setConnected(false);
+      // The server closes authenticated sockets at JWT expiry. Refresh through
+      // the secure cookie and reconnect with the new in-memory access token.
+      if (reason === 'io server disconnect' && admin && socketRef.current === s) {
+        refreshAuthToken()
+          .then(() => {
+            if (socketRef.current === s) s.connect();
+          })
+          .catch(() => {});
+      }
     });
 
     s.on('connect_error', (err) => {
@@ -135,9 +155,9 @@ export function SocketProvider({ children }) {
       }, ...prev].slice(0, 30));
 
       if (isHighPriority) {
-        playCriticalSound();
+        playNotificationSoundOnce(notificationSoundKey('ai-alert', alert), true);
       } else {
-        playNotificationSound();
+        playNotificationSoundOnce(notificationSoundKey('ai-alert', alert));
       }
 
       if (Notification.permission === 'granted') {
@@ -217,7 +237,7 @@ export function SocketProvider({ children }) {
         priority: 'critical',
         timestamp: data.timestamp || Date.now(),
       }, ...prev].slice(0, 20));
-      playCriticalSound();
+      // SosContext owns the repeating SOS alarm; avoid layering a second one-shot beep here.
       if (Notification.permission === 'granted') {
         new Notification('SOS Emergency Alert', {
           body: `Emergency on ride #${data.rideId || data.rideNumber}: ${data.reason || 'SOS Triggered'}`,
@@ -272,7 +292,7 @@ export function SocketProvider({ children }) {
         timestamp: data.sentAt || Date.now(),
       }, ...prev].slice(0, 50));
       setUnreadNotifCount((c) => c + 1);
-      playNotificationSound();
+      playNotificationSoundOnce(notificationSoundKey('broadcast', data));
       if (Notification.permission === 'granted') {
         new Notification(data.title, {
           body: data.message,
@@ -295,9 +315,9 @@ export function SocketProvider({ children }) {
       }, ...prev].slice(0, 50));
       setUnreadNotifCount((c) => c + 1);
       if (data.priority === 'critical') {
-        playCriticalSound();
+        playNotificationSoundOnce(notificationSoundKey('admin', data), true);
       } else {
-        playNotificationSound();
+        playNotificationSoundOnce(notificationSoundKey('admin', data));
       }
     });
 
@@ -308,11 +328,14 @@ export function SocketProvider({ children }) {
   }, [admin]);
 
   const subscribeToRide = useCallback((rideId) => {
-    socketRef.current?.emit('ride:subscribe', rideId);
+    if (rideId == null) return;
+    subscriptionsRef.current.rides.add(rideId);
+    if (socketRef.current?.connected) socketRef.current.emit('ride:subscribe', rideId);
   }, []);
 
   const unsubscribeFromRide = useCallback((rideId) => {
-    socketRef.current?.emit('ride:unsubscribe', rideId);
+    subscriptionsRef.current.rides.delete(rideId);
+    if (socketRef.current?.connected) socketRef.current.emit('ride:unsubscribe', rideId);
   }, []);
 
   const sendEmergency = useCallback((rideId, message) => {
@@ -320,11 +343,14 @@ export function SocketProvider({ children }) {
   }, []);
 
   const subscribeToCity = useCallback((city) => {
-    socketRef.current?.emit('city:subscribe', city);
+    if (!city) return;
+    subscriptionsRef.current.cities.add(city);
+    if (socketRef.current?.connected) socketRef.current.emit('city:subscribe', city);
   }, []);
 
   const unsubscribeFromCity = useCallback((city) => {
-    socketRef.current?.emit('city:unsubscribe', city);
+    subscriptionsRef.current.cities.delete(city);
+    if (socketRef.current?.connected) socketRef.current.emit('city:unsubscribe', city);
   }, []);
 
   const clearUnreadSos = useCallback(() => setUnreadSosCount(0), []);

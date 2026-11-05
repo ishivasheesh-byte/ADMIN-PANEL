@@ -82,7 +82,6 @@ exports.getNotifications = async (req, res, next) => {
     next(error);
   }
 };
-
 exports.getUnreadCount = async (req, res, next) => {
   try {
     const count = await prisma.adminNotification.count({
@@ -129,24 +128,6 @@ exports.markAllAsRead = async (req, res, next) => {
       data: { isRead: true },
     });
     res.json({ success: true, message: 'All notifications marked as read' });
-  } catch (error) {
-    next(error);
-  }
-};
-
-exports.deleteNotification = async (req, res, next) => {
-  try {
-    const { id } = req.params;
-
-    const notification = await prisma.adminNotification.findUnique({ where: { id } });
-    if (!notification) throw new AppError('Notification not found', 404);
-
-    if (notification.adminId && notification.adminId !== req.admin.id) {
-      throw new AppError('Not authorized', 403);
-    }
-
-    await prisma.adminNotification.delete({ where: { id } });
-    res.json({ success: true, message: 'Notification deleted' });
   } catch (error) {
     next(error);
   }

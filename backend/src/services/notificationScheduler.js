@@ -8,6 +8,20 @@ async function processScheduledNotifications() {
   try {
     const now = new Date();
 
+    // A process may exit after claiming a campaign but before completing it.
+    // Surface old claims as failed so admins can review and retry them instead
+    // of leaving them hidden in the processing state forever.
+    const staleClaims = await query(`
+      UPDATE notifications
+      SET status = 'failed', total_failed = GREATEST(COALESCE(total_failed, 0), 1), updated_at = NOW()
+      WHERE status = 'processing'
+        AND updated_at < NOW() - INTERVAL '24 hours'
+      RETURNING id
+    `);
+    if (staleClaims.rows?.length) {
+      console.error(`[Scheduler] Marked ${staleClaims.rows.length} stale notification claim(s) as failed for admin review`);
+    }
+
     const dueNotifications = await prisma.notification.findMany({
       where: {
         status: 'scheduled',
@@ -24,7 +38,7 @@ async function processScheduledNotifications() {
       try {
         // Atomically claim the notification to prevent duplicate execution across instances
         const claim = await query(
-          `UPDATE notifications SET status = 'processing' WHERE id = $1 AND status = 'scheduled' RETURNING id`,
+          `UPDATE notifications SET status = 'processing', updated_at = NOW() WHERE id = $1 AND status = 'scheduled' RETURNING id`,
           [notification.id]
         );
         if (!claim.rows || claim.rows.length === 0) {
@@ -59,6 +73,15 @@ async function processScheduledNotifications() {
         }
 
         const recipientCount = recipientIds.length;
+        if (recipientCount === 0) {
+          await prisma.notification.update({
+            where: { id: notification.id },
+            data: { status: 'failed', sentAt: null, totalSent: 0, totalDelivered: 0, totalOpened: 0, totalFailed: 0 },
+          });
+          console.warn(`[Scheduler] Skipped "${notification.title}": no active recipients match its audience`);
+          continue;
+        }
+
         let totalDelivered = 0;
         let totalFailed = 0;
 
@@ -70,7 +93,7 @@ async function processScheduledNotifications() {
             recipientIds,
           });
           totalDelivered = pushResult.totalSent;
-          totalFailed = pushResult.totalFailed;
+          totalFailed = pushResult.totalFailed + (pushResult.totalNoToken || 0);
         } else if (notification.channel === 'email') {
           const table = recipientType === 'driver' ? 'drivers' : 'users';
           const { rows } = await query(
@@ -90,11 +113,13 @@ async function processScheduledNotifications() {
           totalFailed = emailResult.totalFailed;
         }
 
+        const deliveryStatus = totalDelivered > 0 ? 'sent' : 'failed';
+
         await prisma.notification.update({
           where: { id: notification.id },
           data: {
-            status: 'sent',
-            sentAt: new Date(),
+            status: deliveryStatus,
+            sentAt: deliveryStatus === 'sent' ? new Date() : null,
             totalSent: recipientCount,
             totalDelivered,
             totalOpened: 0,
@@ -102,7 +127,11 @@ async function processScheduledNotifications() {
           },
         });
 
-        console.log(`[Scheduler] Sent "${notification.title}" (${notification.channel}) to ${totalDelivered}/${recipientCount} recipients`);
+        if (deliveryStatus === 'sent') {
+          console.log(`[Scheduler] Sent "${notification.title}" (${notification.channel}) to ${totalDelivered}/${recipientCount} recipients`);
+        } else {
+          console.error(`[Scheduler] Failed "${notification.title}": no recipients received it (${totalFailed} delivery failures)`);
+        }
       } catch (error) {
         console.error(`[Scheduler] Failed to send "${notification.title}":`, error.message);
 

@@ -67,27 +67,16 @@ async function bootstrap() {
   }
   console.log(`  Roles: ${Object.keys(DEFAULT_ROLES).length} synced`);
 
-  // 3. Create super admin from env vars and user fallback credentials
+  // 3. Create or sync the super admin from environment variables only.
   const superAdminEmail = (process.env.SUPER_ADMIN_EMAIL || '').trim();
   const superAdminPassword = (process.env.SUPER_ADMIN_PASSWORD || '').trim();
   const superAdminName = (process.env.SUPER_ADMIN_NAME || 'Super Admin').trim();
 
-  // User-requested credentials
-  const fallbackEmail = 'torkk@admin.in';
-  const fallbackPassword = 'Torkkwomen@2026#';
-  const fallbackName = 'Torkk Admin';
-
   const superAdminRole = await prisma.role.findUnique({ where: { name: 'super_admin' } });
 
-  const adminConfigs = [];
-  if (superAdminEmail && superAdminPassword) {
-    adminConfigs.push({ email: superAdminEmail, password: superAdminPassword, name: superAdminName });
-  }
-  
-  // Ensure the user's requested fallback admin is always configured
-  if (fallbackEmail !== superAdminEmail) {
-    adminConfigs.push({ email: fallbackEmail, password: fallbackPassword, name: fallbackName });
-  }
+  const adminConfigs = superAdminEmail && superAdminPassword
+    ? [{ email: superAdminEmail, password: superAdminPassword, name: superAdminName }]
+    : [];
 
   for (const adminConf of adminConfigs) {
     const existingAdmin = await prisma.admin.findUnique({ where: { email: adminConf.email } });
@@ -108,12 +97,16 @@ async function bootstrap() {
       const passwordMatches = await bcrypt.compare(adminConf.password, existingAdmin.passwordHash);
       if (!passwordMatches) {
         updates.passwordHash = await bcrypt.hash(adminConf.password, 12);
+        updates.authVersion = { increment: 1 };
       }
-      if (existingAdmin.name !== adminConf.name && adminConf.email !== fallbackEmail) {
+      if (existingAdmin.name !== adminConf.name) {
         updates.name = adminConf.name;
       }
       if (Object.keys(updates).length > 0) {
         await prisma.admin.update({ where: { email: adminConf.email }, data: updates });
+        if (updates.passwordHash) {
+          await prisma.refreshToken.deleteMany({ where: { adminId: existingAdmin.id } });
+        }
         console.log(`  Admin synced: ${adminConf.email}${updates.name ? ` (name: ${adminConf.name})` : ''}${updates.passwordHash ? ' (password)' : ''}`);
       } else {
         console.log(`  Admin already exists: ${adminConf.email}`);

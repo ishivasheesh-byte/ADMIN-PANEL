@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const prisma = require('../config/database');
-const { query, q1, tx } = require('../config/pg');
+const { query, q1 } = require('../config/pg');
 const { getRazorpay } = require('../config/razorpay');
 const { AppError } = require('../middleware/errorHandler');
 const { generateTransactionId, calculatePagination, formatPaginationResponse } = require('../utils/helpers');
@@ -8,6 +8,8 @@ const { logActivity } = require('../middleware/auth');
 const { broadcastToAdmins } = require('../config/socket');
 const { getDynamicPlanCatalog } = require('./subscriptionController');
 const goBackendClient = require('../services/goBackend/client');
+const { getSubscriptionExpiryDate } = require('../utils/subscriptionDates');
+const { handleAutoRechargeWebhook } = require('../services/autoRechargeScheduler');
 
 const PLAN_CATALOG = [
   { vehicleType: 'bike', planType: 'daily', price: 35 },
@@ -27,19 +29,20 @@ const PLAN_CATALOG = [
   { vehicleType: 'cab_xl', planType: 'monthly', price: 999 },
 ];
 
-function addDays(date, days) {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-}
-
-function getExpiryDate(planType, startDate) {
-  switch (planType) {
-    case 'daily': return addDays(startDate, 1);
-    case 'weekly': return addDays(startDate, 7);
-    case 'monthly': return addDays(startDate, 30);
-    default: return addDays(startDate, 1);
-  }
+async function findPendingSubscriptionPayment(razorpayOrderId, status = 'pending') {
+  if (!razorpayOrderId) return null;
+  const candidates = await prisma.payment.findMany({
+    where: { type: 'subscription', status, metadata: { contains: razorpayOrderId } },
+    select: { id: true, metadata: true },
+  });
+  return candidates.find((candidate) => {
+    try {
+      const metadata = typeof candidate.metadata === 'string' ? JSON.parse(candidate.metadata) : candidate.metadata;
+      return metadata?.razorpayOrderId === razorpayOrderId;
+    } catch {
+      return false;
+    }
+  }) || null;
 }
 
 // ─── POST /razorpay/create-order ─────────────────────────────────
@@ -124,39 +127,41 @@ exports.verifyPayment = async (req, res, next) => {
 
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, paymentRecordId } = req.body;
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !paymentRecordId) {
       throw new AppError('Missing payment verification parameters.', 400);
     }
 
     // Verify signature
     const body = razorpay_order_id + '|' + razorpay_payment_id;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!keySecret) throw new AppError('Payment verification is not configured.', 503);
     const expectedSignature = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .createHmac('sha256', keySecret)
       .update(body)
       .digest('hex');
 
-    if (expectedSignature !== razorpay_signature) {
-      // Mark payment as failed
-      if (paymentRecordId) {
-        await prisma.payment.update({
-          where: { id: paymentRecordId },
-          data: { status: 'failed', metadata: JSON.stringify({ failureReason: 'Signature mismatch' }) },
-        });
-      }
+    const suppliedSignature = String(razorpay_signature);
+    if (expectedSignature.length !== suppliedSignature.length
+      || !crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(suppliedSignature))) {
       throw new AppError('Payment verification failed. Invalid signature.', 400);
     }
 
     // Fetch payment details from Razorpay
     const payment = await razorpay.payments.fetch(razorpay_payment_id);
 
-    if (payment.status !== 'captured') {
-      if (paymentRecordId) {
-        await prisma.payment.update({
-          where: { id: paymentRecordId },
-          data: { status: 'failed', metadata: JSON.stringify({ razorpayStatus: payment.status }) },
-        });
-      }
+    if (payment.status !== 'captured' || payment.captured !== true) {
       throw new AppError(`Payment not captured. Status: ${payment.status}`, 400);
+    }
+
+    const paymentRecord = await prisma.payment.findUnique({ where: { id: paymentRecordId } });
+    if (!paymentRecord) throw new AppError('Payment record not found.', 404);
+    const paymentMetadata = JSON.parse(paymentRecord.metadata || '{}');
+    if (paymentRecord.type !== 'subscription'
+      || paymentMetadata.razorpayOrderId !== razorpay_order_id
+      || payment.order_id !== razorpay_order_id
+      || payment.currency !== 'INR'
+      || Number(payment.amount) !== Math.round(Number(paymentRecord.amount) * 100)) {
+      throw new AppError('Captured payment does not match the pending subscription order.', 409);
     }
 
     // Activate subscription
@@ -233,20 +238,19 @@ exports.handleWebhook = async (req, res, next) => {
     if (event === 'payment.captured') {
       const paymentEntity = payload?.payment?.entity;
       if (paymentEntity) {
-        const orderId = paymentEntity.order_id;
-        const paymentId = paymentEntity.id;
+        if (paymentEntity.notes?.type === 'auto_recharge') {
+          await handleAutoRechargeWebhook(paymentEntity, event);
+        } else {
+          const orderId = paymentEntity.order_id;
+          const paymentId = paymentEntity.id;
 
-        // Find the pending payment record
-        const paymentRecord = await prisma.payment.findFirst({
-          where: {
-            status: 'pending',
-            metadata: { contains: orderId },
-          },
-        });
+          // Find the pending payment record for this exact Razorpay order.
+          const paymentRecord = await findPendingSubscriptionPayment(orderId);
 
-        if (paymentRecord) {
-          await activateSubscription(paymentRecord.id, orderId, paymentId);
-          console.log(`Webhook: Subscription activated for order ${orderId}`);
+          if (paymentRecord) {
+            await activateSubscription(paymentRecord.id, orderId, paymentId, paymentEntity);
+            console.log(`Webhook: Subscription activated for order ${orderId}`);
+          }
         }
       }
     }
@@ -254,27 +258,28 @@ exports.handleWebhook = async (req, res, next) => {
     if (event === 'payment.failed') {
       const paymentEntity = payload?.payment?.entity;
       if (paymentEntity) {
+        if (paymentEntity.notes?.type === 'auto_recharge') {
+          await handleAutoRechargeWebhook(paymentEntity, event);
+          return res.status(200).json({ status: 'ok' });
+        }
         const orderId = paymentEntity.order_id;
-        const paymentRecord = await prisma.payment.findFirst({
-          where: {
-            status: 'pending',
-            metadata: { contains: orderId },
-          },
-        });
+        const paymentRecord = await findPendingSubscriptionPayment(orderId);
 
         if (paymentRecord) {
+          const existingMetadata = typeof paymentRecord.metadata === 'string'
+            ? JSON.parse(paymentRecord.metadata || '{}')
+            : paymentRecord.metadata || {};
           await prisma.payment.update({
             where: { id: paymentRecord.id },
             data: {
               status: 'failed',
-              metadata: JSON.stringify({ failureReason: paymentEntity.error_description || 'Payment failed' }),
+              metadata: JSON.stringify({
+                ...existingMetadata,
+                failureReason: paymentEntity.error_description || 'Payment failed',
+              }),
             },
           });
           console.log(`Webhook: Payment failed for order ${orderId}`);
-        }
-
-        if (paymentEntity.notes?.type === 'auto_recharge') {
-          console.error(`Webhook: Auto-recharge payment failed for driver ${paymentEntity.notes?.driverId}`);
         }
       }
     }
@@ -306,7 +311,7 @@ exports.handleWebhook = async (req, res, next) => {
     res.status(200).json({ status: 'ok' });
   } catch (error) {
     console.error('Webhook error:', error);
-    res.status(200).json({ status: 'ok' }); // Always return 200 to Razorpay
+    res.status(500).json({ status: 'error' });
   }
 };
 
@@ -382,14 +387,32 @@ exports.getOrderById = async (req, res, next) => {
 };
 
 // ─── Shared: activate subscription after payment confirmation ─────
-async function activateSubscription(paymentRecordId, razorpayOrderId, razorpayPaymentId) {
+async function activateSubscription(paymentRecordId, razorpayOrderId, razorpayPaymentId, paymentDetails = null) {
   const paymentRecord = await prisma.payment.findUnique({ where: { id: paymentRecordId } });
   if (!paymentRecord) throw new AppError('Payment record not found.', 404);
-  if (paymentRecord.status === 'completed') {
-    return { alreadyActivated: true };
-  }
+  if (paymentRecord.type !== 'subscription') throw new AppError('Payment record is not a subscription order.', 409);
 
   const meta = JSON.parse(paymentRecord.metadata || '{}');
+  if (meta.razorpayOrderId !== razorpayOrderId) {
+    throw new AppError('Razorpay order does not match this subscription record.', 409);
+  }
+  if (paymentDetails && (
+    paymentDetails.id !== razorpayPaymentId
+    || paymentDetails.order_id !== razorpayOrderId
+    || paymentDetails.status !== 'captured'
+    || paymentDetails.captured !== true
+    || paymentDetails.currency !== 'INR'
+    || Number(paymentDetails.amount) !== Math.round(Number(paymentRecord.amount) * 100)
+  )) {
+    throw new AppError('Captured payment details do not match the subscription order.', 409);
+  }
+
+  if (paymentRecord.status === 'completed'
+    && meta.razorpayPaymentId === razorpayPaymentId) {
+    return { alreadyActivated: true };
+  }
+  if (paymentRecord.status !== 'pending') throw new AppError('Subscription payment is not pending.', 409);
+
   const { driverId, vehicleType, planType, price } = meta;
 
   const now = new Date();
@@ -415,11 +438,11 @@ async function activateSubscription(paymentRecordId, razorpayOrderId, razorpayPa
     });
 
     let startDate = now;
-    let expiryDate = getExpiryDate(planType, now);
+    let expiryDate = getSubscriptionExpiryDate(planType, now);
 
     if (existingActive) {
       startDate = existingActive.expiryDate > now ? existingActive.expiryDate : now;
-      expiryDate = getExpiryDate(planType, startDate);
+      expiryDate = getSubscriptionExpiryDate(planType, startDate);
       await tx.driverSubscription.update({
         where: { id: existingActive.id },
         data: { status: 'expired' },
@@ -448,7 +471,7 @@ async function activateSubscription(paymentRecordId, razorpayOrderId, razorpayPa
       type: 'earning',
       reason: `Subscription payment: ${vehicleType} ${planType}`,
       paymentId: 'razorpay',
-      referenceId: paymentId || orderId,
+      referenceId: razorpayPaymentId || razorpayOrderId,
     });
 
     return { subscription, paymentRecordId, razorpayOrderId, razorpayPaymentId };

@@ -21,6 +21,11 @@ router.get('/stats', authorizePermission('customers.read'), customerController.g
 
 router.get('/export', authorizePermission('customers.read'), customerController.exportCsv);
 
+router.get('/:id/emergency-contacts', authorizePermission('customers.read'), [
+  param('id').isInt({ min: 1 }),
+  validate,
+], customerController.getEmergencyContacts);
+
 router.get('/:id', authorizePermission('customers.read'), [
   param('id').notEmpty(),
   validate,

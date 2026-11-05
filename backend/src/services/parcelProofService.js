@@ -47,8 +47,11 @@ async function addProof(parcelId, proofData = {}) {
     try {
       finalStorageUrl = await uploadToCloudinary(file, 'torkk/parcel_proofs');
     } catch (uploadErr) {
-      console.warn('Cloudinary upload failed for parcel proof; using fallback:', uploadErr.message);
-      finalStorageUrl = finalStorageUrl || `local_storage/proof_${parcelId}_${Date.now()}`;
+      console.error('Cloudinary upload failed for parcel proof:', uploadErr.message);
+      throw new AppError('Unable to store parcel proof right now. Please retry.', 503);
+    }
+    if (!finalStorageUrl) {
+      throw new AppError('Parcel proof storage is unavailable right now. Please retry later.', 503);
     }
   }
 

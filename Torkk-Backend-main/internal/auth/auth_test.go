@@ -294,6 +294,12 @@ func TestRegister(t *testing.T) {
 	mock.ExpectExec(`INSERT INTO users \(phone, full_name, gender, created_at\)`).
 		WithArgs("9812345678", "Rahul Sharma", "Male", sqlmock.AnyArg()).
 		WillReturnResult(sqlmock.NewResult(1, 1))
+	mock.ExpectQuery(`SELECT id FROM users WHERE phone = \$1`).
+		WithArgs("9812345678").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
+	mock.ExpectQuery(`SELECT id FROM users WHERE phone = \$1`).
+		WithArgs("9812345678").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
 
 	body := `{"phone": "+919812345678", "name": "Rahul Sharma", "gender": "Male"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/register", strings.NewReader(body))
@@ -305,8 +311,8 @@ func TestRegister(t *testing.T) {
 		t.Fatalf("expected 200, got %d, body: %s", rec.Code, rec.Body.String())
 	}
 
-	if !strings.Contains(rec.Body.String(), `"status":"ok"`) {
-		t.Fatalf("expected ok status, got: %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `"status":"success"`) || !strings.Contains(rec.Body.String(), `"user":{"coins":0,"id":1,"phone":"9812345678"}`) {
+		t.Fatalf("expected documented success response with user details, got: %s", rec.Body.String())
 	}
 
 	if err := mock.ExpectationsWereMet(); err != nil {
@@ -379,6 +385,12 @@ func TestVerifyOTPExistingUser(t *testing.T) {
 	mock.ExpectQuery(`SELECT COALESCE\(full_name, ''\), COALESCE\(gender, ''\), COALESCE\(email, ''\) FROM users WHERE phone = \$1 LIMIT 1`).
 		WithArgs("9812345678").
 		WillReturnRows(sqlmock.NewRows([]string{"full_name", "gender", "email"}).AddRow("Priya Sharma", "Female", "priya@example.com"))
+	mock.ExpectQuery(`SELECT id FROM users WHERE phone = \$1`).
+		WithArgs("9812345678").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
+	mock.ExpectQuery(`SELECT id FROM users WHERE phone = \$1`).
+		WithArgs("9812345678").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
 
 	body := `{"phone": "+919812345678", "code": "123456"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/verify-otp", strings.NewReader(body))

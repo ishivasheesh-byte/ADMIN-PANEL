@@ -3,12 +3,11 @@ const axios = require('axios');
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/database');
 const { generateTokens, setRefreshCookie, clearRefreshCookie, REFRESH_COOKIE_NAME, JWT_ISSUER, JWT_AUDIENCE, logActivity } = require('../middleware/auth');
-const { blacklistToken } = require('../config/redis');
+const { blacklistToken, isTokenBlacklisted } = require('../config/redis');
+const { disconnectAdminSession } = require('../config/socket');
 const { AppError } = require('../middleware/errorHandler');
 
 const REFRESH_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-const REFRESH_TTL_SEC = 7 * 24 * 60 * 60;
-
 async function getAdminPermissions(roleName) {
   const role = await prisma.role.findUnique({
     where: { name: roleName },
@@ -34,7 +33,7 @@ exports.login = async (req, res, next) => {
 
     const permissions = await getAdminPermissions(admin.role.name);
 
-    const tokens = generateTokens({ id: admin.id, email: admin.email, name: admin.name, role: admin.role.name }, permissions);
+    const tokens = generateTokens({ id: admin.id, email: admin.email, name: admin.name, role: admin.role.name, authVersion: admin.authVersion }, permissions);
 
     await prisma.refreshToken.create({
       data: {
@@ -67,7 +66,6 @@ exports.login = async (req, res, next) => {
           role: admin.role.name, avatarUrl: admin.avatarUrl, permissions,
         },
         accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
       },
     });
   } catch (error) {
@@ -84,6 +82,10 @@ exports.register = async (req, res, next) => {
 
     const role = await prisma.role.findUnique({ where: { id: roleId } });
     if (!role) throw new AppError('Invalid role.', 400);
+
+    if (role.name === 'super_admin' && req.admin.role !== 'super_admin') {
+      throw new AppError('Only super_admin can create super_admin accounts.', 403);
+    }
 
     const passwordHash = await bcrypt.hash(password, 12);
 
@@ -108,7 +110,7 @@ exports.register = async (req, res, next) => {
 
 exports.refreshToken = async (req, res, next) => {
   try {
-    const token = req.cookies[REFRESH_COOKIE_NAME] || req.body?.refreshToken || req.headers['x-refresh-token'];
+    const token = req.cookies[REFRESH_COOKIE_NAME];
     if (!token) throw new AppError('Refresh token required.', 401);
 
     let decoded;
@@ -131,6 +133,13 @@ exports.refreshToken = async (req, res, next) => {
     if (!storedToken) {
       clearRefreshCookie(res);
       throw new AppError('Invalid refresh token.', 401);
+    }
+
+    // Logout blacklists the refresh JTI. Check it before the concurrent
+    // rotation grace period so an already-revoked token cannot rotate again.
+    if (await isTokenBlacklisted(decoded.jti)) {
+      clearRefreshCookie(res);
+      throw new AppError('Refresh token has been revoked.', 401);
     }
 
     if (storedToken.revokedAt) {
@@ -157,8 +166,13 @@ exports.refreshToken = async (req, res, next) => {
       throw new AppError('Account not found or disabled.', 401);
     }
 
+    if ((decoded.authVersion ?? 0) !== (admin.authVersion ?? 0)) {
+      clearRefreshCookie(res);
+      throw new AppError('Session has been revoked. Please sign in again.', 401);
+    }
+
     const permissions = await getAdminPermissions(admin.role.name);
-    const tokens = generateTokens({ id: admin.id, email: admin.email, name: admin.name, role: admin.role.name }, permissions);
+    const tokens = generateTokens({ id: admin.id, email: admin.email, name: admin.name, role: admin.role.name, authVersion: admin.authVersion }, permissions);
 
     await prisma.refreshToken.create({
       data: {
@@ -176,7 +190,6 @@ exports.refreshToken = async (req, res, next) => {
       success: true,
       data: {
         accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
       },
     });
   } catch (error) {
@@ -224,28 +237,27 @@ exports.logout = async (req, res, next) => {
   try {
     const token = req.headers.authorization?.split(' ')[1];
     if (token) {
-      try {
-        const decoded = jwt.decode(token);
-        if (decoded?.jti) {
-          const ttl = decoded.exp ? decoded.exp - Math.floor(Date.now() / 1000) : 900;
-          await blacklistToken(decoded.jti, Math.max(ttl, 0));
-        }
-      } catch { /* token already invalid, skip */ }
+      const decoded = jwt.decode(token);
+      if (decoded?.jti) {
+        const ttl = decoded.exp ? decoded.exp - Math.floor(Date.now() / 1000) : 900;
+        await blacklistToken(decoded.jti, Math.max(ttl, 0));
+        disconnectAdminSession(req.admin.id, decoded.jti);
+      }
     }
 
-    const refreshCookie = req.cookies[REFRESH_COOKIE_NAME] || req.body?.refreshToken || req.headers['x-refresh-token'];
+    const refreshCookie = req.cookies[REFRESH_COOKIE_NAME];
     if (refreshCookie) {
-      try {
-        const decoded = jwt.decode(refreshCookie);
-        if (decoded?.jti) {
-          await prisma.refreshToken.updateMany({
-            where: { jti: decoded.jti, revokedAt: null },
-            data: { revokedAt: new Date() },
-          });
-          const ttl = decoded.exp ? decoded.exp - Math.floor(Date.now() / 1000) : 604800;
-          await blacklistToken(decoded.jti, Math.max(ttl, 0));
-        }
-      } catch { /* token already invalid, skip */ }
+      const decoded = jwt.decode(refreshCookie);
+      if (decoded?.jti) {
+        const ttl = decoded.exp ? decoded.exp - Math.floor(Date.now() / 1000) : 604800;
+        // Publish the revocation before marking the DB row, so a racing refresh
+        // request sees the blacklist even while the row is in its grace period.
+        await blacklistToken(decoded.jti, Math.max(ttl, 0));
+        await prisma.refreshToken.updateMany({
+          where: { jti: decoded.jti, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
     }
 
     await logActivity(req.admin.id, 'logout', 'auth', null, req);
@@ -276,6 +288,15 @@ exports.googleAuth = async (req, res, next) => {
       throw new AppError('Could not verify Google identity.', 401);
     }
 
+    const expectedGoogleClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (!expectedGoogleClientId) {
+      throw new AppError('Google sign-in is not configured.', 503);
+    }
+    if (googleUser.aud !== expectedGoogleClientId
+      || String(googleUser.email_verified).toLowerCase() !== 'true') {
+      throw new AppError('Google credential is not valid for this application.', 401);
+    }
+
     const { email } = googleUser;
 
     const admin = await prisma.admin.findUnique({
@@ -286,7 +307,7 @@ exports.googleAuth = async (req, res, next) => {
     if (!admin.isActive) throw new AppError('Account is disabled. Contact super admin.', 403);
 
     const permissions = await getAdminPermissions(admin.role.name);
-    const tokens = generateTokens({ id: admin.id, email: admin.email, name: admin.name, role: admin.role.name }, permissions);
+    const tokens = generateTokens({ id: admin.id, email: admin.email, name: admin.name, role: admin.role.name, authVersion: admin.authVersion }, permissions);
 
     await prisma.refreshToken.create({
       data: {

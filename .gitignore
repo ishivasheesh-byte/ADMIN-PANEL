@@ -33,3 +33,4 @@ temp_interactive_push.bat
 start-local.*
 start-local.bat
 start-local.ps1
+.codex_artifacts/

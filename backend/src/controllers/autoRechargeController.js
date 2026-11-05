@@ -28,7 +28,7 @@ exports.upsertSetting = async (req, res, next) => {
     const { driverId } = req.params;
     const { isEnabled, threshold, rechargeAmount } = req.body;
 
-    const driver = await q1(`SELECT id, full_name AS name, phone FROM drivers WHERE id = $1`, [driverId]);
+    const driver = await q1(`SELECT id, full_name AS name, phone, email FROM drivers WHERE id = $1`, [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
     const setting = await prisma.autoRechargeSetting.upsert({
@@ -89,7 +89,7 @@ exports.createMandateOrder = async (req, res, next) => {
     if (!razorpay) throw new AppError('Payment gateway not configured.', 503);
 
     const { driverId } = req.params;
-    const driver = await q1(`SELECT id, full_name AS name, phone FROM drivers WHERE id = $1`, [driverId]);
+    const driver = await q1(`SELECT id, full_name AS name, phone, email FROM drivers WHERE id = $1`, [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
     const setting = await prisma.autoRechargeSetting.findUnique({ where: { driverId } });
@@ -112,21 +112,29 @@ exports.createMandateOrder = async (req, res, next) => {
       });
     }
 
-    const amount = setting.rechargeAmount;
+    const authorizationMaxAmount = Math.max(500, Math.round(Number(setting.rechargeAmount) * 100));
+    const expireAt = Math.floor(Date.now() / 1000) + (10 * 365 * 24 * 60 * 60);
     const receipt = `ar_mandate_${driverId.slice(0, 8)}_${Date.now()}`;
 
     const order = await razorpay.orders.create({
-      amount: amount * 100,
+      amount: 0,
       currency: 'INR',
       receipt,
       method: 'emandate',
-      payment_capture: 1,
-      notes: { driverId, type: 'auto_recharge_mandate', threshold: setting.threshold, rechargeAmount: amount },
+      customer_id: customerId,
+      payment_capture: true,
+      token: {
+        auth_type: 'netbanking',
+        max_amount: authorizationMaxAmount,
+        expire_at: expireAt,
+        notes: { driverId: String(driverId), purpose: 'driver_wallet_auto_recharge' },
+      },
+      notes: { driverId: String(driverId), type: 'auto_recharge_mandate', threshold: String(setting.threshold), rechargeAmount: String(setting.rechargeAmount) },
     });
 
     await prisma.autoRechargeSetting.update({
       where: { driverId },
-      data: { mandateStatus: 'pending' },
+      data: { mandateStatus: 'pending', mandateId: order.id, razorpayPaymentMethodId: null },
     });
 
     res.json({
@@ -138,6 +146,7 @@ exports.createMandateOrder = async (req, res, next) => {
         razorpayKey: process.env.RAZORPAY_KEY,
         customerId,
         driverId,
+        recurring: true,
       },
     });
   } catch (error) {
@@ -164,34 +173,58 @@ exports.verifyMandate = async (req, res, next) => {
       .update(body)
       .digest('hex');
 
-    if (expectedSignature !== razorpay_signature) {
-      await prisma.autoRechargeSetting.update({
-        where: { driverId },
-        data: { mandateStatus: 'failed' },
-      });
+    const suppliedSignature = String(razorpay_signature);
+    if (expectedSignature.length !== suppliedSignature.length
+      || !crypto.timingSafeEqual(Buffer.from(expectedSignature), Buffer.from(suppliedSignature))) {
       throw new AppError('Payment signature mismatch.', 400);
+    }
+
+    const setting = await prisma.autoRechargeSetting.findUnique({ where: { driverId } });
+    if (!setting || setting.mandateId !== razorpay_order_id || !setting.razorpayCustomerId) {
+      throw new AppError('Mandate order does not match this driver.', 409);
+    }
+
+    const order = await razorpay.orders.fetch(razorpay_order_id);
+    if (order.id !== setting.mandateId
+      || String(order.notes?.driverId) !== String(driverId)
+      || (order.customer_id && order.customer_id !== setting.razorpayCustomerId)
+      || order.currency !== 'INR'
+      || Number(order.amount) !== 0) {
+      throw new AppError('Mandate authorization order does not match this driver.', 409);
     }
 
     const payment = await razorpay.payments.fetch(razorpay_payment_id);
     if (payment.status !== 'captured' && payment.status !== 'authorized') {
-      await prisma.autoRechargeSetting.update({
-        where: { driverId },
-        data: { mandateStatus: 'failed' },
-      });
       throw new AppError(`Payment not captured: ${payment.status}`, 400);
     }
+    if (payment.id !== razorpay_payment_id
+      || payment.order_id !== razorpay_order_id
+      || payment.customer_id !== setting.razorpayCustomerId
+      || payment.currency !== 'INR'
+      || Number(payment.amount) !== 0
+      || !payment.token_id) {
+      throw new AppError('Mandate payment details do not match the authorization order.', 409);
+    }
 
-    const paymentMethodId = payment.method === 'upi' ? payment.upi?.vpa : null;
+    const tokenCollection = await razorpay.customers.fetchTokens(setting.razorpayCustomerId);
+    const token = tokenCollection.items?.find((item) => item.id === payment.token_id);
+    const tokenIsActive = token?.recurring === true && token?.recurring_details?.status === 'confirmed';
 
     await prisma.autoRechargeSetting.update({
       where: { driverId },
       data: {
-        mandateStatus: 'active',
-        razorpayPaymentMethodId: razorpay_payment_id,
+        mandateStatus: tokenIsActive ? 'active' : 'pending',
+        razorpayPaymentMethodId: tokenIsActive ? payment.token_id : null,
       },
     });
 
-    res.json({ success: true, message: 'Mandate verified and activated.' });
+    res.json({
+      success: true,
+      data: { mandateStatus: tokenIsActive ? 'active' : 'pending' },
+      message: tokenIsActive
+        ? 'Mandate verified and activated.'
+        : 'Authorization received; recurring mandate approval is still pending.',
+    });
   } catch (error) {
     next(error);
   }

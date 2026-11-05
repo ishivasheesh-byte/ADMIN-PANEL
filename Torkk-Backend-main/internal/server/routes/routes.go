@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"backend/internal/middleware"
 	"net/http"
 	"path/filepath"
 
@@ -9,40 +10,47 @@ import (
 
 // Handlers defines the bound HTTP handler functions across all backend modules.
 type Handlers struct {
-	CheckPhone          http.HandlerFunc
-	Register            http.HandlerFunc
-	SendOTP             http.HandlerFunc
-	VerifyOTP           http.HandlerFunc
-	CoinAccount         http.HandlerFunc
-	CoinHistory         http.HandlerFunc
-	CoinRedeem          http.HandlerFunc
-	CoinRewards         http.HandlerFunc
-	CoinMilestones      http.HandlerFunc
-	CoinMissions        http.HandlerFunc
-	VerifyAadhaar       http.HandlerFunc
-	EnableBiometric     http.HandlerFunc
-	RideEstimate        http.HandlerFunc
-	RideRequest         http.HandlerFunc
-	RideMatch           http.HandlerFunc
-	RideStatus          http.HandlerFunc
-	RideCancel          http.HandlerFunc
-	RidePayment         http.HandlerFunc
-	PaymentsCreateOrder http.HandlerFunc
-	PaymentsVerify      http.HandlerFunc
-	LivenessVerify      http.HandlerFunc
-	AadhaarGenerateOTP  http.HandlerFunc
-	AadhaarSubmitOTP    http.HandlerFunc
-	DigilockerInitialize http.HandlerFunc
-	DigilockerDownload  http.HandlerFunc
-	WalletBalance       http.HandlerFunc
-	WalletTransactions  http.HandlerFunc
-	WalletAddMoney      http.HandlerFunc
-	WalletVerifyPayment http.HandlerFunc
-	WalletPayRide       http.HandlerFunc
-	SOS                 http.HandlerFunc
-	GetContacts         http.HandlerFunc
-	SaveContacts        http.HandlerFunc
-	RideHistory         http.HandlerFunc
+	UserJWTSecret         string
+	InternalAPIKey        string
+	LocationNotifyMe      http.HandlerFunc
+	LocationAreaNotify    http.Handler
+	CheckPhone            http.HandlerFunc
+	Register              http.HandlerFunc
+	SendOTP               http.HandlerFunc
+	VerifyOTP             http.HandlerFunc
+	CoinAccount           http.HandlerFunc
+	CoinHistory           http.HandlerFunc
+	CoinRedeem            http.HandlerFunc
+	CoinRewards           http.HandlerFunc
+	CoinMilestones        http.HandlerFunc
+	CoinMissions          http.HandlerFunc
+	CoinScratchAvailable  http.HandlerFunc
+	CoinScratchClaim      http.HandlerFunc
+	PublishedSupportFlows http.HandlerFunc
+	VerifyAadhaar         http.HandlerFunc
+	EnableBiometric       http.HandlerFunc
+	RideEstimate          http.HandlerFunc
+	RideRequest           http.HandlerFunc
+	RideMatch             http.HandlerFunc
+	RideStatus            http.HandlerFunc
+	RideCancel            http.HandlerFunc
+	RidePayment           http.HandlerFunc
+	PaymentsCreateOrder   http.HandlerFunc
+	PaymentsVerify        http.HandlerFunc
+	LivenessVerify        http.HandlerFunc
+	AadhaarGenerateOTP    http.HandlerFunc
+	AadhaarSubmitOTP      http.HandlerFunc
+	DigilockerInitialize  http.HandlerFunc
+	DigilockerDownload    http.HandlerFunc
+	WalletBalance         http.HandlerFunc
+	WalletTransactions    http.HandlerFunc
+	WalletAddMoney        http.HandlerFunc
+	WalletVerifyPayment   http.HandlerFunc
+	WalletPayRide         http.HandlerFunc
+	SOS                   http.HandlerFunc
+	GetContacts           http.HandlerFunc
+	SaveContacts          http.HandlerFunc
+	RideHistory           http.HandlerFunc
 	UpdateCurrentLocation http.HandlerFunc
 
 	DriverRegister           http.HandlerFunc
@@ -66,6 +74,8 @@ type Handlers struct {
 	DriverEarnings           http.HandlerFunc
 	DriverWallet             http.HandlerFunc
 	DriverProfile            http.HandlerFunc
+	DriverBankAccount        http.HandlerFunc
+	DriverBankDetails        http.HandlerFunc
 	DriverRide               http.HandlerFunc
 }
 
@@ -74,6 +84,14 @@ type RouteBindings = Handlers
 
 // Register mounts all API routes to the default HTTP ServeMux.
 func Register(h Handlers) {
+	coinJWT := func(handler http.HandlerFunc) http.Handler {
+		return middleware.UserJWT(h.UserJWTSecret, handler)
+	}
+	http.HandleFunc("/api/location/notify-me", h.LocationNotifyMe)
+	http.Handle("/internal/v1/location/areas/{areaID}/notify", middleware.InternalAPIKey(h.InternalAPIKey, h.LocationAreaNotify))
+	// Published customer-facing support decision tree.
+	http.HandleFunc("/api/support/flows/published", h.PublishedSupportFlows)
+
 	// Customer Auth
 	http.HandleFunc("/api/auth/check-phone", h.CheckPhone)
 	http.HandleFunc("/api/auth/register-user", h.Register)
@@ -86,17 +104,19 @@ func Register(h Handlers) {
 	http.HandleFunc("/api/auth/biometric/enable", h.EnableBiometric)
 
 	// Coins
-	http.HandleFunc("/api/coins/account", h.CoinAccount)
-	http.HandleFunc("/api/coins/ledger", h.CoinHistory)
-	http.HandleFunc("/api/coins/history", h.CoinHistory)
-	http.HandleFunc("/api/coins/redeem", h.CoinRedeem)
-	http.HandleFunc("/api/customer/coins/redeem-reward", h.CoinRedeem)
-	http.HandleFunc("/api/coins/reward-catalog", h.CoinRewards)
-	http.HandleFunc("/api/coins/rewards", h.CoinRewards)
-	http.HandleFunc("/api/customer/coins/milestone-progress", h.CoinMilestones)
-	http.HandleFunc("/api/coins/milestones", h.CoinMilestones)
-	http.HandleFunc("/api/driver/coins/daily-missions", h.CoinMissions)
-	http.HandleFunc("/api/coins/missions", h.CoinMissions)
+	http.Handle("/api/coins/account", coinJWT(h.CoinAccount))
+	http.Handle("/api/coins/ledger", coinJWT(h.CoinHistory))
+	http.Handle("/api/coins/history", coinJWT(h.CoinHistory))
+	http.Handle("/api/coins/redeem", coinJWT(h.CoinRedeem))
+	http.Handle("/api/customer/coins/redeem-reward", coinJWT(h.CoinRedeem))
+	http.Handle("/api/coins/reward-catalog", coinJWT(h.CoinRewards))
+	http.Handle("/api/coins/rewards", coinJWT(h.CoinRewards))
+	http.Handle("/api/customer/coins/milestone-progress", coinJWT(h.CoinMilestones))
+	http.Handle("/api/coins/milestones", coinJWT(h.CoinMilestones))
+	http.Handle("/api/driver/coins/daily-missions", coinJWT(h.CoinMissions))
+	http.Handle("/api/coins/missions", coinJWT(h.CoinMissions))
+	http.Handle("/api/coins/scratch-cards/available", coinJWT(h.CoinScratchAvailable))
+	http.Handle("/api/coins/scratch-cards/{id}/claim", coinJWT(h.CoinScratchClaim))
 
 	// Rides
 	http.HandleFunc("/api/ride/fare-estimate", h.RideEstimate)
@@ -188,6 +208,8 @@ func Register(h Handlers) {
 	http.HandleFunc("/api/driver/wallet", h.DriverWallet)
 	http.HandleFunc("/api/driver/profile/details", h.DriverProfile)
 	http.HandleFunc("/api/driver/profile", h.DriverProfile)
+	http.HandleFunc("/api/driver/bank-account", h.DriverBankAccount)
+	http.Handle("/api/driver/bank-details", coinJWT(h.DriverBankDetails))
 	http.HandleFunc("/api/driver/ride/details", h.DriverRide)
 	http.HandleFunc("/api/driver/ride", h.DriverRide)
 

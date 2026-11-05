@@ -51,7 +51,7 @@ export default function StatCard({
               )}
             </div>
             <div className="mt-2.5 flex items-baseline gap-2.5">
-              <span className="text-3xl sm:text-[34px] lg:text-[36px] font-bold tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
+              <span className="text-3xl sm:text-[2.125rem] lg:text-[2.25rem] font-bold tracking-tight text-slate-900 dark:text-white tabular-nums leading-none">
                 {value ?? '—'}
               </span>
               {trend && (

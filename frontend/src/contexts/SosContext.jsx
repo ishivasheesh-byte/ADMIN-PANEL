@@ -14,7 +14,7 @@ import {
 const SosContext = createContext(null);
 
 export function SosProvider({ children }) {
-  const { admin } = useAuth();
+  const { admin, hasPermission } = useAuth();
   const { socket } = useSocket();
 
   const [activeCount, setActiveCount] = useState(0);
@@ -34,7 +34,7 @@ export function SosProvider({ children }) {
   const isFetchingRef = useRef(false);
 
   const refetchSos = useCallback(async () => {
-    if (!admin || isFetchingRef.current) return;
+    if (!admin || !hasPermission('sos.manage') || isFetchingRef.current) return;
     isFetchingRef.current = true;
     try {
       setLoading(true);
@@ -72,11 +72,11 @@ export function SosProvider({ children }) {
       isFetchingRef.current = false;
       setLoading(false);
     }
-  }, [admin]);
+  }, [admin, hasPermission]);
 
   // Initial fetch and fallback sync on mount
   useEffect(() => {
-    if (!admin) {
+    if (!admin || !hasPermission('sos.manage')) {
       stopAlarm();
       setActiveCount(0);
       setActiveAlerts([]);
@@ -89,11 +89,11 @@ export function SosProvider({ children }) {
     // Socket.IO delivers real-time events; 60s fallback prevents missed alerts without flooding the backend
     const interval = setInterval(refetchSos, 60000);
     return () => clearInterval(interval);
-  }, [admin, refetchSos]);
+  }, [admin, hasPermission, refetchSos]);
 
   // Real-time Socket.IO synchronization using existing socket connection
   useEffect(() => {
-    if (!socket) return;
+    if (!socket || !hasPermission('sos.manage')) return;
 
     const handleSosAlert = (data) => {
       console.warn('🚨 [SosContext] Global SOS Alert Received:', data);
@@ -148,7 +148,7 @@ export function SosProvider({ children }) {
       socket.off('sos:response', handleSosResponse);
       socket.off('db:change', handleDbChange);
     };
-  }, [socket, refetchSos]);
+  }, [socket, hasPermission, refetchSos]);
 
   const toggleMute = useCallback(() => {
     setAlarmMuted(!alarmState.isMuted);

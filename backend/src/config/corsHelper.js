@@ -16,20 +16,21 @@ function getCorsOrigins() {
           'http://localhost:5174',
         ];
 
-  if (!list.includes('https://admin.torkk.in')) {
-    list.push('https://admin.torkk.in');
-  }
-  return list;
+  return [...new Set(list)];
 }
 
 function isAllowedOrigin(origin, corsOrigins = getCorsOrigins()) {
   if (!origin) return true; // Non-browser clients (curl, mobile app, server-to-server)
   const clean = origin.trim().replace(/\/+$/, '');
 
-  if (corsOrigins.includes('*') || corsOrigins.includes(clean)) return true;
+  // Production accepts exact origins only. Broad wildcard entries are risky
+  // with credentialed requests such as the refresh-token endpoint.
+  if (corsOrigins.includes(clean)) return true;
+  if (process.env.NODE_ENV !== 'production' && corsOrigins.includes('*')) return true;
 
   // Pattern matching for wildcards like *.vercel.app
   for (const allowed of corsOrigins) {
+    if (process.env.NODE_ENV === 'production') break;
     if (allowed.startsWith('*.')) {
       const suffix = allowed.slice(2);
       try {
@@ -44,10 +45,9 @@ function isAllowedOrigin(origin, corsOrigins = getCorsOrigins()) {
     }
   }
 
-  // Support Vercel deployments (production + preview domains)
+  // Development convenience only. Production domains must be listed exactly.
   try {
     const u = new URL(clean);
-    if (u.hostname.endsWith('.vercel.app')) return true;
     if (process.env.NODE_ENV !== 'production') {
       if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
     }

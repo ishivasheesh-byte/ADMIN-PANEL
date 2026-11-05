@@ -74,7 +74,7 @@ module.exports = {
     NOTIFICATIONS_READ: 'notifications.read',
     NOTIFICATIONS_CREATE: 'notifications.create',
     NOTIFICATIONS_UPDATE: 'notifications.update',
-    NOTIFICATIONS_DELETE: 'notifications.delete',
+    NOTIFICATIONS_TOKENS: 'notifications.tokens',
     NOTIFICATIONS_SEND: 'notifications.send',
 
     // Analytics
@@ -86,6 +86,9 @@ module.exports = {
     SUPPORT_UPDATE: 'support.update',
     SUPPORT_REPLY: 'support.reply',
     SUPPORT_CLOSE: 'support.close',
+    SUPPORT_CLAIM: 'support.claim',
+    SUPPORT_ASSIGN: 'support.assign',
+    SUPPORT_MANAGE_FLOWS: 'support.manage_flows',
 
     // Tracking
     TRACKING_READ: 'tracking.read',
@@ -111,6 +114,10 @@ module.exports = {
     // Settings
     SETTINGS_READ: 'settings.read',
     SETTINGS_UPDATE: 'settings.update',
+
+    // Service Areas
+    SERVICE_AREAS_READ: 'service_areas.read',
+    SERVICE_AREAS_MANAGE: 'service_areas.manage',
 
     // Subscriptions
     SUBSCRIPTIONS_READ: 'subscriptions.read',
@@ -138,8 +145,9 @@ module.exports = {
         'kyc.read',
         'tracking.read',
         'support.read', 'support.create', 'support.update', 'support.reply',
+        'support.close', 'support.assign', 'support.manage_flows',
         'payments.read',
-        'notifications.read', 'notifications.create', 'notifications.send',
+        'notifications.read', 'notifications.create', 'notifications.send', 'notifications.tokens',
         'analytics.read',
         'coins.read',
         'coins.levels',
@@ -150,6 +158,7 @@ module.exports = {
         'coins.fraud',
         'coupons.read',
         'fare.read', 'fare.update',
+        'service_areas.read', 'service_areas.manage',
         'sos.manage',
         'subscriptions.read', 'subscriptions.create', 'subscriptions.update',
         'parcels.read', 'parcels.create', 'parcels.update', 'parcels.cancel',
@@ -157,15 +166,11 @@ module.exports = {
       ],
     },
     support_executive: {
-      description: 'Handles customer and driver support. Can view and respond to tickets.',
+      description: 'Handles assigned customer support tickets and claims unassigned tickets.',
       isSystem: true,
       permissions: [
-        'customers.read',
-        'drivers.read',
-        'rides.read',
-        'payments.read',
         'support.read', 'support.create', 'support.update', 'support.reply',
-        'kyc.read',
+        'support.close', 'support.claim',
       ],
     },
     kyc_verifier: {
@@ -208,6 +213,7 @@ module.exports = {
         'sos.manage',
         'notifications.read',
         'support.read', 'support.create', 'support.update', 'support.reply',
+        'support.close', 'support.assign',
       ],
     },
   },
@@ -225,7 +231,14 @@ module.exports = {
   },
 
   DOCUMENT_STATUS: { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected', RE_UPLOAD: 're_upload' },
-  DOCUMENT_TYPES: { LICENSE: 'license', AADHAAR: 'aadhaar', RC_BOOK: 'rc_book' },
+  DOCUMENT_TYPES: {
+    LICENSE: 'license',
+    AADHAAR: 'aadhaar',
+    RC_BOOK: 'rc_book',
+    PAN_CARD: 'pan_card',
+    VEHICLE_INSURANCE: 'vehicle_insurance',
+    VEHICLE_PHOTOS: 'vehicle_photos',
+  },
 
   PAYMENT_TYPE: { RIDE: 'ride_payment', TOPUP: 'wallet_topup', WITHDRAWAL: 'withdrawal', REFUND: 'refund', PAYOUT: 'driver_payout' },
   PAYMENT_STATUS: { COMPLETED: 'completed', PENDING: 'pending', FAILED: 'failed', REFUNDED: 'refunded' },

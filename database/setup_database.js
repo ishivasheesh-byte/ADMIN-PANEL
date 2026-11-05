@@ -123,6 +123,7 @@ const SQL_FILES = [
   '006_create_constraints.sql',
   '007_seed_admin.sql',
   '008_seed_reference_data.sql',
+  '014_add_driver_pan_number.sql',
 ];
 
 // ─── Color helpers ────────────────────────────────────────────

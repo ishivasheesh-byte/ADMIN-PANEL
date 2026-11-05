@@ -4,6 +4,7 @@ const apiV1Controller = require('../controllers/apiV1Controller');
 const { authenticate, authorizePermission } = require('../middleware/auth');
 const {
   authenticateDriverOrAdmin,
+  authorizeAdminPermission,
   enforceDriverOwnership,
 } = require('../middleware/trackingAuth');
 const validate = require('../middleware/validate');
@@ -14,6 +15,7 @@ router.post(
   '/drivers/:driverId/location',
   [
     authenticateDriverOrAdmin,
+    authorizeAdminPermission('drivers.update'),
     param('driverId').notEmpty().withMessage('driverId parameter is required'),
     body('lat').isFloat({ min: -90, max: 90 }).withMessage('lat must be between -90 and 90'),
     body('lng').isFloat({ min: -180, max: 180 }).withMessage('lng must be between -180 and 180'),

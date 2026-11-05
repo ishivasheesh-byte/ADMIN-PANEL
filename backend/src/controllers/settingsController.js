@@ -4,6 +4,11 @@ const { logActivity } = require('../middleware/auth');
 const { AppError } = require('../middleware/errorHandler');
 const { DEFAULT_OPERATIONAL_REGION } = require('../config/constants');
 
+const configuredRainPercent = (key, fallback) => {
+  const value = Number(process.env[key]);
+  return Number.isInteger(value) && value >= 0 && value <= 30 ? String(value) : String(fallback);
+};
+
 const CITY_COORDINATES = {
   'delhi ncr': { lat: 28.6139, lng: 77.2090, label: 'Delhi NCR' },
   'delhi': { lat: 28.6139, lng: 77.2090, label: 'Delhi' },
@@ -82,6 +87,10 @@ const DEFAULT_SETTINGS = [
   { key: 'max_ride_distance_km', value: '100', category: 'rides', label: 'Max Ride Distance (km)', description: 'Maximum allowed ride distance', dataType: 'number' },
   { key: 'auto_assign_drivers', value: 'true', category: 'rides', label: 'Auto-Assign Drivers', description: 'Automatically assign nearest driver to ride requests', dataType: 'boolean' },
   { key: 'surge_pricing_enabled', value: 'false', category: 'rides', label: 'Surge Pricing', description: 'Enable dynamic pricing during peak hours', dataType: 'boolean' },
+  { key: 'rain_car_surcharge_light_percent', value: configuredRainPercent('RAIN_CAR_SURCHARGE_LIGHT_PERCENT', 5), category: 'rides', label: 'Rain Surcharge · Light (%)', description: 'Car/Cab fare increase when light rain is expected (0–30%)', dataType: 'number' },
+  { key: 'rain_car_surcharge_moderate_percent', value: configuredRainPercent('RAIN_CAR_SURCHARGE_MODERATE_PERCENT', 10), category: 'rides', label: 'Rain Surcharge · Moderate (%)', description: 'Car/Cab fare increase during moderate rain (0–30%)', dataType: 'number' },
+  { key: 'rain_car_surcharge_heavy_percent', value: configuredRainPercent('RAIN_CAR_SURCHARGE_HEAVY_PERCENT', 15), category: 'rides', label: 'Rain Surcharge · Heavy (%)', description: 'Car/Cab fare increase during heavy rain (0–30%)', dataType: 'number' },
+  { key: 'rain_bike_discount_percent', value: configuredRainPercent('RAIN_BIKE_DISCOUNT_PERCENT', 5), category: 'rides', label: 'Rain Bike Discount (%)', description: 'Bike fare discount during rain (0–30%)', dataType: 'number' },
 
   { key: 'driver_withdrawal_min', value: '500', category: 'wallet', label: 'Min Driver Withdrawal (₹)', description: 'Minimum amount a driver can withdraw', dataType: 'number' },
   { key: 'wallet_topup_max', value: '10000', category: 'wallet', label: 'Max Wallet Top-Up (₹)', description: 'Maximum single wallet top-up amount', dataType: 'number' },
@@ -128,6 +137,15 @@ exports.updateSettings = async (req, res, next) => {
     const { settings } = req.body;
     if (!Array.isArray(settings) || settings.length === 0) {
       throw new AppError('settings array is required.', 400);
+    }
+
+    for (const { key, value } of settings) {
+      if (key?.startsWith('rain_')) {
+        const percent = Number(value);
+        if (!Number.isInteger(percent) || percent < 0 || percent > 30) {
+          throw new AppError(`${key} must be a whole percentage from 0 to 30.`, 400);
+        }
+      }
     }
 
     const updated = [];
@@ -222,11 +240,13 @@ exports.changePassword = async (req, res, next) => {
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await prisma.admin.update({ where: { id: req.admin.id }, data: { passwordHash } });
-    await prisma.refreshToken.updateMany({ where: { adminId: req.admin.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    // Delete every refresh token so the concurrent-refresh grace cannot revive
+    // sessions invalidated by a password change.
+    await prisma.refreshToken.deleteMany({ where: { adminId: req.admin.id } });
 
     await logActivity(req.admin.id, 'change_password', 'profile', req.admin.id, req);
 
-    res.json({ success: true, message: 'Password changed successfully. Other sessions have been signed out.' });
+    res.json({ success: true, message: 'Password changed. Refresh sessions were revoked; already-issued access tokens expire normally.' });
   } catch (error) {
     next(error);
   }

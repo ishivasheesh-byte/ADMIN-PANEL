@@ -105,12 +105,12 @@ func TestKycApproval(t *testing.T) {
 			WithArgs(101, 10).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
-		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM driver_documents WHERE driver_id = \$1 AND doc_type IN`).
+		mock.ExpectQuery(`SELECT COUNT\(DISTINCT CASE`).
 			WithArgs(10).
-			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(6))
 
-		mock.ExpectExec(`UPDATE drivers SET is_verified = TRUE WHERE id = \$1`).
-			WithArgs(10).
+		mock.ExpectExec(`UPDATE drivers SET is_verified = \$1, kyc_status = CASE WHEN \$1 THEN 'approved' ELSE 'pending' END WHERE id = \$2`).
+			WithArgs(true, 10).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
 		body := `{"docId": 101}`
@@ -135,8 +135,8 @@ func TestKycApproval(t *testing.T) {
 			WithArgs("REJECTED", 101, 10).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
-		mock.ExpectExec(`UPDATE drivers SET is_verified = FALSE WHERE id = \$1`).
-			WithArgs(10).
+		mock.ExpectExec(`UPDATE drivers SET is_verified = FALSE, kyc_status = CASE WHEN UPPER\(\$1\) = 'REJECTED' THEN 'rejected' ELSE 'pending' END WHERE id = \$2`).
+			WithArgs("REJECTED", 10).
 			WillReturnResult(sqlmock.NewResult(1, 1))
 
 		body := `{"docId": 101, "reason": "Blurred photo"}`
@@ -161,6 +161,23 @@ func TestWalletOperations(t *testing.T) {
 	defer db.Close()
 
 	mux := setupTestMux(db)
+
+	t.Run("Credit Driver Wallet rejects unknown driver", func(t *testing.T) {
+		mock.ExpectQuery(`SELECT EXISTS\(SELECT 1 FROM drivers WHERE id = \$1\)`).
+			WithArgs(999999).
+			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
+
+		body := `{"driverId": 999999, "amount": 100, "reason": "Audit test"}`
+		req := httptest.NewRequest(http.MethodPost, "/internal/v1/admin/wallet/driver/credit", bytes.NewBufferString(body))
+		req.Header.Set("X-Service-Name", "admin-backend")
+		req.Header.Set("Authorization", "Bearer "+testServiceToken)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 for unknown driver, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
 
 	t.Run("Credit Customer Wallet", func(t *testing.T) {
 		mock.ExpectBegin()

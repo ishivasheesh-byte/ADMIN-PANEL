@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { tx, query, q1 } = require('../config/pg');
+const { tx } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const parcelStateMachine = require('./parcelStateMachine');
 const { broadcastToAdmins } = require('../config/socket');

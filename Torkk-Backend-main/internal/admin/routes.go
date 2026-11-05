@@ -4,17 +4,29 @@ import (
 	"database/sql"
 	"net/http"
 
+	"backend/internal/coin"
 	"backend/internal/middleware"
 )
 
 // RegisterInternalRoutes registers all /internal/v1/admin/* routes onto the provided ServeMux.
 // All internal endpoints are wrapped with the ServiceAuth middleware requiring a valid GO_SERVICE_TOKEN.
-func RegisterInternalRoutes(mux *http.ServeMux, db *sql.DB, serviceToken string, version string) {
+func RegisterInternalRoutes(mux *http.ServeMux, db *sql.DB, serviceToken string, version string, coinServices ...*coin.Service) {
 	if mux == nil {
 		mux = http.DefaultServeMux
 	}
 
 	authWrapper := middleware.ServiceAuth(serviceToken)
+	// AI chatbot handoff endpoints used by the Node admin API proxy.
+	mux.Handle("/admin/chat/conversations", authWrapper(http.HandlerFunc(ChatConversationsHandler(db))))
+	mux.Handle("/admin/chat/{id}/history", authWrapper(http.HandlerFunc(ChatHistoryHandler(db))))
+	mux.Handle("/admin/chat/{id}/assign", authWrapper(http.HandlerFunc(AssignChatHandler(db))))
+	mux.Handle("/admin/chat/{id}/message", authWrapper(http.HandlerFunc(SendChatMessageHandler(db))))
+	mux.Handle("/admin/chat/{id}/close", authWrapper(http.HandlerFunc(CloseChatHandler(db))))
+
+	var coinService *coin.Service
+	if len(coinServices) > 0 {
+		coinService = coinServices[0]
+	}
 
 	// GET /internal/v1/admin/health
 	healthHandler := http.HandlerFunc(HealthHandler(db, version))
@@ -86,4 +98,13 @@ func RegisterInternalRoutes(mux *http.ServeMux, db *sql.DB, serviceToken string,
 	// SOS State Transition & Trigger Endpoints
 	mux.Handle("/internal/v1/admin/sos/trigger", authWrapper(http.HandlerFunc(TriggerSosHandler(db))))
 	mux.Handle("/internal/v1/admin/sos/{id}/status", authWrapper(http.HandlerFunc(UpdateSosStatusHandler(db))))
+
+	// Customer/driver Coin ledger administration.
+	mux.Handle("/internal/v1/admin/coins/credit", authWrapper(CreditCoinsHandler(coinService)))
+	mux.Handle("/internal/v1/admin/coins/adjustments", authWrapper(CreditCoinsHandler(coinService)))
+	mux.Handle("/internal/v1/admin/coins/dashboard", authWrapper(CoinDashboardHandler(db)))
+	mux.Handle("/internal/v1/admin/coins/accounts", authWrapper(CoinAccountsHandler(db)))
+	mux.Handle("/internal/v1/admin/coins/accounts/", authWrapper(CoinAccountHandler(db)))
+	mux.Handle("/internal/v1/admin/coins/ledger", authWrapper(CoinLedgerHandler(db)))
+	mux.Handle("/internal/v1/admin/coins/adjustments/history", authWrapper(CoinAdjustmentsHandler(db)))
 }

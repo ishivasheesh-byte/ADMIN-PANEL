@@ -4,6 +4,7 @@ const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { logActivity } = require('../middleware/auth');
 const goBackendClient = require('../services/goBackend/client');
+const { getSubscriptionExpiryDate } = require('../utils/subscriptionDates');
 
 const DEFAULT_PLAN_CATALOG = [
   { vehicleType: 'bike', planType: 'daily', price: 35, label: 'Bike - Daily' },
@@ -42,21 +43,6 @@ async function getDynamicPlanCatalog() {
     status: 'active',
     updatedAt: new Date().toISOString(),
   }));
-}
-
-function addDays(date, days) {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-}
-
-function getExpiryDate(planType, startDate) {
-  switch (planType) {
-    case 'daily': return addDays(startDate, 1);
-    case 'weekly': return addDays(startDate, 7);
-    case 'monthly': return addDays(startDate, 30);
-    default: return addDays(startDate, 1);
-  }
 }
 
 // ─── GET /subscriptions ────────────────────────────────────────
@@ -201,11 +187,11 @@ exports.create = async (req, res, next) => {
     });
 
     let startDate = now;
-    let expiryDate = getExpiryDate(planType, now);
+    let expiryDate = getSubscriptionExpiryDate(planType, now);
 
     if (existingActive) {
       startDate = existingActive.expiryDate > now ? existingActive.expiryDate : now;
-      expiryDate = getExpiryDate(planType, startDate);
+      expiryDate = getSubscriptionExpiryDate(planType, startDate);
     }
 
     const goRes = await goBackendClient.assignSubscription({
@@ -251,7 +237,7 @@ exports.renew = async (req, res, next) => {
 
     const now = new Date();
     const baseDate = subscription.expiryDate > now ? subscription.expiryDate : now;
-    const newExpiryDate = getExpiryDate(subscription.planType, baseDate);
+    const newExpiryDate = getSubscriptionExpiryDate(subscription.planType, baseDate);
 
     const updated = await prisma.driverSubscription.update({
       where: { id: req.params.id },

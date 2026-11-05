@@ -15,1145 +15,83 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/api/check-phone": {
+        "/api/auth/biometric/enable": {
             "post": {
-                "description": "Checks whether a customer phone number already exists",
-                "consumes": [
-                    "application/json"
-                ],
-                "pro
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/contacts": {
-            "get": {
-                "description": "Returns emergency contacts for a customer",
-                "pro
-                }
-            }
-        },
-        "/api/contacts/save": {
-            "post": {
-                "description": "Replaces emergency contacts for a customer",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Safety"
-                ],
-                "summary": "Save emergency contacts",
-                "parameters": [
-                    {
-                        "description": "Contacts payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.SaveContactsRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/accept-ride": {
-            "post": {
-                "description": "Assigns a requested ride to the driver",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Rides"
-                ],
-                "summary": "Accept ride",
-                "parameters": [
-                    {
-                        "description": "Ride accept payload",
-                      
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                        "description": "Ride not found",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/active-rides": {
-            "get": {
-
-                        "schema": {
-                            "$ref": "#/definitions/main.CheckPhoneRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/complete-ride": {
-            "post": {
-                "description": "Marks ride as completed and updates earnings",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Rides"
-                ],
-                "summary": "Complete ride",
-                "para
-        },
-        "/api/driver/earnings": {
-            "get": {
-                "description": "Returns today/week/total earnings and trip counts",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver"
-                ],
-                "summary": "Driver earnings",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Driver phone",
-                        "name": "phone",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Missing phone",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                  
-                    "400": {
-                        "description": "Invalid input data",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "500": {
-                        "description": "Failed to update status",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/pickup-customer": {
-            "post": {
-                "description": "Verifies pickup OTP and marks customer as picked up",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Rides"
-                ],
-                "summary": "Pickup customer",
-                "parameters": [
-                    {
-                        "description": "Pickup payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.DriverPickupRequest"
-                     
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Driver phone",
-                        "name": "phone",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Missing phone",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                        "description": "Driver not found",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/register": {
-            "post": {
-                "description": "Completes driver profile registration",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/ride": {
-            "get": {
-                "description": "Returns details for a specific ride assigned to the driver",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Rides"
-                ],
-                "summary": "Driver ride detail",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Ride ID",
-                        "name": "ride_id",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Driver phone",
-                        "name": "driver_phone",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Missing params",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                        "description": "Not found",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/send-otp": {
-            "post": {
-                "description": "Sends OTP for driver login (same handler as customer send-otp)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Auth"
-                ],
-                "summary": "Send driver OTP",
-                "parameters": [
-                    {
-                        "description": "Phone number",
-                        "name": "request",
-                        "in": "
-        },
-        "/api/driver/start-ride": {
-            "post": {
-                "description": "Marks an accepted ride as in progress",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Rides"
-                ],
-                "summary": "Start ride",
-                "parameters": [
-                    {
-                        "description": "Start ride payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.DriverRideActionRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Missing phone",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/update-location": {
-            "post": {
-                "description": "Updates driver's live GPS location",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Rides"
-                ],
-                "summary": "Update driver location",
-                "parameters": [
-                    {
-                        "description": "Location payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.DriverUpdateLocationRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/update-vehicle-type": {
-            "post": {
-                "description": "Updates the driver's vehicle type",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver"
-                ],
-                "summary": "Update vehicle type",
-                "parameters": [
-                    {
-                        "description": "Vehicle type payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.DriverUpdateVehicleTypeRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                  
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.DriverUploadPhotoRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/verify-dl": {
-            "post": {
-                "description": "Mock DL verification / OCR extraction",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Auth"
-                ],
-                "summary": "Verify driving licence",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/verify-otp": {
-            "post": {
-                "description": "Verifies driver OTP and returns driver session info",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Auth"
-                ],
-                "summary": "Verify driver OTP",
-                "parameters": [
-                    {
-                        "description": "OTP verification payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.VerifyRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "$ref": "#/definitions/main.VerifyResponse"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/driver/verify-rc": {
-            "post": {
-                "description": "Mock RC verification / OCR extraction",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Driver Auth"
-                ],
-                "summary": "Verify vehicle RC",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                    
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Missing phone",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                        "description": "Driver not found",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/enable-biometric": {
-            "post": {
-                "description": "Marks biometric auth as enabled for a customer",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Enable Biometric endpoint.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Enable biometric login",
+                "summary": "Enable Biometric",
                 "parameters": [
                     {
-                        "description": "Biometric settings",
+                        "description": "Request payload",
                         "name": "request",
                         "in": "body",
-                        "required": true,
                         "schema": {
-                            "$ref": "#/definitions/main.EnableBiometricRequest"
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                        "description": "User not found",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/fcm-token": {
-            "post": {
-                "description": "Saves or updates the FCM token for a driver or customer",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Notifications"
-                ],
-                    }
-                }
-            }
-        },
-        "/api/kyc/verify-liveness": {
-            "post": {
-                "description": "Verifies customer selfie against Aadhaar photo via Surepass",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "KYC"
-                ],
-                "summary": "Verify face liveness",
-                "parameters": [
-                    {
-                        "description": "Selfie payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.FaceVerifyRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
+                        "description": "Invalid request",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
                     }
                 }
             }
         },
-        "/api/payments/create-order": {
+        "/api/auth/check-phone": {
             "post": {
-                "description": "Creates a Razorpay order for a ride payment",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Payments"
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/payments/verify": {
-            "post": {
-                "description": "Verifies Razorpay payment signature for a ride",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Payments"
-                ],
-                "summary": "Verify Razorpay payment",
-                "parameters": [
-                    {
-                        "description": "Payment verification payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.PaymentVerifyRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.RegisterResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/ride/cancel": {
-            "post": {
-                "description": "Cancels a ride for the customer (sets status to cancelled)",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Ride"
-                ],
-                "summary": "Cancel a ride",
-                "parameters": [
-                    {
-                        "description": "Ride cancel payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/ride.RideCancelRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/ride/estimate": {
-            "post": {
-                "description": "Estimates fare and distance for a trip",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Ride"
-                ],
-                "summary": "Estimate ride fare",
-                "parameters": [
-                    {
-                        "description": "Pickup/drop and vehicle",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/ride.EstimateRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                        "description": "Customer phone",
-                        "name": "phone",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Missing phone",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/ride/match": {
-            "post": {
-                "descr
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/ride/payment": {
-            "post": {
-                "description": "Saves UPI/transaction payment details and marks ride completed",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Ride"
-                ],
-                "summary": "Record ride payment",
-                "parameters": [
-                    {
-                        "description": "Payment details",
-                        "name": "request",
-                        "in": "body",
-                        "requir
-        "/api/ride/request": {
-            "post": {
-                "description": "Creates a new ride request for a customer",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Ride"
-                ],
-                "summary": "Request a ride",
-                "parameters": [
-                    {
-                        "description": "Ride request details",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/ride.RideRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                     
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.JSONObject"
-                        }
-                    },
-                    "400": {
-                        "description": "Missing ride_id",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "404": {
-                        "description": "Ride not found",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/send-otp": {
-            "post": {
-                "description": "Sends an OTP to the given phone number (customer or driver)",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Check Phone endpoint.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Auth"
                 ],
-                "summary": "Send OTP",
+                "summary": "Check Phone",
                 "parameters": [
                     {
-                        "description": "Phone number",
+                        "description": "Request payload",
                         "name": "request",
                         "in": "body",
-                        "required": tru
-            }
-        },
-        "/api/sos": {
-            "post": {
-                "description": "Records an SOS alert with location",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Safety"
-                ],
-                "summary": "Trigger SOS",
-                "parameters": [
-                    {
-                        "description": "SOS payload",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
                         "schema": {
-                            "$ref": "#/definitions/main.SOSRequest"
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                }
-            }
-        },
-                        "schema": {
-                            "$ref": "#/definitions/main.UpdateLocationRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
+                        "description": "Invalid request",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
-                    },
-                    "400": {
-                        "description": "Invalid input",
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
-                        }
                     }
                 }
             }
         },
-        "/api/verify-aadhaar": {
+        "/api/auth/confirm-otp": {
             "post": {
-                "description": "Upserts customer KYC details from Aadhaar OCR",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Auth"
-                ],
-                "summary": "Verify / save Aadhaar details",
-                "parameters": [
-                    {
-                        "description": "Aadhaar details",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/main.AadhaarVerifyRequest"
-                        }
-        },
-        "/api/verify-otp": {
-            "post": {
-                "description": "Verifies customer OTP and returns auth token / profile",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Verify OTP endpoint.",
                 "produces": [
                     "application/json"
                 ],
@@ -1163,64 +101,3103 @@ const docTemplate = `{
                 "summary": "Verify OTP",
                 "parameters": [
                     {
-                        "description": "OTP verification payload",
+                        "description": "Request payload",
                         "name": "request",
                         "in": "body",
-                        "required": true,
                         "schema": {
-                            "$ref": "#/definitions/main.VerifyRequest"
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
-                            "$ref": "#/definitions/main.VerifyResponse"
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Invalid input",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/register": {
+            "post": {
+                "description": "Register endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Register",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     },
-                    "401": {
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/register-user": {
+            "post": {
+                "description": "Register endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Register",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/request-otp": {
+            "post": {
+                "description": "Send OTP endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Send OTP",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/send-otp": {
+            "post": {
+                "description": "Send OTP endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Send OTP",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/verify-otp": {
+            "post": {
+                "description": "Verify OTP endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Verify OTP",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/account": {
+            "get": {
+                "description": "Coin Account endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin Account",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/history": {
+            "get": {
+                "description": "Coin History endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin History",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/ledger": {
+            "get": {
+                "description": "Coin History endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin History",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/milestones": {
+            "get": {
+                "description": "Coin Milestones endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin Milestones",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/missions": {
+            "get": {
+                "description": "Coin Missions endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin Missions",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/redeem": {
+            "post": {
+                "description": "Coin Redeem endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin Redeem",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/reward-catalog": {
+            "get": {
+                "description": "Coin Rewards endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin Rewards",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/coins/rewards": {
+            "get": {
+                "description": "Coin Rewards endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Coins"
+                ],
+                "summary": "Coin Rewards",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/customer/coins/milestone-progress": {
+            "get": {
+                "description": "Coin Milestones endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Coin Milestones",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/customer/coins/redeem-reward": {
+            "post": {
+                "description": "Coin Redeem endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Coin Redeem",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/customer/rides": {
+            "get": {
+                "description": "Ride History endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Customer"
+                ],
+                "summary": "Ride History",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/accept-ride": {
+            "post": {
+                "description": "Driver Accept Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Accept Ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/active-rides": {
+            "get": {
+                "description": "Driver Active Rides endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Active Rides",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Driver Active Rides endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Active Rides",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/auth/check-phone": {
+            "post": {
+                "description": "Driver Check Phone endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Check Phone",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/auth/verify-otp": {
+            "post": {
+                "description": "Driver Verify OTP endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Verify OTP",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/check-phone": {
+            "post": {
+                "description": "Driver Check Phone endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Check Phone",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/coins/daily-missions": {
+            "get": {
+                "description": "Coin Missions endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Coin Missions",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/complete-ride": {
+            "post": {
+                "description": "Driver Complete Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Complete Ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/documents/license/verify": {
+            "post": {
+                "description": "Driver Verify DL endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Verify DL",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/documents/rc/verify": {
+            "post": {
+                "description": "Driver Verify RC endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Verify RC",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/earnings": {
+            "get": {
+                "description": "Driver Earnings endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Earnings",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/earnings/summary": {
+            "get": {
+                "description": "Driver Earnings endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Earnings",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/location/update": {
+            "post": {
+                "description": "Driver Update Location endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Update Location",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/onboarding/register": {
+            "post": {
+                "description": "Driver Register endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Register",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/online-status": {
+            "post": {
+                "description": "Driver Online Status endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Online Status",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/payment/method": {
+            "post": {
+                "description": "Driver Set Payment Method endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Set Payment Method",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/pickup-customer": {
+            "post": {
+                "description": "Driver Pickup Customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Pickup Customer",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/profile": {
+            "get": {
+                "description": "Driver Profile endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Profile",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/profile/details": {
+            "get": {
+                "description": "Driver Profile endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Profile",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/profile/photo": {
+            "post": {
+                "description": "Driver Upload Profile Photo endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Upload Profile Photo",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/reached": {
+            "post": {
+                "description": "Driver Reached endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Reached",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/register": {
+            "post": {
+                "description": "Driver Register endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Register",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/ride": {
+            "get": {
+                "description": "Driver Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Ride",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/ride/accept": {
+            "post": {
+                "description": "Driver Accept Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Accept Ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/ride/complete": {
+            "post": {
+                "description": "Driver Complete Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Complete Ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/ride/details": {
+            "get": {
+                "description": "Driver Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Ride",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/ride/pickup": {
+            "post": {
+                "description": "Driver Pickup Customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Pickup Customer",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/ride/reached-pickup": {
+            "post": {
+                "description": "Driver Reached endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Reached",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/ride/start": {
+            "post": {
+                "description": "Driver Start Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Start Ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/rides/active": {
+            "get": {
+                "description": "Driver Active Rides endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Active Rides",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Driver Active Rides endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Active Rides",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/set-payment-method": {
+            "post": {
+                "description": "Driver Set Payment Method endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Set Payment Method",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/start-ride": {
+            "post": {
+                "description": "Driver Start Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Start Ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/status/online": {
+            "post": {
+                "description": "Driver Online Status endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Online Status",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/trips": {
+            "get": {
+                "description": "Driver Trips endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Trips",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/trips/history": {
+            "get": {
+                "description": "Driver Trips endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Trips",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/update-location": {
+            "post": {
+                "description": "Driver Update Location endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Update Location",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/update-vehicle": {
+            "post": {
+                "description": "Driver Update Vehicle Type endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Update Vehicle Type",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/upload-photo": {
+            "post": {
+                "description": "Driver Upload Profile Photo endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Upload Profile Photo",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/vehicle/type": {
+            "post": {
+                "description": "Driver Update Vehicle Type endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Update Vehicle Type",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/verify-dl": {
+            "post": {
+                "description": "Driver Verify DL endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Verify DL",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/verify-otp": {
+            "post": {
+                "description": "Driver Verify OTP endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Verify OTP",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/verify-rc": {
+            "post": {
+                "description": "Driver Verify RC endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Verify RC",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/wallet": {
+            "get": {
+                "description": "Driver Wallet endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Wallet",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/driver/wallet/balance": {
+            "get": {
+                "description": "Driver Wallet endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Driver"
+                ],
+                "summary": "Driver Wallet",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/kyc/aadhaar/otp/request": {
+            "post": {
+                "description": "Aadhaar Generate OTP endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kyc"
+                ],
+                "summary": "Aadhaar Generate OTP",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/kyc/aadhaar/otp/verify": {
+            "post": {
+                "description": "Aadhaar Submit OTP endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kyc"
+                ],
+                "summary": "Aadhaar Submit OTP",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/kyc/aadhaar/verify": {
+            "post": {
+                "description": "Verify Aadhaar endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kyc"
+                ],
+                "summary": "Verify Aadhaar",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/kyc/digilocker/fetch": {
+            "post": {
+                "description": "Digilocker Download endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kyc"
+                ],
+                "summary": "Digilocker Download",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/kyc/digilocker/start": {
+            "post": {
+                "description": "Digilocker Initialize endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kyc"
+                ],
+                "summary": "Digilocker Initialize",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/kyc/liveness": {
+            "post": {
+                "description": "Liveness Verify endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kyc"
+                ],
+                "summary": "Liveness Verify",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/kyc/liveness/check": {
+            "post": {
+                "description": "Liveness Verify endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kyc"
+                ],
+                "summary": "Liveness Verify",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/notifications/fcm-token": {
+            "post": {
+                "description": "FCMToken endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "FCMToken",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/payments/create-order": {
+            "post": {
+                "description": "Payments Create Order endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payments"
+                ],
+                "summary": "Payments Create Order",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/payments/order/create": {
+            "post": {
+                "description": "Payments Create Order endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payments"
+                ],
+                "summary": "Payments Create Order",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/payments/transaction/verify": {
+            "post": {
+                "description": "Payments Verify endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payments"
+                ],
+                "summary": "Payments Verify",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/payments/verify": {
+            "post": {
+                "description": "Payments Verify endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Payments"
+                ],
+                "summary": "Payments Verify",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/cancel": {
+            "post": {
+                "description": "Ride Cancel endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Cancel",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/cancel-request": {
+            "post": {
+                "description": "Ride Cancel endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Cancel",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/create-request": {
+            "post": {
+                "description": "Ride Request endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Request",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/current-status": {
+            "get": {
+                "description": "Ride Status endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Status",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/driver-match": {
+            "post": {
+                "description": "Ride Match endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Match",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/estimate": {
+            "post": {
+                "description": "Ride Estimate endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Estimate",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/fare-estimate": {
+            "post": {
+                "description": "Ride Estimate endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Estimate",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/match": {
+            "post": {
+                "description": "Ride Match endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Match",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/past-trips": {
+            "get": {
+                "description": "Ride History endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride History",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/payment": {
+            "post": {
+                "description": "Ride Payment endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Payment",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/payment-update": {
+            "post": {
+                "description": "Ride Payment endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Payment",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/request": {
+            "post": {
+                "description": "Ride Request endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Request",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/ride/status": {
+            "get": {
+                "description": "Ride Status endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Ride"
+                ],
+                "summary": "Ride Status",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/safety/sos": {
+            "post": {
+                "description": "SOS endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Safety"
+                ],
+                "summary": "SOS",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/emergency-contacts": {
+            "get": {
+                "description": "Get Contacts endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Get Contacts",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/emergency-contacts/save": {
+            "post": {
+                "description": "Save Contacts endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Save Contacts",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/location/current": {
+            "post": {
+                "description": "Update Current Location endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User"
+                ],
+                "summary": "Update Current Location",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/wallet/add-money": {
+            "post": {
+                "description": "Wallet Add Money endpoint.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Wallet"
                 ],
-                "summary": "Add money to wallet",
+                "summary": "Wallet Add Money",
                 "parameters": [
                     {
-                        "description": "Top-up amount",
+                        "description": "Request payload",
                         "name": "request",
                         "in": "body",
-                        "required": true,
                         "schema": {
-                            "$ref": "#/definitions/main.WalletAddMoneyRequest"
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Invalid input",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     }
                 }
@@ -1228,40 +3205,88 @@ const docTemplate = `{
         },
         "/api/wallet/balance": {
             "get": {
-                "description": "Returns customer wallet balance",
+                "description": "Wallet Balance endpoint.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Wallet"
                 ],
-                "summary": "Get wallet balance",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Customer phone",
-                        "name": "phone",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "Wallet Balance",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Missing phone",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/wallet/current-balance": {
+            "get": {
+                "description": "Wallet Balance endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wallet"
+                ],
+                "summary": "Wallet Balance",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     },
-                    "405": {
-                        "description": "Method not allowed",
+                    "400": {
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/wallet/fund-account": {
+            "post": {
+                "description": "Wallet Add Money endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wallet"
+                ],
+                "summary": "Wallet Add Money",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     }
                 }
@@ -1269,45 +3294,136 @@ const docTemplate = `{
         },
         "/api/wallet/pay-ride": {
             "post": {
-                "description": "Deducts ride fare from customer wallet",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Wallet Pay Ride endpoint.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Wallet"
                 ],
-                "summary": "Pay for ride with wallet",
+                "summary": "Wallet Pay Ride",
                 "parameters": [
                     {
-                        "description": "Ride payment",
+                        "description": "Request payload",
                         "name": "request",
                         "in": "body",
-                        "required": true,
                         "schema": {
-                            "$ref": "#/definitions/main.WalletPayRideRequest"
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Invalid input",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/wallet/payment/verify": {
+            "post": {
+                "description": "Wallet Verify Payment endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wallet"
+                ],
+                "summary": "Wallet Verify Payment",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     },
-                    "405": {
-                        "description": "Method not allowed",
+                    "400": {
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/wallet/ride-payment": {
+            "post": {
+                "description": "Wallet Pay Ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wallet"
+                ],
+                "summary": "Wallet Pay Ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/wallet/transaction-history": {
+            "get": {
+                "description": "Wallet Transactions endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Wallet"
+                ],
+                "summary": "Wallet Transactions",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     }
                 }
@@ -1315,46 +3431,25 @@ const docTemplate = `{
         },
         "/api/wallet/transactions": {
             "get": {
-                "description": "Returns recent customer wallet transactions",
+                "description": "Wallet Transactions endpoint.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Wallet"
                 ],
-                "summary": "Get wallet transactions",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Customer phone",
-                        "name": "phone",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Max transactions (default 20)",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
+                "summary": "Wallet Transactions",
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Missing phone",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
-                        }
-                    },
-                    "405": {
-                        "description": "Method not allowed",
-                        "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     }
                 }
@@ -1362,45 +3457,1778 @@ const docTemplate = `{
         },
         "/api/wallet/verify-payment": {
             "post": {
-                "description": "Verifies Razorpay payment and credits wallet",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Wallet Verify Payment endpoint.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Wallet"
                 ],
-                "summary": "Verify wallet top-up",
+                "summary": "Wallet Verify Payment",
                 "parameters": [
                     {
-                        "description": "Payment verification",
+                        "description": "Request payload",
                         "name": "request",
                         "in": "body",
-                        "required": true,
                         "schema": {
-                            "$ref": "#/definitions/main.WalletVerifyRequest"
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
+                        "description": "Successful response",
                         "schema": {
                             "$ref": "#/definitions/main.JSONObject"
                         }
                     },
                     "400": {
-                        "description": "Invalid input",
+                        "description": "Invalid request",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/customers/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage customer",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
-                    "405": {
-                        "description": "Method not allowed",
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
                         "schema": {
-                            "type": "string"
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage customer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage customer",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/customers/{id}/activate": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Activate customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Activate customer",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/customers/{id}/block": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Block customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Block customer",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/customers/{id}/suspend": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Suspend customer endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Suspend customer",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/dashboard": {
+            "get": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Get admin dashboard stats endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Get admin dashboard stats",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/drivers/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage driver endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage driver",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage driver endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage driver",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage driver endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage driver",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/drivers/{id}/activate": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Activate driver endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Activate driver",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/drivers/{id}/force-offline": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Force driver offline endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Force driver offline",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/drivers/{id}/kyc/approve": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Approve driver KYC endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Approve driver KYC",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/drivers/{id}/kyc/reject": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Reject driver KYC endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Reject driver KYC",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/drivers/{id}/suspend": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Suspend driver endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Suspend driver",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/health": {
+            "get": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Admin health endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Admin health",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/parcel-categories/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Update parcel category endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Update parcel category",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Update parcel category endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Update parcel category",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/parcel-pricing/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Update parcel pricing endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Update parcel pricing",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Update parcel pricing endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Update parcel pricing",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/parcels/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Cancel parcel endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Cancel parcel",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/pricing": {
+            "get": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage pricing endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage pricing",
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage pricing endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage pricing",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Manage pricing endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Manage pricing",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/rides/{id}/assign": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Assign ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Assign ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/rides/{id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Cancel ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Cancel ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/rides/{id}/complete": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Complete ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Complete ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/rides/{id}/reassign": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Reassign ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Reassign ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/rides/{id}/start": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Start ride endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Start ride",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/sos/trigger": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Trigger SOS endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Trigger SOS",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/sos/{id}/status": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Update SOS status endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Update SOS status",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Id identifier",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/subscriptions/assign": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Assign subscription endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Assign subscription",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/subscriptions/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Cancel subscription endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Cancel subscription",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/wallet/customer/credit": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Credit customer wallet endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Credit customer wallet",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/wallet/customer/debit": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Debit customer wallet endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Debit customer wallet",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/wallet/driver/credit": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Credit driver wallet endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Credit driver wallet",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/wallet/driver/debit": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Debit driver wallet endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Debit driver wallet",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/v1/admin/wallet/refund": {
+            "post": {
+                "security": [
+                    {
+                        "AdminServiceAuth": [],
+                        "AdminServiceName": []
+                    }
+                ],
+                "description": "Refund wallet transaction endpoint.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Refund wallet transaction",
+                "parameters": [
+                    {
+                        "description": "Request payload",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request",
+                        "schema": {
+                            "$ref": "#/definitions/main.JSONObject"
                         }
                     }
                 }
@@ -1408,408 +5236,21 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "customer.Contact": {
-            "type": "object",
-            "properties": {
-                "name": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "driver.FCMTokenRequest": {
-            "type": "object",
-            "properties": {
-                "fcm_token": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
-        "driver.OnlineStatusRequest": {
-            "type": "object",
-            "properties": {
-                "is_online": {
-                    "type": "boolean"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.AadhaarVerifyRequest": {
-            "type": "object",
-            "properties": {
-                "aadhaar_number": {
-                    "type": "string"
-                },
-                "aadhaar_photo_base64": {
-                    "type": "string"
-                },
-                "dob": {
-                    "type": "string"
-                },
-                "email": {
-                    "type": "string"
-                },
-                "full_name": {
-                    "type": "string"
-                },
-                "gender": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.CheckPhoneRequest": {
-            "type": "object",
-            "properties": {
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.CheckPhoneResponse": {
-            "type": "object",
-            "properties": {
-                "exists": {
-                    "type": "boolean"
-                },
-                "gender": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.DriverPickupRequest": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string"
-                },
-                "driver_phone": {
-                    "type": "string"
-                },
-                "otp": {
-                    "type": "string"
-                },
-                "pickup_otp": {
-                    "type": "string"
-                },
-                "ride_code": {
-                    "type": "string"
-                },
-                "ride_id": {
-                    "type": "integer"
-                }
-            }
-        },
-        "main.DriverRegisterRequest": {
-            "type": "object",
-            "properties": {
-                "aadhaar_number": {
-                    "type": "string"
-                },
-                "dl_number": {
-                    "type": "string"
-                },
-                "email": {
-                    "type": "string"
-                },
-                "gender": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                },
-                "rc_number": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.DriverRideActionRequest": {
-            "type": "object",
-            "properties": {
-                "driver_phone": {
-                    "type": "string"
-                },
-                "ride_id": {
-                    "type": "integer"
-                }
-            }
-        },
-        "main.DriverUpdateLocationRequest": {
-            "type": "object",
-            "properties": {
-                "latitude": {
-                    "type": "number"
-                },
-                "longitude": {
-                    "type": "number"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.DriverUpdateVehicleTypeRequest": {
-            "type": "object",
-            "properties": {
-                "phone": {
-                    "type": "string"
-                },
-                "vehicle_type": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.DriverUploadPhotoRequest": {
-            "type": "object",
-            "properties": {
-                "image_data": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.EnableBiometricRequest": {
-            "type": "object",
-            "properties": {
-                "phone": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.FaceVerifyRequest": {
-            "type": "object",
-            "properties": {
-                "phone": {
-                    "type": "string"
-                },
-                "selfie_base64": {
-                    "type": "string"
-                }
-            }
-        },
         "main.JSONObject": {
             "type": "object",
             "additionalProperties": true
+        }
+    },
+    "securityDefinitions": {
+        "AdminServiceAuth": {
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
         },
-        "main.OTPRequest": {
-            "type": "object",
-            "properties": {
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.OTPResponse": {
-            "type": "object",
-            "properties": {
-                "message": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.PaymentVerifyRequest": {
-            "type": "object",
-            "properties": {
-                "razorpay_order_id": {
-                    "type": "string"
-                },
-                "razorpay_payment_id": {
-                    "type": "string"
-                },
-                "razorpay_signature": {
-                    "type": "string"
-                },
-                "ride_id": {
-                    "type": "integer"
-                }
-            }
-        },
-        "main.RegisterRequest": {
-            "type": "object",
-            "properties": {
-                "gender": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.RegisterResponse": {
-            "type": "object",
-            "properties": {
-                "message": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.SOSRequest": {
-            "type": "object",
-            "properties": {
-                "lat": {
-                    "type": "number"
-                },
-                "lng": {
-                    "type": "number"
-                },
-                "phone": {
-                    "type": "string"
-                },
-                "ride_id": {
-                    "type": "integer"
-                }
-            }
-        },
-        "main.SaveContactsRequest": {
-            "type": "object",
-            "properties": {
-                "contacts": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/customer.Contact"
-                    }
-                },
-                "customer_phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.UpdateLocationRequest": {
-            "type": "object",
-            "properties": {
-                "address": {
-                    "type": "string"
-                },
-                "latitude": {
-                    "type": "number"
-                },
-                "longitude": {
-                    "type": "number"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.VerifyRequest": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string"
-                },
-                "email": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.VerifyResponse": {
-            "type": "object",
-            "properties": {
-                "email": {
-                    "type": "string"
-                },
-                "gender": {
-                    "type": "string"
-                },
-                "is_existing_user": {
-                    "type": "boolean"
-                },
-                "message": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "status": {
-                    "type": "string"
-                },
-                "token": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.WalletAddMoneyRequest": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "type": "number"
-                },
-                "phone": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.WalletPayRideRequest": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "type": "number"
-                },
-                "phone": {
-                    "type": "string"
-                },
-                "ride_id": {
-                    "type": "integer"
-                }
-            }
-        },
-        "main.WalletVerifyRequest": {
-            "type": "object",
-            "properties": {
-                "amount": {
-                    "type": "number"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "phone": {
-                    "type": "string"
-                },
-
-            "properties": {
-                "dist
-                "vehicle": {
-                    "type": "string"
-                }
-            }
+        "AdminServiceName": {
+            "type": "apiKey",
+            "name": "X-Service-Name",
+            "in": "header"
         }
     }
 }`
@@ -1819,8 +5260,9 @@ var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
 	Host:             "localhost:8080",
 	BasePath:         "/",
-	Schemes:          []string{"http"},
-	Title:            "Torkk User Backend API",
+	Schemes:          []string{},
+	Title:            "Torkk Backend API",
+	Description:      "REST API for Torkk customer, driver, payments, wallet, KYC, and admin operations. Admin routes require Authorization: Bearer <GO_SERVICE_TOKEN> and X-Service-Name: admin-backend.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

@@ -8,6 +8,7 @@ import EmptyState from '../components/EmptyState';
 import { TableSkeleton } from '../components/LoadingSkeleton';
 import parcelService from '../lib/parcelService';
 import { formatDateTime } from '../lib/formatDate';
+import { formatCurrency } from '../lib/formatCurrency';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import DriverAssignmentModal from '../components/DriverAssignmentModal';
@@ -189,7 +190,7 @@ export default function AllParcels({ defaultTab = null }) {
   const hasActiveFilters = Boolean(search || category || settlementStatus || dateFrom || dateTo);
 
   return (
-    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1600px] mx-auto space-y-6">
+    <main className="px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       <PageHeader
         eyebrow="Fleet Dispatch & Tracking"
         title="Parcel Orders & Operations"
@@ -409,7 +410,7 @@ export default function AllParcels({ defaultTab = null }) {
                           {parcel.pickupAddress}
                         </div>
                         <div className="truncate text-secondary mt-1" title={parcel.dropAddress}>
-                          <span className="text-red-500 font-bold mr-1">■</span>
+                          <span className="text-red-500 dark:text-red-400 font-bold mr-1">■</span>
                           {parcel.dropAddress}
                         </div>
                       </td>
@@ -430,10 +431,10 @@ export default function AllParcels({ defaultTab = null }) {
                       {/* Fare & Payouts */}
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-on-surface tabular-nums">
-                          ₹{Math.round(Number(parcel.totalFare || 0)).toLocaleString()}
+                          {formatCurrency(parcel.totalFare)}
                         </div>
                         <div className="text-[11px] text-secondary tabular-nums mt-0.5">
-                          Payout: ₹{Math.round(Number(parcel.driverEarnings || 0)).toLocaleString()}
+                          Payout: {formatCurrency(parcel.driverEarnings)}
                         </div>
                         <span className="text-[10px] font-semibold text-slate-500 uppercase">
                           {parcel.paymentMethod || 'cash'}

@@ -14,12 +14,14 @@ let notificationQueue, gpsBulkWriteQueue, sosQueue;
 async function initQueueService() {
   const redisUrl = resolveRedisUrl();
   if (!redisUrl) {
+    if (process.env.NODE_ENV === 'production' && process.env.REQUIRE_REDIS === 'true') throw new Error('Redis is required in production for BullMQ queues.');
     console.log('No REDIS_URL, job queues disabled (using direct execution)');
     return;
   }
 
   const reachable = await probeRedis(redisUrl, 2500);
   if (!reachable) {
+    if (process.env.NODE_ENV === 'production' && process.env.REQUIRE_REDIS === 'true') throw new Error('Redis is unreachable; production queues cannot start.');
     console.log('Redis unreachable, job queues disabled (using direct execution)');
     return;
   }
@@ -27,6 +29,7 @@ async function initQueueService() {
   try {
     const bullmqOpts = getBullMQConnectionOptions(redisUrl);
     if (!bullmqOpts) {
+      if (process.env.NODE_ENV === 'production' && process.env.REQUIRE_REDIS === 'true') throw new Error('Invalid Redis configuration for production queues.');
       console.log('Invalid Redis URL, job queues disabled (using direct execution)');
       return;
     }
@@ -43,7 +46,7 @@ async function initQueueService() {
       },
       lazyConnect: true,
       showFriendlyErrorStack: false,
-      ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+      ...(isTls ? { tls: { rejectUnauthorized: process.env.REDIS_REJECT_UNAUTHORIZED === 'true' } } : {}),
     });
 
     connection.on('ready', () => { queuesAvailable = true; });
@@ -85,6 +88,7 @@ async function initQueueService() {
       if (connection) connection.disconnect();
     } catch {}
     connection = null;
+    if (process.env.NODE_ENV === 'production') throw err;
     console.log('Redis connection failed, job queues disabled (using direct execution):', err.message);
   }
 }
@@ -96,6 +100,7 @@ function isQueueAvailable() {
 // ─── Job Adding Helpers (with direct fallback) ──────────────────
 async function enqueueNotification(data) {
   if (!isQueueAvailable() || !notificationQueue) {
+    if (process.env.NODE_ENV === 'production') throw new Error('Notification queue is unavailable.');
     console.log('[Queue Fallback] Notification queued for direct processing');
     return { id: Date.now().toString(), queue: 'direct' };
   }
@@ -104,6 +109,7 @@ async function enqueueNotification(data) {
 
 async function enqueueGpsBulkWrite(data) {
   if (!isQueueAvailable() || !gpsBulkWriteQueue) {
+    if (process.env.NODE_ENV === 'production') throw new Error('GPS write queue is unavailable.');
     try {
       const prisma = require('../config/database');
       const { locations } = data;
@@ -121,6 +127,7 @@ async function enqueueGpsBulkWrite(data) {
 
 async function enqueueSosProcessing(data) {
   if (!isQueueAvailable() || !sosQueue) {
+    if (process.env.NODE_ENV === 'production') throw new Error('SOS processing queue is unavailable.');
     console.log('[Queue Fallback] SOS processing queued for direct execution');
     return { id: Date.now().toString(), queue: 'direct' };
   }

@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS drivers (
   gender                   VARCHAR(20),
   dob                      VARCHAR(50),
   aadhaar_number           VARCHAR(30)       UNIQUE,
+  pan_number               VARCHAR(20)       UNIQUE,
   driving_licence_number   VARCHAR(50)       UNIQUE,
   rc_number                VARCHAR(50)       UNIQUE,
   profile_photo_url        TEXT,
@@ -72,6 +73,9 @@ CREATE TABLE IF NOT EXISTS vehicles (
   vehicle_type             VARCHAR(50)       NOT NULL,
   plate_number             VARCHAR(30)       UNIQUE NOT NULL,
   model                    VARCHAR(100),
+  insurance_provider       VARCHAR(120),
+  insurance_policy_number  VARCHAR(80),
+  insurance_expiry_date    DATE,
   created_at               TIMESTAMP         DEFAULT NOW()
 );
 

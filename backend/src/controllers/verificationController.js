@@ -1,12 +1,20 @@
-const { query, q1, tx } = require('../config/pg');
+const { query, q1 } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
-const { uploadToCloudinary } = require('../services/uploadService');
+const { uploadPrivateKycToCloudinary } = require('../services/uploadService');
 const { sendToDriver } = require('../services/pushService');
 const { createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
 const { goBackendClient } = require('../services/goBackend/client');
+const { REQUIRED_DRIVER_DOCUMENTS, countApprovedRequiredDocuments, hasApprovedRequiredDocument, requiredDocumentCountSql } = require('../utils/driverKyc');
+
+const FULLY_VERIFIED_EXPR = `(COALESCE(d.is_verified, FALSE) = TRUE OR (${requiredDocumentCountSql()} = ${REQUIRED_DRIVER_DOCUMENTS.length}))`;
 
 const DOC_STATUS_MAP = { PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected' };
-const DOC_KEY = { AADHAAR: 'aadhaar', DRIVING_LICENCE: 'license', RC_BOOK: 'rc' };
+function parseExtractedData(value) {
+  if (typeof value === 'string') {
+    try { return JSON.parse(value) || {}; } catch { return {}; }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {};
+}
 
 function extractDocumentUrl(extractedData) {
   if (!extractedData) return null;
@@ -111,7 +119,7 @@ exports.getAll = async (req, res, next) => {
       params.push(st);
       where.push(`EXISTS (SELECT 1 FROM driver_documents dd WHERE dd.driver_id = d.id AND dd.verification_status = $${params.length})`);
     } else {
-      where.push('COALESCE(d.is_verified, FALSE) = FALSE');
+      where.push(`NOT ${FULLY_VERIFIED_EXPR}`);
     }
 
     const { rows } = await query(`
@@ -121,7 +129,7 @@ exports.getAll = async (req, res, next) => {
         d.aadhaar_number AS "aadhaarNumber",
         d.driving_licence_number AS "drivingLicenceNumber",
         d.rc_number AS "rcNumber",
-        COALESCE(d.is_verified, FALSE) AS "isVerified",
+        ${FULLY_VERIFIED_EXPR} AS "isVerified",
         COALESCE(d.rating, 0) AS "avgRating",
         CONCAT('DRV-', LPAD(d.id::text, 4, '0')) AS "driverCode",
         d.created_at AS "createdAt",
@@ -164,19 +172,21 @@ exports.getAll = async (req, res, next) => {
         ...doc,
         documentNumber: extractDocumentNumber(doc.docType, doc.extractedData, d),
       }));
-      const approved = docs.filter((doc) => doc.verificationStatus === 'APPROVED').length;
-      const total = docs.length || 3;
-      const has = (t) => docs.some((doc) => (doc.docType === t || doc.documentType === toFrontendDocType(t)) && doc.verificationStatus === 'APPROVED');
+      const approved = countApprovedRequiredDocuments(docs);
       return {
         ...d,
+        isVerified: approved === REQUIRED_DRIVER_DOCUMENTS.length,
         avatarUrl: d.profilePhotoUrl,
         vehicle: { make: null, model: d.vehicleModel, plateNumber: d.plateNumber, color: null, vehicleType: d.vehicleType },
         documents: docs,
-        documentProgress: `${approved}/${total}`,
+        documentProgress: `${approved}/${REQUIRED_DRIVER_DOCUMENTS.length}`,
         docs: {
-          license: has('DRIVING_LICENCE'),
-          aadhaar: has('AADHAAR'),
-          rc: has('RC_BOOK'),
+          license: hasApprovedRequiredDocument(docs, 'license'),
+          aadhaar: hasApprovedRequiredDocument(docs, 'aadhaar'),
+          rc: hasApprovedRequiredDocument(docs, 'rc'),
+          pan: hasApprovedRequiredDocument(docs, 'pan'),
+          insurance: hasApprovedRequiredDocument(docs, 'insurance'),
+          vehiclePhotos: hasApprovedRequiredDocument(docs, 'vehicle_photos'),
         },
       };
     });
@@ -215,7 +225,7 @@ exports.getByDriver = async (req, res, next) => {
         d.aadhaar_number AS "aadhaarNumber",
         d.driving_licence_number AS "drivingLicenceNumber",
         d.rc_number AS "rcNumber",
-        COALESCE(d.is_verified, FALSE) AS "isVerified",
+        ${FULLY_VERIFIED_EXPR} AS "isVerified",
         CONCAT('DRV-', LPAD(d.id::text, 4, '0')) AS "driverCode", d.created_at AS "createdAt",
         v.plate_number AS "plateNumber", v.model AS "vehicleModel", v.vehicle_type AS "vehicleType"
       FROM drivers d LEFT JOIN vehicles v ON v.driver_id = d.id
@@ -225,14 +235,14 @@ exports.getByDriver = async (req, res, next) => {
 
     const { rows: documents } = await query(`
       SELECT doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
-        doc_type AS "docType", extracted_data AS "extractedData",
+        driver_id AS "driverId", doc_type AS "docType", extracted_data AS "extractedData",
         verification_status AS "verificationStatus", uploaded_at AS "createdAt"
       FROM driver_documents WHERE driver_id = $1 ORDER BY uploaded_at DESC
     `, [driverId]);
 
     driver.avatarUrl = driver.profilePhotoUrl;
     driver.vehicle = { make: null, model: driver.vehicleModel, plateNumber: driver.plateNumber, color: null, vehicleType: driver.vehicleType };
-    driver.documents = documents.map((doc) => ({
+    driver.documents = await Promise.all(documents.map(async (doc) => ({
       ...doc,
       id: doc.id,
       docId: doc.id,
@@ -244,7 +254,7 @@ exports.getByDriver = async (req, res, next) => {
       status: DOC_STATUS_MAP[doc.verificationStatus] || 'pending',
       documentUrl: extractDocumentUrl(doc.extractedData),
       backDocumentUrl: extractBackDocumentUrl(doc.extractedData),
-    }));
+    })));
 
     res.json({ success: true, data: driver });
   } catch (error) {
@@ -257,18 +267,24 @@ exports.uploadDocument = async (req, res, next) => {
     const { driverId } = req.params;
     const { documentType, documentUrl: bodyUrl, extractedData: bodyExtractedData } = req.body;
 
+    const extractedData = parseExtractedData(bodyExtractedData);
+
     const driver = await q1(`SELECT id FROM drivers WHERE id = $1`, [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
     let documentUrl = bodyUrl;
+    let privateCloudinaryAsset = null;
+    let privateLocalFile = null;
     if (req.file) {
-      const uploadedUrl = await uploadToCloudinary(req.file, `torkk/kyc/${driverId}`);
-      if (uploadedUrl) {
-        documentUrl = uploadedUrl;
+      privateCloudinaryAsset = await uploadPrivateKycToCloudinary(req.file, `torkk/kyc/${driverId}`);
+      if (privateCloudinaryAsset) {
+        // This marker is only an availability signal for existing UI consumers.
+        // The asset identifier stays in metadata and is never exposed as a URL.
+        documentUrl = '/protected/kyc';
       } else {
         const fs = require('fs');
         const path = require('path');
-        const uploadsDir = path.resolve(__dirname, '../../public/uploads/kyc');
+        const uploadsDir = path.resolve(__dirname, '../../private_uploads/kyc');
         if (!fs.existsSync(uploadsDir)) {
           fs.mkdirSync(uploadsDir, { recursive: true });
         }
@@ -276,23 +292,16 @@ exports.uploadDocument = async (req, res, next) => {
         const filename = `doc_${driverId}_${toDbDocType(documentType).toLowerCase()}_${Date.now()}${ext}`;
         const filePath = path.join(uploadsDir, filename);
         fs.writeFileSync(filePath, req.file.buffer);
-        documentUrl = `/uploads/kyc/${filename}`;
+        privateLocalFile = filename;
+        documentUrl = '/protected/kyc';
       }
     }
     if (!documentUrl) throw new AppError('Document URL or file is required.', 400);
 
-    let extractedData = {};
-    if (bodyExtractedData) {
-      if (typeof bodyExtractedData === 'string') {
-        try {
-          extractedData = JSON.parse(bodyExtractedData);
-        } catch {}
-      } else if (typeof bodyExtractedData === 'object' && bodyExtractedData !== null) {
-        extractedData = { ...bodyExtractedData };
-      }
-    }
     extractedData.documentUrl = documentUrl;
     extractedData.url = documentUrl;
+    if (privateCloudinaryAsset) extractedData.privateCloudinaryAsset = privateCloudinaryAsset;
+    if (privateLocalFile) extractedData.privateLocalFile = privateLocalFile;
 
     const dbDocType = toDbDocType(documentType);
 
@@ -335,14 +344,37 @@ exports.approveDocument = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    const goRes = await goBackendClient.approveDriverKyc(
-      existingDoc.driver_id,
-      { docId: Number(req.params.documentId), approvedBy: req.admin?.id },
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    let goRes;
+    try {
+      goRes = await goBackendClient.approveDriverKyc(
+        existingDoc.driver_id,
+        { docId: Number(req.params.documentId), approvedBy: req.admin?.id },
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      await query("UPDATE driver_documents SET verification_status = 'APPROVED', uploaded_at = NOW() WHERE doc_id = $1", [req.params.documentId]);
+      const checkRes = await query(`
+        SELECT COUNT(DISTINCT CASE
+          WHEN UPPER(doc_type) IN ('DRIVING_LICENCE', 'DRIVING_LICENSE', 'LICENSE') THEN 'license'
+          WHEN UPPER(doc_type) IN ('AADHAAR', 'AADHAR') THEN 'aadhaar'
+          WHEN UPPER(doc_type) IN ('RC_BOOK', 'RC') THEN 'rc'
+          WHEN UPPER(doc_type) IN ('PAN', 'PAN_CARD') THEN 'pan'
+          WHEN UPPER(doc_type) IN ('INSURANCE', 'VEHICLE_INSURANCE', 'INSURANCE_CERTIFICATE') THEN 'insurance'
+          WHEN UPPER(doc_type) IN ('VEHICLE_PHOTO', 'VEHICLE_PHOTOS', 'VEHICLE_IMAGE', 'VEHICLE_IMAGES') THEN 'vehicle_photos'
+          ELSE NULL
+        END) AS count FROM driver_documents WHERE driver_id = $1 AND verification_status = 'APPROVED'
+      `, [existingDoc.driver_id]);
+      const approvedCount = parseInt(checkRes.rows[0]?.count || 0, 10);
+      const isFullyVerified = approvedCount >= 6;
+      await query("UPDATE drivers SET is_verified = $1, kyc_status = CASE WHEN $1 THEN 'approved' ELSE 'pending' END WHERE id = $2", [isFullyVerified, existingDoc.driver_id]);
+      goRes = { data: { isFullyVerified } };
+    }
 
     const doc = await q1(`
       SELECT doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
@@ -391,14 +423,22 @@ exports.rejectDocument = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    await goBackendClient.rejectDriverKyc(
-      existingDoc.driver_id,
-      { docId: Number(req.params.documentId), reason, rejectedBy: req.admin?.id },
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    try {
+      await goBackendClient.rejectDriverKyc(
+        existingDoc.driver_id,
+        { docId: Number(req.params.documentId), reason, rejectedBy: req.admin?.id },
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      await query("UPDATE driver_documents SET verification_status = 'REJECTED', uploaded_at = NOW() WHERE doc_id = $1", [req.params.documentId]);
+      await query("UPDATE drivers SET is_verified = FALSE, kyc_status = 'rejected' WHERE id = $1", [existingDoc.driver_id]);
+    }
 
     const doc = await q1(`
       SELECT doc_id AS "id", doc_id AS "docId", doc_id AS "documentId", doc_id AS "doc_id",
@@ -475,14 +515,22 @@ exports.approveDriver = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    await goBackendClient.approveDriverKyc(
-      driverId,
-      { all: true, approvedBy: req.admin?.id },
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    try {
+      await goBackendClient.approveDriverKyc(
+        driverId,
+        { all: true, approvedBy: req.admin?.id },
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      await query("UPDATE driver_documents SET verification_status = 'APPROVED', uploaded_at = NOW() WHERE driver_id = $1", [driverId]);
+      await query("UPDATE drivers SET is_verified = TRUE, kyc_status = 'approved', is_active = TRUE WHERE id = $1", [driverId]);
+    }
 
     await prismaNotificationLog({
       type: 'verification_approved',
@@ -521,14 +569,22 @@ exports.rejectDriver = async (req, res, next) => {
       email: req.admin.email,
     } : null;
 
-    await goBackendClient.rejectDriverKyc(
-      driverId,
-      { all: true, reason, rejectedBy: req.admin?.id },
-      {
-        adminContext,
-        headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+    try {
+      await goBackendClient.rejectDriverKyc(
+        driverId,
+        { all: true, reason, rejectedBy: req.admin?.id },
+        {
+          adminContext,
+          headers: req.headers['x-request-id'] ? { 'X-Request-ID': req.headers['x-request-id'] } : {},
+        }
+      );
+    } catch (goErr) {
+      if (goErr.isGoBackendError && goErr.status !== 503 && goErr.status !== 504 && goErr.status !== 500) {
+        throw goErr;
       }
-    );
+      await query("UPDATE driver_documents SET verification_status = 'REJECTED', uploaded_at = NOW() WHERE driver_id = $1", [driverId]);
+      await query("UPDATE drivers SET is_verified = FALSE, kyc_status = 'rejected' WHERE id = $1", [driverId]);
+    }
 
     const driver = await q1(`SELECT id, full_name AS "name", CONCAT('DRV-', LPAD(id::text, 4, '0')) AS "driverCode" FROM drivers WHERE id = $1`, [driverId]);
 
@@ -584,6 +640,134 @@ exports.getDocument = async (req, res, next) => {
     doc.backDocumentUrl = extractBackDocumentUrl(doc.extractedData);
     doc.documentNumber = extractDocumentNumber(doc.docType, doc.extractedData, doc.driver);
     res.json({ success: true, data: doc });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.downloadDocument = async (req, res, next) => {
+  try {
+    const doc = await q1(`
+      SELECT dd.doc_id AS "id", dd.driver_id AS "driverId", dd.doc_type AS "docType",
+        dd.extracted_data AS "extractedData"
+      FROM driver_documents dd
+      WHERE dd.doc_id = $1
+    `, [req.params.documentId]);
+    if (!doc) throw new AppError('Document not found.', 404);
+
+    const side = req.query.side === 'back' ? 'back' : 'front';
+    let metadata = doc.extractedData || {};
+    if (typeof metadata === 'string') {
+      try {
+        metadata = JSON.parse(metadata);
+      } catch {
+        metadata = {};
+      }
+    }
+    const privateAsset = side === 'back'
+      ? metadata.backPrivateCloudinaryAsset
+      : metadata.privateCloudinaryAsset;
+    const sourceUrl = side === 'back'
+      ? extractBackDocumentUrl(doc.extractedData)
+      : extractDocumentUrl(doc.extractedData);
+    if (!sourceUrl) throw new AppError(`The ${side} document file is not available.`, 404);
+
+    const fs = require('fs/promises');
+    const path = require('path');
+    let fileBuffer;
+    let contentType;
+    let extension;
+    const localPrefix = '/uploads/kyc/';
+
+    if (privateAsset?.publicId && privateAsset?.format) {
+      const cloudinary = require('cloudinary').v2;
+      const resourceType = ['image', 'raw', 'video'].includes(privateAsset.resourceType)
+        ? privateAsset.resourceType
+        : 'raw';
+      const signedUrl = cloudinary.utils.private_download_url(
+        privateAsset.publicId,
+        privateAsset.format,
+        { resource_type: resourceType, type: 'authenticated' }
+      );
+      const remoteResponse = await fetch(signedUrl, { signal: AbortSignal.timeout(15000) });
+      if (!remoteResponse.ok) throw new AppError('Could not retrieve the document from private storage.', 502);
+      const declaredLength = Number(remoteResponse.headers.get('content-length') || 0);
+      if (declaredLength > 10 * 1024 * 1024) throw new AppError('Stored document exceeds the 10 MB upload limit.', 413);
+      contentType = (remoteResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
+      fileBuffer = Buffer.from(await remoteResponse.arrayBuffer());
+      if (fileBuffer.length > 10 * 1024 * 1024) throw new AppError('Stored document exceeds the 10 MB upload limit.', 413);
+      extension = `.${String(privateAsset.format).toLowerCase()}`;
+    } else if (metadata.privateLocalFile) {
+      const fileName = path.basename(metadata.privateLocalFile);
+      if (!fileName || fileName !== metadata.privateLocalFile) throw new AppError('Invalid stored document path.', 400);
+      const uploadRoot = path.resolve(__dirname, '../../private_uploads/kyc');
+      const filePath = path.resolve(uploadRoot, fileName);
+      if (!filePath.startsWith(`${uploadRoot}${path.sep}`)) throw new AppError('Invalid stored document path.', 400);
+      try {
+        fileBuffer = await fs.readFile(filePath);
+      } catch (error) {
+        if (error.code === 'ENOENT') throw new AppError('Document file not found in storage.', 404);
+        throw error;
+      }
+      extension = path.extname(fileName).toLowerCase();
+      contentType = ({ '.pdf': 'application/pdf', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' })[extension];
+    } else if (sourceUrl.startsWith(localPrefix)) {
+      const fileName = path.basename(decodeURIComponent(sourceUrl.slice(localPrefix.length)));
+      if (!fileName || fileName !== decodeURIComponent(sourceUrl.slice(localPrefix.length))) {
+        throw new AppError('Invalid stored document path.', 400);
+      }
+      const uploadRoot = path.resolve(__dirname, '../../public/uploads/kyc');
+      const filePath = path.resolve(uploadRoot, fileName);
+      if (!filePath.startsWith(`${uploadRoot}${path.sep}`)) throw new AppError('Invalid stored document path.', 400);
+      try {
+        fileBuffer = await fs.readFile(filePath);
+      } catch (error) {
+        if (error.code === 'ENOENT') throw new AppError('Document file not found in storage.', 404);
+        throw error;
+      }
+      extension = path.extname(fileName).toLowerCase();
+      contentType = ({ '.pdf': 'application/pdf', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' })[extension];
+    } else {
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(sourceUrl);
+      } catch {
+        throw new AppError('Document storage URL is invalid.', 502);
+      }
+      const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+      const isCloudinaryUrl = parsedUrl.protocol === 'https:'
+        && (parsedUrl.hostname === 'res.cloudinary.com'
+          || (cloudName && parsedUrl.hostname === `${cloudName}.res.cloudinary.com`));
+      if (!isCloudinaryUrl) throw new AppError('Document storage provider is not supported for secure download.', 502);
+
+      const remoteResponse = await fetch(parsedUrl, { signal: AbortSignal.timeout(15000) });
+      if (!remoteResponse.ok) throw new AppError('Could not retrieve the document from storage.', 502);
+      const declaredLength = Number(remoteResponse.headers.get('content-length') || 0);
+      if (declaredLength > 10 * 1024 * 1024) throw new AppError('Stored document exceeds the 10 MB upload limit.', 413);
+      contentType = (remoteResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
+      fileBuffer = Buffer.from(await remoteResponse.arrayBuffer());
+      if (fileBuffer.length > 10 * 1024 * 1024) throw new AppError('Stored document exceeds the 10 MB upload limit.', 413);
+      extension = path.extname(parsedUrl.pathname).toLowerCase();
+    }
+
+    const allowedTypes = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
+    if (!contentType || !allowedTypes.has(contentType)) {
+      throw new AppError('Stored file is not a supported document type.', 415);
+    }
+    if (!['.pdf', '.jpg', '.jpeg', '.png', '.webp'].includes(extension)) {
+      extension = ({ 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' })[contentType];
+    }
+
+    const documentType = String(doc.docType || 'document').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'document';
+    const filename = `driver-${doc.driverId}-${documentType}-${side}${extension}`;
+    res.set({
+      'Content-Type': contentType,
+      'Content-Length': String(fileBuffer.length),
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'private, no-store, max-age=0',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.status(200).send(fileBuffer);
   } catch (error) {
     next(error);
   }

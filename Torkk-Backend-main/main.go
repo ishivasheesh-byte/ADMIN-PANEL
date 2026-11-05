@@ -1,7 +1,19 @@
+// @title Torkk Backend API
+// @version 1.0
+// @description REST API for Torkk customer, driver, payments, wallet, KYC, and admin operations. Admin routes require Authorization: Bearer <GO_SERVICE_TOKEN> and X-Service-Name: admin-backend.
+// @host localhost:8080
+// @BasePath /
+// @securityDefinitions.apikey AdminServiceAuth
+// @in header
+// @name Authorization
+// @securityDefinitions.apikey AdminServiceName
+// @in header
+// @name X-Service-Name
 package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
@@ -14,6 +26,7 @@ import (
 	"math/rand"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -25,10 +38,12 @@ import (
 	"backend/internal/customer"
 	"backend/internal/database"
 	"backend/internal/driver"
+	"backend/internal/locationnotify"
 	"backend/internal/middleware"
 	"backend/internal/payment"
 	"backend/internal/ride"
 	"backend/internal/server/routes"
+	"backend/internal/support"
 
 	_ "backend/docs"
 
@@ -718,6 +733,7 @@ func main() {
 		_ = godotenv.Load(envFile)
 	}
 	cfg = config.LoadConfig()
+	_ = os.Setenv("JWT_SECRET", cfg.JWTSecret)
 
 	var dbErr error
 	db, dbErr = database.InitPostgres(cfg)
@@ -780,6 +796,8 @@ func main() {
 	)
 
 	rideRepository := ride.NewRepository(db)
+	locationNotifyService := locationnotify.New(db, locationnotify.NewFCMSender(cfg.FCMServerKey), log.Default())
+	go locationNotifyService.RunRetryWorker(context.Background(), 30*time.Second)
 
 	rideService := ride.NewService(
 		rideRepository,
@@ -798,25 +816,32 @@ func main() {
 	)
 
 	routes.Register(routes.Handlers{
-		CheckPhone:          authHandler.CheckPhone,
-		Register:            authHandler.Register,
-		SendOTP:             authHandler.SendOTP,
-		VerifyOTP:           authHandler.VerifyOTP,
-		CoinAccount:         coinHandler.GetAccount,
-		CoinHistory:         coinHandler.GetHistory,
-		CoinRedeem:          coinHandler.Redeem,
-		CoinRewards:         coinHandler.GetRewards,
-		CoinMilestones:      coinHandler.GetMilestones,
-		CoinMissions:        coinHandler.GetDriverMissions,
-		VerifyAadhaar:       authHandler.VerifyAadhaar,
-		EnableBiometric:     authHandler.EnableBiometric,
-		RideEstimate:        rideHandler.Estimate,
-		RideRequest:         rideHandler.RideRequest,
-		RideMatch:           rideHandler.RideMatch,
-		RideStatus:          rideHandler.RideStatus,
-		RideCancel:          rideHandler.CancelRide,
-		RidePayment:         rideHandler.RidePayment,
-		PaymentsCreateOrder: paymentHandler.CreateOrder,
+		UserJWTSecret:         cfg.JWTSecret,
+		InternalAPIKey:        cfg.InternalAPIKey,
+		LocationNotifyMe:      locationNotifyService.RegisterSubscriptionHandler,
+		LocationAreaNotify:    http.HandlerFunc(locationNotifyService.NotifyAreaHandler),
+		PublishedSupportFlows: support.PublishedFlows(db),
+		CheckPhone:            authHandler.CheckPhone,
+		Register:              authHandler.Register,
+		SendOTP:               authHandler.SendOTP,
+		VerifyOTP:             authHandler.VerifyOTP,
+		CoinAccount:           coinHandler.GetAccount,
+		CoinHistory:           coinHandler.GetHistory,
+		CoinRedeem:            coinHandler.Redeem,
+		CoinRewards:           coinHandler.GetRewards,
+		CoinMilestones:        coinHandler.GetMilestones,
+		CoinMissions:          coinHandler.GetDriverMissions,
+		CoinScratchAvailable:  coinHandler.GetAvailableScratchCard,
+		CoinScratchClaim:      coinHandler.ClaimScratchCard,
+		VerifyAadhaar:         authHandler.VerifyAadhaar,
+		EnableBiometric:       authHandler.EnableBiometric,
+		RideEstimate:          rideHandler.Estimate,
+		RideRequest:           rideHandler.RideRequest,
+		RideMatch:             rideHandler.RideMatch,
+		RideStatus:            rideHandler.RideStatus,
+		RideCancel:            rideHandler.CancelRide,
+		RidePayment:           rideHandler.RidePayment,
+		PaymentsCreateOrder:   paymentHandler.CreateOrder,
 		PaymentsVerify: func(w http.ResponseWriter, r *http.Request) {
 			settlePaymentCallback(w, r, coinService)
 		},
@@ -857,10 +882,12 @@ func main() {
 		DriverEarnings:           driverHandler.Earnings,
 		DriverWallet:             driverHandler.Wallet,
 		DriverProfile:            driverHandler.Profile,
+		DriverBankAccount:        driverHandler.SubmitBankAccount,
+		DriverBankDetails:        driverHandler.UpdateBankDetails,
 		DriverRide:               driverHandler.Ride,
 	})
 
-	admin.RegisterInternalRoutes(http.DefaultServeMux, db, cfg.GoServiceToken, "1.0.0-phase2")
+	admin.RegisterInternalRoutes(http.DefaultServeMux, db, cfg.GoServiceToken, "1.0.0-phase2", coinService)
 	log.Printf("Internal Admin APIs mounted at /internal/v1/admin/* | Service Token configured: %t", cfg.GoServiceToken != "")
 
 	log.Printf("Torkk Go Backend running on port %s...", cfg.Port)

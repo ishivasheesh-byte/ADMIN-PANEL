@@ -33,6 +33,14 @@ router.post('/topup', authorizePermission('wallet.topup'), [
   validate,
 ], driverWalletController.topUp);
 
+router.post('/penalty', authorizePermission('wallet.withdraw'), [
+  body('driverId').notEmpty(),
+  body('amount').isFloat({ min: 1 }),
+  body('description').optional().trim(),
+  body('method').optional().trim(),
+  validate,
+], driverWalletController.penalty);
+
 router.post('/withdraw', authorizePermission('wallet.withdraw'), [
   body('driverId').notEmpty(),
   body('amount').isFloat({ min: 1 }),

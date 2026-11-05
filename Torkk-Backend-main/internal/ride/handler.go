@@ -44,15 +44,10 @@ func (h *Handler) Estimate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	distKm, fare := h.service.Estimate(req)
+	estimate := h.service.EstimateDetailed(req)
 
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":      "success",
-		"distance_km": distKm,
-		"fare":        fare,
-		"vehicle":     req.Vehicle,
-	})
+	_ = json.NewEncoder(w).Encode(estimate)
 }
 
 // RideRequest creates a new ride request.
@@ -85,10 +80,12 @@ func (h *Handler) RideRequest(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":     "success",
-		"ride_id":    result.RideID,
-		"pickup_otp": result.PickupOTP,
-		"message":    "Ride requested successfully",
+		"status":      "success",
+		"ride_id":     result.RideID,
+		"pickup_otp":  result.PickupOTP,
+		"fare":        result.Fare,
+		"distance_km": result.DistanceKm,
+		"message":     "Ride requested successfully",
 	})
 }
 

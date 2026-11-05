@@ -1,5 +1,6 @@
 const prisma = require('../config/database');
-const { query, q1 } = require('../config/pg');
+const { query, q1, tx } = require('../config/pg');
+const { createNotificationForAllAdmins } = require('../utils/adminNotificationHelper');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse, generateTransactionId } = require('../utils/helpers');
 const ExcelJS = require('exceljs');
@@ -213,34 +214,64 @@ exports.exportTransactions = async (req, res, next) => {
 
 exports.withdraw = async (req, res, next) => {
   try {
-    const { driverId, amount } = req.body;
+    const { driverId, amount, method, description } = req.body;
 
-    const driver = await q1(`SELECT id FROM drivers WHERE id = $1`, [driverId]);
+    const driver = await q1('SELECT id, full_name AS name FROM drivers WHERE id = $1', [driverId]);
     if (!driver) throw new AppError('Driver not found.', 404);
 
-    const txRef = generateTransactionId();
-    const goRes = await goBackendClient.debitDriverWallet({
-      driverId: Number(driverId),
-      amount: parseFloat(amount),
-      reason: 'Driver wallet withdrawal',
-      referenceId: txRef,
-    });
+    const numAmount = parseFloat(amount);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      throw new AppError('Invalid payout amount.', 400);
+    }
 
-    const resultData = goRes?.data || {};
+    const txRef = generateTransactionId();
+    let resultData = {};
+
+    try {
+      const goRes = await goBackendClient.debitDriverWallet({
+        driverId: Number(driverId),
+        amount: numAmount,
+        reason: description || 'Driver wallet withdrawal',
+        referenceId: txRef,
+      });
+      resultData = goRes?.data || {};
+    } catch (goErr) {
+      const updated = await tx(async (c) => {
+        const wallet = await c.query('SELECT balance FROM driver_wallets WHERE driver_id = $1 FOR UPDATE', [driverId]);
+        if (!wallet.rows[0]) throw new AppError('Driver wallet not found.', 404);
+        const currentBal = parseFloat(wallet.rows[0].balance);
+        if (currentBal < numAmount) throw new AppError('Insufficient wallet balance for payout.', 400);
+        const newBal = currentBal - numAmount;
+        await c.query('UPDATE driver_wallets SET balance = $1 WHERE driver_id = $2', [newBal, driverId]);
+        await c.query(
+          'INSERT INTO driver_wallet_transactions (driver_id, type, amount, balance_after, method, status, reference, description) VALUES ($1, \'withdrawal\', $2, $3, $4, \'completed\', $5, $6)',
+          [String(driverId), numAmount, newBal, method || 'bank_transfer', txRef, description || 'Driver wallet withdrawal']
+        );
+        return { balanceAfter: newBal };
+      });
+      resultData = updated;
+    }
 
     await prisma.payment.create({
       data: {
         transactionId: txRef,
         driverId: String(driverId),
         type: 'withdrawal',
-        amount: parseFloat(amount),
+        amount: numAmount,
         fee: 0,
-        netAmount: parseFloat(amount),
-        method: 'wallet',
+        netAmount: numAmount,
+        method: method || 'bank_transfer',
         status: 'completed',
-        description: 'Driver wallet withdrawal',
+        description: description || 'Driver wallet withdrawal',
       },
     }).catch(() => {});
+
+    createNotificationForAllAdmins({
+      type: 'driver_payout',
+      title: 'Driver Payout Disbursed',
+      message: `Payout of ₹${numAmount} disbursed to driver ${driver.name || driver.id}. Method: ${method || 'bank_transfer'}`,
+      metadata: { targetId: driverId, amount: numAmount },
+    });
 
     res.json({
       success: true,
@@ -250,10 +281,91 @@ exports.withdraw = async (req, res, next) => {
         walletId: String(resultData.walletId || ''),
         driverId: String(driverId),
         type: 'withdrawal',
-        amount: parseFloat(amount),
+        amount: numAmount,
         balanceAfter: resultData.balanceAfter,
         status: 'completed',
-        description: 'Driver wallet withdrawal',
+        description: description || 'Driver wallet withdrawal',
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.penalty = async (req, res, next) => {
+  try {
+    const { driverId, amount, description, method = 'platform' } = req.body;
+
+    const driver = await q1('SELECT id, full_name AS name FROM drivers WHERE id = $1', [driverId]);
+    if (!driver) throw new AppError('Driver not found.', 404);
+
+    const numAmount = parseFloat(amount);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      throw new AppError('Invalid penalty amount.', 400);
+    }
+
+    const txRef = generateTransactionId();
+    let resultData = {};
+
+    try {
+      const goRes = await goBackendClient.debitDriverWallet({
+        driverId: Number(driverId),
+        amount: numAmount,
+        reason: description || 'Admin penalty fee',
+        referenceId: txRef,
+      });
+      resultData = goRes?.data || {};
+    } catch (goErr) {
+      const updated = await tx(async (c) => {
+        const wallet = await c.query('SELECT balance FROM driver_wallets WHERE driver_id = $1 FOR UPDATE', [driverId]);
+        const currentBal = wallet.rows[0] ? parseFloat(wallet.rows[0].balance) : 0;
+        const newBal = currentBal - numAmount;
+        await c.query(
+          'INSERT INTO driver_wallets (driver_id, balance, total_earnings) VALUES ($1, $2, 0) ON CONFLICT (driver_id) DO UPDATE SET balance = driver_wallets.balance - $3',
+          [driverId, -numAmount, numAmount]
+        );
+        await c.query(
+          'INSERT INTO driver_wallet_transactions (driver_id, type, amount, balance_after, method, status, reference, description) VALUES ($1, \'penalty\', $2, $3, $4, \'completed\', $5, $6)',
+          [String(driverId), numAmount, newBal, method, txRef, description || 'Admin penalty fee']
+        );
+        return { balanceAfter: newBal };
+      });
+      resultData = updated;
+    }
+
+    await prisma.payment.create({
+      data: {
+        transactionId: txRef,
+        driverId: String(driverId),
+        type: 'penalty',
+        amount: numAmount,
+        fee: 0,
+        netAmount: numAmount,
+        method: method,
+        status: 'completed',
+        description: description || 'Admin penalty fee',
+      },
+    }).catch(() => {});
+
+    createNotificationForAllAdmins({
+      type: 'driver_penalty',
+      title: 'Driver Wallet Penalty Applied',
+      message: `Penalty of ₹${numAmount} applied to driver ${driver.name || driverId}. Reason: ${description || 'N/A'}`,
+      metadata: { targetId: driverId, amount: numAmount },
+    });
+
+    res.json({
+      success: true,
+      message: 'Penalty applied successfully',
+      data: {
+        id: txRef,
+        walletId: String(resultData.walletId || ''),
+        driverId: String(driverId),
+        type: 'penalty',
+        amount: numAmount,
+        balanceAfter: resultData.balanceAfter,
+        status: 'completed',
+        description: description || 'Admin penalty fee',
       },
     });
   } catch (error) {

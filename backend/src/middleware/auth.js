@@ -44,7 +44,7 @@ const authenticate = async (req, res, next) => {
     const admin = await prisma.admin.findUnique({
       where: { id: decoded.id },
       select: {
-        id: true, email: true, name: true, phone: true, avatarUrl: true, isActive: true,
+        id: true, email: true, name: true, phone: true, avatarUrl: true, isActive: true, authVersion: true,
         role: {
           select: {
             name: true,
@@ -58,6 +58,10 @@ const authenticate = async (req, res, next) => {
 
     if (!admin || !admin.isActive) {
       return res.status(401).json({ success: false, message: 'Account not found or disabled.' });
+    }
+
+    if ((decoded.authVersion ?? 0) !== (admin.authVersion ?? 0)) {
+      return res.status(401).json({ success: false, message: 'Session has been revoked. Please sign in again.' });
     }
 
     const permissions = admin.role.rolePermissions.map((rp) => rp.permission.name);
@@ -141,7 +145,7 @@ const generateTokens = (admin, permissions = []) => {
   const refreshJti = crypto.randomUUID();
 
   const accessToken = jwt.sign(
-    { id: admin.id, email: admin.email, name: admin.name, role: admin.role || admin.roleId, permissions, jti: accessJti },
+    { id: admin.id, email: admin.email, name: admin.name, role: admin.role || admin.roleId, permissions, authVersion: admin.authVersion ?? 0, jti: accessJti },
     process.env.JWT_SECRET,
     {
       expiresIn: process.env.JWT_EXPIRES_IN || '15m',
@@ -151,7 +155,7 @@ const generateTokens = (admin, permissions = []) => {
   );
 
   const refreshToken = jwt.sign(
-    { id: admin.id, jti: refreshJti },
+    { id: admin.id, authVersion: admin.authVersion ?? 0, jti: refreshJti },
     process.env.JWT_REFRESH_SECRET,
     {
       expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',

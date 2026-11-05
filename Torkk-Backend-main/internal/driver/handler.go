@@ -2,6 +2,12 @@ package driver
 
 import (
 	"backend/internal/coin"
+	"backend/internal/middleware"
+	"backend/internal/usertoken"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -85,7 +92,9 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Name:     strings.TrimSpace(req.Name),
 		Gender:   strings.TrimSpace(req.Gender),
 		Email:    strings.TrimSpace(req.Email),
+		DOB:      strings.TrimSpace(req.DOB),
 		Aadhaar:  strings.TrimSpace(req.AadhaarNumber),
+		PAN:      strings.TrimSpace(req.PANNumber),
 		DlNumber: strings.TrimSpace(req.DLNumber),
 		RcNumber: strings.TrimSpace(req.RCNumber),
 	}
@@ -101,10 +110,23 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	coins := 0
 	if h.rewardEngine != nil && driverID > 0 {
 		if err := h.rewardEngine.ProcessDriverVerified(phone); err != nil {
-			log.Printf("driver reward error: %v", err)
+			log.Printf("driver welcome coin error: %v", err)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Driver registration saved, but welcome coins could not be credited. Please retry."})
+			return
 		}
+		account, _, err := h.rewardEngine.GetAccountByPhone(coin.UserTypeDriver, phone)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Driver registration saved, but coin balance could not be loaded. Please retry."})
+			return
+		}
+		coins = account.Balance
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -113,6 +135,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		"status":    "success",
 		"message":   "driver registered successfully",
 		"driver_id": driverID,
+		"coins":     coins,
 	})
 }
 
@@ -427,15 +450,198 @@ func (h *Handler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
+	coins := 0
+	if h.rewardEngine != nil {
+		if err := h.rewardEngine.ProcessDriverVerified(phone); err != nil {
+			http.Error(w, "OTP verified, but welcome coins could not be credited. Please retry.", http.StatusServiceUnavailable)
+			return
+		}
+		account, _, err := h.rewardEngine.GetAccountByPhone(coin.UserTypeDriver, phone)
+		if err != nil {
+			http.Error(w, "OTP verified, but coin balance could not be loaded. Please retry.", http.StatusServiceUnavailable)
+			return
+		}
+		coins = account.Balance
+	}
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < 32 {
+		jwtSecret = "torkk-development-user-token-secret-32"
+	}
+	token, err := usertoken.Sign(jwtSecret, usertoken.Claims{UserID: result.DriverID, UserType: "driver", Phone: phone})
+	if err != nil {
+		http.Error(w, "unable to issue access token", http.StatusServiceUnavailable)
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"status":      "success",
 		"driver_id":   result.DriverID,
+		"token":       token,
 		"is_existing": result.IsExisting,
 		"name":        result.Name,
 		"email":       result.Email,
 		"gender":      result.Gender,
+		"coins":       coins,
+	})
+}
+
+// SubmitBankAccount accepts a driver payout account after re-verifying a fresh phone OTP.
+func (h *Handler) SubmitBankAccount(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req BankAccountSubmissionRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		http.Error(w, "invalid request payload", http.StatusBadRequest)
+		return
+	}
+
+	req.Phone = h.cleanPhone(req.Phone)
+	req.OTP = strings.TrimSpace(req.OTP)
+	if req.Phone == "" || req.OTP == "" {
+		http.Error(w, "phone and a fresh OTP are required", http.StatusBadRequest)
+		return
+	}
+	if err := normalizeAndValidateBankAccount(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ciphertext, iv, authTag, status, err := encryptBankAccountNumber(req.AccountNumber)
+	if err != nil {
+		http.Error(w, err.Error(), status)
+		return
+	}
+
+	driverID, err := h.service.SaveBankAccount(req.Phone, req.OTP, req, ciphertext, iv, authTag)
+	if err != nil {
+		if strings.Contains(err.Error(), "OTP") {
+			http.Error(w, "invalid or expired OTP", http.StatusUnauthorized)
+			return
+		}
+		if strings.Contains(err.Error(), "driver not found") {
+			http.Error(w, "driver not found", http.StatusNotFound)
+			return
+		}
+		log.Printf("driver bank account submission failed for driver %d: %v", driverID, err)
+		http.Error(w, "failed to save bank account details", http.StatusInternalServerError)
+		return
+	}
+
+	writeBankAccountResponse(w, driverID, req)
+}
+
+// UpdateBankDetails accepts POST or PUT from an authenticated driver session.
+func (h *Handler) UpdateBankDetails(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut && r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	claims, ok := middleware.UserClaimsFromContext(r.Context())
+	if !ok {
+		http.Error(w, "a valid bearer token is required", http.StatusUnauthorized)
+		return
+	}
+	if claims.UserType != "driver" {
+		http.Error(w, "driver account required", http.StatusForbidden)
+		return
+	}
+	var req BankAccountSubmissionRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		http.Error(w, "invalid request payload", http.StatusBadRequest)
+		return
+	}
+	if err := normalizeAndValidateBankAccount(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ciphertext, iv, authTag, status, err := encryptBankAccountNumber(req.AccountNumber)
+	if err != nil {
+		http.Error(w, err.Error(), status)
+		return
+	}
+	if err := h.service.SaveBankAccountForDriver(claims.UserID, req, ciphertext, iv, authTag); err != nil {
+		if strings.Contains(err.Error(), "driver not found") {
+			http.Error(w, "driver not found", http.StatusNotFound)
+			return
+		}
+		log.Printf("driver bank details update failed for driver %d: %v", claims.UserID, err)
+		http.Error(w, "failed to save bank details", http.StatusInternalServerError)
+		return
+	}
+	writeBankAccountResponse(w, claims.UserID, req)
+}
+
+func normalizeAndValidateBankAccount(req *BankAccountSubmissionRequest) error {
+	req.AccountHolderName = strings.TrimSpace(req.AccountHolderName)
+	req.AccountNumber = strings.TrimSpace(req.AccountNumber)
+	req.BankName = strings.TrimSpace(req.BankName)
+	req.BranchName = strings.TrimSpace(req.BranchName)
+	req.IFSCCode = strings.ToUpper(strings.TrimSpace(req.IFSCCode))
+	req.AccountType = strings.ToLower(strings.TrimSpace(req.AccountType))
+	if req.AccountHolderName == "" || len(req.AccountHolderName) > 150 {
+		return fmt.Errorf("account_holder_name must be between 1 and 150 characters")
+	}
+	if !regexp.MustCompile(`^\d{8,20}$`).MatchString(req.AccountNumber) {
+		return fmt.Errorf("account_number must contain 8 to 20 digits")
+	}
+	if !regexp.MustCompile(`^[A-Z]{4}0[A-Z0-9]{6}$`).MatchString(req.IFSCCode) {
+		return fmt.Errorf("ifsc_code is invalid")
+	}
+	if req.BankName != "" && len(req.BankName) > 150 {
+		return fmt.Errorf("bank_name must be at most 150 characters")
+	}
+	if req.BranchName != "" && len(req.BranchName) > 150 {
+		return fmt.Errorf("branch_name must be at most 150 characters")
+	}
+	if req.AccountType != "" && req.AccountType != "savings" && req.AccountType != "current" && req.AccountType != "salary" && req.AccountType != "other" {
+		return fmt.Errorf("account_type must be savings, current, salary, or other")
+	}
+	return nil
+}
+
+func encryptBankAccountNumber(accountNumber string) (ciphertext, iv, authTag string, status int, err error) {
+	key, err := hex.DecodeString(strings.TrimSpace(os.Getenv("BANK_ACCOUNT_ENCRYPTION_KEY")))
+	if err != nil || len(key) != 32 {
+		return "", "", "", http.StatusServiceUnavailable, fmt.Errorf("bank account submission is unavailable: encryption key is not configured")
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return "", "", "", http.StatusServiceUnavailable, fmt.Errorf("bank account encryption unavailable")
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", "", "", http.StatusServiceUnavailable, fmt.Errorf("bank account encryption unavailable")
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", "", "", http.StatusInternalServerError, fmt.Errorf("bank account encryption unavailable")
+	}
+	sealed := gcm.Seal(nil, nonce, []byte(accountNumber), nil)
+	tagSize := gcm.Overhead()
+	return hex.EncodeToString(sealed[:len(sealed)-tagSize]), hex.EncodeToString(nonce), hex.EncodeToString(sealed[len(sealed)-tagSize:]), http.StatusOK, nil
+}
+
+func writeBankAccountResponse(w http.ResponseWriter, driverID int, req BankAccountSubmissionRequest) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"status":                "success",
+		"message":               "Bank account details received and queued for verification.",
+		"driver_id":             driverID,
+		"account_holder_name":   req.AccountHolderName,
+		"bank_name":             req.BankName,
+		"branch_name":           req.BranchName,
+		"account_number_masked": "•••• " + req.AccountNumber[len(req.AccountNumber)-4:],
+		"ifsc_code":             req.IFSCCode,
+		"account_type":          req.AccountType,
+		"verification_status":   "pending",
 	})
 }
 

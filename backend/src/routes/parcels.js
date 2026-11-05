@@ -143,7 +143,7 @@ router.post('/:id/reassign', authorizePermission('parcels.assign'), [
   validate,
 ], parcelController.reassignDriver);
 
-router.post('/:id/assignment-response', [
+router.post('/:id/assignment-response', authorizePermission('parcels.assign'), [
   param('id').isInt({ min: 1 }),
   body('driverId').isInt({ min: 1 }),
   body('decision').isIn(['accepted', 'rejected']),
@@ -159,7 +159,7 @@ router.post('/:id/status', authorizePermission('parcels.update'), [
   validate,
 ], parcelController.changeStatus);
 
-router.post('/:id/verify-pickup', [
+router.post('/:id/verify-pickup', authorizePermission('parcels.update'), [
   param('id').isInt({ min: 1 }),
   body('otp').isString().isLength({ min: 6, max: 6 }).withMessage('OTP must be exactly 6 digits'),
   body('latitude').optional().isFloat({ min: -90, max: 90 }),
@@ -167,7 +167,7 @@ router.post('/:id/verify-pickup', [
   validate,
 ], parcelController.verifyPickup);
 
-router.post('/:id/verify-delivery', [
+router.post('/:id/verify-delivery', authorizePermission('parcels.update'), [
   param('id').isInt({ min: 1 }),
   body('otp').isString().isLength({ min: 6, max: 6 }).withMessage('OTP must be exactly 6 digits'),
   body('latitude').optional().isFloat({ min: -90, max: 90 }),
@@ -175,7 +175,7 @@ router.post('/:id/verify-delivery', [
   validate,
 ], parcelController.verifyDelivery);
 
-router.post('/:id/proofs', [
+router.post('/:id/proofs', authorizePermission('parcels.update'), [
   upload.single('file'),
   param('id').isInt({ min: 1 }),
   body('proofType').isIn(['otp', 'signature', 'photo', 'receiver_confirmation']),

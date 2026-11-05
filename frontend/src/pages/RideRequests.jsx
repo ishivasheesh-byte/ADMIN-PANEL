@@ -10,6 +10,7 @@ import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { formatTime } from '../lib/formatDate'
+import { formatCurrency } from '../lib/formatCurrency'
 
 function timeAgo(dateString) {
   if (!dateString) return '—'
@@ -28,10 +29,6 @@ function formatDuration(seconds) {
   const m = Math.floor(seconds / 60)
   const s = seconds % 60
   return s > 0 ? `${m}m ${s}s` : `${m}m`
-}
-
-function formatCurrency(amount) {
-  return `₹${Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
 }
 
 function getInitials(name) {
@@ -248,7 +245,7 @@ export default function RideRequests() {
   ]
 
   return (
-    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* Header */}
       <PageHeader
         title="Ride Requests Queue"

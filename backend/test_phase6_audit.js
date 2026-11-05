@@ -119,10 +119,10 @@ async function runPhase6Tests() {
 
   // 13. Live HTTP call to Driver Wallet credit endpoint (validation)
   try {
-    await goBackendClient.creditDriverWallet('999999', { amount: 100, description: 'Audit test' });
-    report('Driver wallet credit endpoint error handling', true, 'Handled without network error');
+    const res = await goBackendClient.creditDriverWallet({ driverId: 999999, amount: 100, reason: 'Audit test' });
+    report('Driver wallet credit rejects unknown driver', res.status === 404, `Unexpected success status=${res.status}`);
   } catch (err) {
-    report('Driver wallet credit endpoint error handling', err.status === 404 || err.status === 400, `Normalized error code=${err.code}, status=${err.status}`);
+    report('Driver wallet credit rejects unknown driver', err.status === 404 && err.code === 'DRIVER_NOT_FOUND', `Normalized error code=${err.code}, status=${err.status}`);
   }
 
   console.log('\n----------------------------------------------------');

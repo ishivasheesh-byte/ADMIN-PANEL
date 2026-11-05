@@ -9,6 +9,9 @@ import { PageSkeleton } from '../components/LoadingSkeleton'
 import { useSocket } from '../contexts/SocketContext'
 import api from '../lib/api'
 import { formatTime, getStoredTimeFormat } from '../lib/formatDate'
+import { formatCurrency } from '../lib/formatCurrency'
+import DashboardActivityPanels from './DashboardActivityPanels'
+import DashboardInfoModal from './DashboardInfoModal'
 
 function getInitials(name) {
   return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2) : '—'
@@ -98,7 +101,7 @@ export default function Dashboard() {
 
   if (error) {
     return (
-      <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 py-10 max-w-[1800px] mx-auto flex items-center justify-center min-h-[60vh]">
+      <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 py-10 max-w-[1800px] mx-auto flex items-center justify-center min-h-[60vh]">
         <div className="app-card max-w-md w-full p-8 text-center space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-600 flex items-center justify-center mx-auto">
             <Icon name="cloud_off" size={28} />
@@ -200,7 +203,7 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-[1720px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       <PageHeader
         title="Operations Dashboard"
         description="Real-time overview of logistics, drivers, and system performance."
@@ -270,8 +273,8 @@ export default function Dashboard() {
 
         <StatCard
           label="TODAY'S REVENUE"
-          value={`₹${Number(kpis.todayRevenue ?? 0).toLocaleString('en-IN')}`}
-          sub={`Platform Commission: ₹${Number(kpis.commissionToday ?? 0).toLocaleString('en-IN')}`}
+          value={formatCurrency(kpis.todayRevenue)}
+          sub={`Platform Commission: ${formatCurrency(kpis.commissionToday)}`}
           icon="payments"
           iconBg="bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400"
           live={true}
@@ -875,224 +878,17 @@ export default function Dashboard() {
             </div>
           </section>
 
-          {/* 2. Recent Activity Card */}
-          <section className="app-card p-5 overflow-hidden">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Recent Activity
-              </h3>
-              <button
-                type="button"
-                onClick={() => navigate('/activity-logs')}
-                className="text-xs font-semibold text-primary hover:underline"
-              >
-                View All
-              </button>
-            </div>
-
-            <div className="pt-2 space-y-3.5">
-              {groupedActivity.slice(0, 4).length ? groupedActivity.slice(0, 4).map((act) => {
-                const category = CATEGORY_BADGES[act.type] || CATEGORY_BADGES.system
-                const activityIcon = {
-                  verification: 'verified_user', kyc: 'verified_user', ticket: 'support_agent',
-                  ride: 'local_taxi', admin: 'admin_panel_settings', payment: 'payments',
-                  finance: 'payments', safety: 'shield', sos: 'emergency', system: 'history',
-                }[act.type] || 'history'
-                return (
-                  <div key={act.key} className="flex items-start gap-3 text-xs">
-                    <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 border ${category.tone}`}>
-                      <Icon name={activityIcon} size={15} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold text-slate-900 dark:text-white leading-tight">{act.text}</p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {act.count > 1 ? `Repeated ${act.count} times · ` : ''}{category.label}
-                      </p>
-                    </div>
-                    <span className="text-[10px] text-slate-400 tabular-nums shrink-0 mt-0.5">{timeAgo(act.latestDate)}</span>
-                  </div>
-                )
-              }) : <EmptyState compact icon="history" title="No recent activity" description="New admin and operational events will appear here." />}
-            </div>
-          </section>
-
-          {/* 3. Audit Trail Card */}
-          <section className="app-card p-5 overflow-hidden">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                Audit Trail
-              </h3>
-              <button
-                type="button"
-                onClick={() => navigate('/activity-logs')}
-                className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-              >
-                <span>View Logs</span>
-                <Icon name="open_in_new" size={13} />
-              </button>
-            </div>
-
-            <div className="pt-2 space-y-3">
-              {groupedActivity.slice(0, 7).length ? groupedActivity.slice(0, 7).map((trail) => (
-                <div key={trail.key} className="flex items-start gap-2.5 text-xs">
-                  <span title={trail.admin || 'System'} className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-mono text-[9px] font-bold uppercase tracking-wider shrink-0 mt-0.5 max-w-20 truncate">
-                    {trail.admin || 'SYSTEM'}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-900 dark:text-white leading-tight">{trail.text || 'Activity recorded'}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{trail.type || 'System'}</p>
-                  </div>
-                  <span className="text-[10px] text-slate-400 tabular-nums shrink-0 mt-0.5">{timeAgo(trail.latestDate)}</span>
-                </div>
-              )) : <EmptyState compact icon="history" title="No audit events" description="Recorded admin activity will appear here." />}
-            </div>
-
-            <div className="pt-3 mt-2 border-t border-slate-100 dark:border-slate-800 text-center">
-              <button
-                type="button"
-                onClick={() => navigate('/activity-logs')}
-                className="text-xs font-semibold text-primary hover:underline flex items-center justify-center gap-1 w-full"
-              >
-                <span>View full audit trail</span>
-                <Icon name="chevron_right" size={14} />
-              </button>
-            </div>
-          </section>
+          <DashboardActivityPanels groupedActivity={groupedActivity} timeAgo={timeAgo} categoryBadges={CATEGORY_BADGES} />
         </div>
       </div>
 
-      {/* ── Carbon Offset Formula Modal ── */}
-      {activeInfoModal === 'carbon' && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-                  <Icon name="eco" size={20} />
-                </div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-base">Carbon Offset Calculation Formula</h3>
-              </div>
-              <button
-                onClick={() => setActiveInfoModal(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-on-surface hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Icon name="close" size={20} />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 font-mono text-[12px] space-y-1">
-                <p className="font-bold text-slate-900 dark:text-white">Formula:</p>
-                <p className="text-emerald-600 dark:text-emerald-400">
-                  CO₂ Offset (kg) = Trip Distance (km) × (120g ICE Baseline / 1,000)
-                </p>
-              </div>
-
-              <div className="space-y-1.5">
-                <p className="font-bold text-slate-900 dark:text-white">Data Sources & Parameters:</p>
-                <ul className="list-disc pl-4 space-y-1 text-[11.5px]">
-                  <li><strong className="text-slate-900 dark:text-white">Baseline:</strong> 120 grams CO₂ per km (Standard Indian urban ICE baseline).</li>
-                  <li><strong className="text-slate-900 dark:text-white">Verified Completed Trips:</strong> {Number(ce.totalCompletedTrips ?? 0)} trips ({Number(ce.totalCompletedDistanceKm ?? 0).toFixed(1)} km recorded).</li>
-                  <li><strong className="text-slate-900 dark:text-white">Telemetry Status:</strong> Categorized by vehicle category (Auto, Bike, Cab). Dedicated EV tags in pilot rollout.</li>
-                </ul>
-              </div>
-
-              <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-800 dark:text-blue-300 text-[11px]">
-                <strong className="font-bold block">Compliance Note:</strong>
-                Actual EV tailpipe savings are only reported when dedicated EV vehicles are verified. Full fleet electrification potential is shown separately as an estimated target.
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                onClick={() => setActiveInfoModal(null)}
-                className="app-btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
-              >
-                Close Breakdown
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── Women Safety Policy Modal ── */}
-      {activeInfoModal === 'safety' && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-surface border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
-                  <Icon name="shield" size={20} />
-                </div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-base">Women Safety Architecture</h3>
-              </div>
-              <button
-                onClick={() => setActiveInfoModal(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-on-surface hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <Icon name="close" size={20} />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              <p>
-                Torkk enforces a strict data classification model to ensure operational safety metrics are truthful and verifiable:
-              </p>
-
-              <div className="space-y-2">
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                  <div className="flex items-center justify-between">
-                    <strong className="text-slate-900 dark:text-white">1. Driver Fleet (Actual)</strong>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600">Verified</span>
-                  </div>
-                  <p className="text-[11.5px] mt-0.5 text-slate-500">
-                    {ws.femaleDriversTotal ?? 0} registered female driver partners verified with KYC & background checks.
-                  </p>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                  <div className="flex items-center justify-between">
-                    <strong className="text-slate-900 dark:text-white">2. Dispatch Operations (Actual + Policy)</strong>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-600">Supported</span>
-                  </div>
-                  <p className="text-[11.5px] mt-0.5 text-slate-500">
-                    Manual administrative reassignment allows dispatchers to assign female drivers to female passengers. The dispatch console prevents assigning female drivers to non-female passengers.
-                  </p>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                  <div className="flex items-center justify-between">
-                    <strong className="text-slate-900 dark:text-white">3. Automated Matching (Planned)</strong>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-600">Roadmap</span>
-                  </div>
-                  <p className="text-[11.5px] mt-0.5 text-slate-500">
-                    An algorithmic gender-matching dispatch rule is scheduled for Phase 2 once the female driver fleet reaches critical density in active operational zones.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-2 flex items-center justify-between">
-              <button
-                onClick={() => {
-                  setActiveInfoModal(null)
-                  navigate('/drivers')
-                }}
-                className="text-primary text-sm font-bold hover:underline flex items-center gap-1"
-              >
-                <span>View Driver Fleet</span>
-                <Icon name="arrow_forward" size={16} />
-              </button>
-              <button
-                onClick={() => setActiveInfoModal(null)}
-                className="app-btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DashboardInfoModal
+        type={activeInfoModal}
+        carbonEmission={ce}
+        womenSafety={ws}
+        onClose={() => setActiveInfoModal(null)}
+        onViewDrivers={() => navigate('/drivers')}
+      />
     </main>
   )
 }

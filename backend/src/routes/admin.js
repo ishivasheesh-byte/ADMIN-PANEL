@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { body } = require('express-validator');
+const { body, param } = require('express-validator');
 const adminController = require('../controllers/adminController');
 const { authenticate, authorizePermission } = require('../middleware/auth');
 const validate = require('../middleware/validate');
@@ -23,7 +23,12 @@ router.post('/admins/:id/reset-password', authorizePermission('admins.update'), 
 ], adminController.resetPassword);
 
 router.get('/roles', authorizePermission('roles.read'), adminController.getRoles);
-router.put('/roles/:id/permissions', authorizePermission('roles.manage'), adminController.updateRolePermissions);
+router.put('/roles/:id/permissions', authorizePermission('roles.manage'), [
+  param('id').notEmpty(),
+  body('permissionIds').isArray().withMessage('permissionIds must be an array'),
+  body('permissionIds.*').isString().trim().notEmpty(),
+  validate,
+], adminController.updateRolePermissions);
 router.get('/permissions', authorizePermission('roles.read'), adminController.getPermissions);
 
 router.get('/logs', authorizePermission('logs.read'), adminController.getActivityLogs);

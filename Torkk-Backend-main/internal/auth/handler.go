@@ -118,16 +118,48 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	coins := 0
+	userID := 0
+	phone := h.processor.NormalizePhone(req.Phone)
 	if h.coinService != nil {
-		go func(phone string) {
-			_ = h.coinService.ProcessProfileCompleted(phone)
-		}(req.Phone)
+		if err := h.coinService.ProcessProfileCompleted(phone); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			json.NewEncoder(w).Encode(map[string]interface{}{
+				"status": "error", "message": "Registration saved, but welcome coins could not be credited. Please retry.",
+			})
+			return
+		}
+		account, _, err := h.coinService.GetAccountByPhone(coin.UserTypeCustomer, phone)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Registration saved, but the coin balance could not be loaded. Please retry."})
+			return
+		}
+		coins = account.Balance
+		userID = account.UserID
+	}
+	token, err := h.processor.IssueToken(phone, coin.UserTypeCustomer)
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Registration completed, but access token could not be issued."})
+		return
+	}
+	if userID == 0 {
+		userID, err = h.processor.GetUserIDByPhone(phone)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "Registration completed, but user details could not be loaded."})
+			return
+		}
 	}
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":  "ok",
+		"status":  "success",
 		"message": "Registration completed",
+		"coins":   coins,
+		"token":   token,
+		"user":    map[string]interface{}{"id": userID, "phone": phone, "coins": coins},
 	})
 }
 
@@ -225,16 +257,49 @@ func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	coins := 0
+	userID := 0
+	phone := h.processor.NormalizePhone(req.Phone)
+	if h.coinService != nil {
+		if !resp.IsExisting {
+			if err := h.coinService.ProcessProfileCompleted(phone); err != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				json.NewEncoder(w).Encode(map[string]interface{}{
+					"status": "error", "message": "OTP verified, but welcome coins could not be credited. Please retry.",
+				})
+				return
+			}
+		}
+		account, _, err := h.coinService.GetAccountByPhone(coin.UserTypeCustomer, phone)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "OTP verified, but the coin balance could not be loaded. Please retry."})
+			return
+		}
+		coins = account.Balance
+		userID = account.UserID
+	}
+	if userID == 0 {
+		var err error
+		userID, err = h.processor.GetUserIDByPhone(phone)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			json.NewEncoder(w).Encode(map[string]interface{}{"status": "error", "message": "OTP verified, but user details could not be loaded."})
+			return
+		}
+	}
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"status":            "ok",
-		"message":           "OTP verified successfully",
-		"token":             resp.Token,
-		"is_existing_user":  resp.IsExisting,
-		"name":              resp.Name,
-		"email":             resp.Email,
-		"gender":            resp.Gender,
+		"status":           "success",
+		"message":          "OTP verified successfully",
+		"token":            resp.Token,
+		"is_existing_user": resp.IsExisting,
+		"name":             resp.Name,
+		"email":            resp.Email,
+		"gender":           resp.Gender,
+		"coins":            coins,
+		"user":             map[string]interface{}{"id": userID, "phone": phone, "coins": coins},
 	})
 }
 

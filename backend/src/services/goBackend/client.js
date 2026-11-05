@@ -392,6 +392,63 @@ function createGoBackendClient(customConfig = {}) {
         options
       );
     },
+
+    // Proxy calls to the existing Go AI chat handoff endpoints.
+    async getChatConversations(options = {}) {
+      return instance.get('/admin/chat/conversations', options);
+    },
+
+    async getChatHistory(conversationId, options = {}) {
+      return instance.get(`/admin/chat/${encodeURIComponent(conversationId)}/history`, options);
+    },
+
+    async assignChatConversation(conversationId, options = {}) {
+      return instance.post(`/admin/chat/${encodeURIComponent(conversationId)}/assign`, {}, options);
+    },
+
+    async sendChatMessage(conversationId, message, options = {}) {
+      return instance.post(
+        `/admin/chat/${encodeURIComponent(conversationId)}/message`,
+        { message },
+        options
+      );
+    },
+
+    async closeChatConversation(conversationId, options = {}) {
+      return instance.post(`/admin/chat/${encodeURIComponent(conversationId)}/close`, {}, options);
+    },
+
+    async creditCoins(payload = {}, options = {}) {
+      return instance.post('/internal/v1/admin/coins/credit', payload, options);
+    },
+
+    async adjustCoins(payload = {}, options = {}) {
+      return instance.post('/internal/v1/admin/coins/adjustments', payload, options);
+    },
+
+    async getCoinAccounts(params = {}, options = {}) {
+      return instance.get('/internal/v1/admin/coins/accounts', { ...options, params });
+    },
+
+    async getCoinAccount(accountId, options = {}) {
+      return instance.get(`/internal/v1/admin/coins/accounts/${encodeURIComponent(accountId)}`, options);
+    },
+
+    async getCoinAccountLedger(accountId, params = {}, options = {}) {
+      return instance.get(`/internal/v1/admin/coins/accounts/${encodeURIComponent(accountId)}/ledger`, { ...options, params });
+    },
+
+    async getCoinLedger(params = {}, options = {}) {
+      return instance.get('/internal/v1/admin/coins/ledger', { ...options, params });
+    },
+
+    async getCoinAdjustments(params = {}, options = {}) {
+      return instance.get('/internal/v1/admin/coins/adjustments/history', { ...options, params });
+    },
+
+    async getCoinDashboard(options = {}) {
+      return instance.get('/internal/v1/admin/coins/dashboard', options);
+    },
   };
 }
 

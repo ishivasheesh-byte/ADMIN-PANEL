@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/database');
 const { q1 } = require('../config/pg');
+const { isTokenBlacklisted } = require('../config/redis');
 
 /**
  * authenticateDriverOrAdmin
@@ -33,7 +34,7 @@ const authenticateDriverOrAdmin = async (req, res, next) => {
     }
 
     // Extract candidate identity from standard token claims
-    const candidateId = decoded.id ?? decoded.driverId ?? decoded.driver_id ?? decoded.userId ?? decoded.sub;
+    const candidateId = decoded.id ?? decoded.user_id ?? decoded.driverId ?? decoded.driver_id ?? decoded.userId ?? decoded.sub;
     if (candidateId === undefined || candidateId === null) {
       return res.status(401).json({ success: false, message: 'Invalid token: missing subject identity.' });
     }
@@ -63,17 +64,40 @@ const authenticateDriverOrAdmin = async (req, res, next) => {
     // 2. Otherwise check whether candidate ID matches an active admin
     const admin = await prisma.admin.findUnique({
       where: { id: String(candidateId) },
-      select: { id: true, email: true, name: true, role: true, isActive: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: {
+          select: {
+            name: true,
+            rolePermissions: { select: { permission: { select: { name: true } } } },
+          },
+        },
+        isActive: true,
+        authVersion: true,
+      },
     });
 
     if (admin && admin.isActive) {
+      const audience = Array.isArray(decoded.aud) ? decoded.aud : [decoded.aud];
+      if (decoded.iss !== 'torkk-admin' || !audience.includes('torkk-admin-api')) {
+        return res.status(401).json({ success: false, message: 'Invalid admin token.' });
+      }
+      if (!decoded.jti || await isTokenBlacklisted(decoded.jti)) {
+        return res.status(401).json({ success: false, message: 'Token has been revoked.' });
+      }
+      if ((decoded.authVersion ?? 0) !== (admin.authVersion ?? 0)) {
+        return res.status(401).json({ success: false, message: 'Session has been revoked. Please sign in again.' });
+      }
       req.auth = {
         type: 'admin',
         admin: {
           id: admin.id,
           email: admin.email,
           name: admin.name,
-          role: admin.role,
+          role: admin.role.name,
+          permissions: admin.role.rolePermissions.map((rp) => rp.permission.name),
         },
       };
       return next();
@@ -84,6 +108,13 @@ const authenticateDriverOrAdmin = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+const authorizeAdminPermission = (permission) => (req, res, next) => {
+  if (req.auth?.type !== 'admin') return next();
+  if (req.auth.admin.role === 'super_admin' || req.auth.admin.permissions?.includes('*')
+    || req.auth.admin.permissions?.includes(permission)) return next();
+  return res.status(403).json({ success: false, message: `Missing required permission: ${permission}` });
 };
 
 /**
@@ -124,8 +155,8 @@ const enforceDriverOwnership = (req, res, next) => {
 /**
  * enforceDeviceTokenOwnership
  *
- * Verifies that if userType is 'driver', the authenticated driver owns userId.
- * Admins are permitted.
+ * Drivers may register tokens only for their own driver account. Admins with
+ * the route's notifications.tokens permission may register either account type.
  */
 const enforceDeviceTokenOwnership = (req, res, next) => {
   if (!req.auth) {
@@ -138,10 +169,10 @@ const enforceDeviceTokenOwnership = (req, res, next) => {
 
   if (req.auth.type === 'driver') {
     const { userType, userId } = req.body;
-    if (userType === 'driver' && String(req.auth.driver.id) !== String(userId)) {
+    if (userType !== 'driver' || String(req.auth.driver.id) !== String(userId)) {
       return res.status(403).json({
         success: false,
-        message: 'Forbidden: You cannot register device tokens for another driver.',
+        message: 'Forbidden: Drivers can register tokens only for their own driver account.',
       });
     }
     return next();
@@ -152,6 +183,7 @@ const enforceDeviceTokenOwnership = (req, res, next) => {
 
 module.exports = {
   authenticateDriverOrAdmin,
+  authorizeAdminPermission,
   enforceDriverOwnership,
   enforceDeviceTokenOwnership,
 };

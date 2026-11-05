@@ -7,7 +7,7 @@ async function testCoins() {
   console.log('=== TESTING COINS & REWARDS MODULE ===');
 
   const token = jwt.sign(
-    { id: 'cmtt45i5h0053jgsiqehqdjjb', email: 'torkk@admin.in', role: 'super_admin', permissions: ['coins.read', 'coins.adjust', 'coins.fraud', 'coins.levels', 'coins.redemptions', 'coins.rewards', 'coins.rules'], jti: crypto.randomUUID() },
+    { id: 'cmtt45i5h0053jgsiqehqdjjb', email: 'admin@test.invalid', role: 'super_admin', permissions: ['coins.read', 'coins.adjust', 'coins.fraud', 'coins.levels', 'coins.redemptions', 'coins.rewards', 'coins.rules'], jti: crypto.randomUUID() },
     process.env.JWT_SECRET,
     { issuer: 'torkk-admin', audience: 'torkk-admin-api', expiresIn: '1h' }
   );

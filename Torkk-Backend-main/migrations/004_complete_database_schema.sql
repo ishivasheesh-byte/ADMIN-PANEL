@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS drivers (
     gender VARCHAR(20),
     dob VARCHAR(50),
     aadhaar_number VARCHAR(30) UNIQUE,
+    pan_number VARCHAR(20) UNIQUE,
     driving_licence_number VARCHAR(50) UNIQUE,
     profile_photo_url TEXT,
     is_verified BOOLEAN DEFAULT FALSE,

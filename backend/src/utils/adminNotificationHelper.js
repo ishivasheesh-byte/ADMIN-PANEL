@@ -69,7 +69,9 @@ async function createAdminNotification({ type, title, message, targetUrl, adminI
   try {
     const typeConfig = NOTIFICATION_TYPES[type] || { icon: 'notifications', color: '#6B7280', priority: 'normal' };
     const target = getTargetDefaults(type);
-    const url = targetUrl || (target.pathPrefix && metadata?.targetId ? `${target.pathPrefix}/${metadata.targetId}` : target.pathPrefix);
+    // Admin pages currently expose list views rather than nested entity routes.
+    // Keep notifications on a real route; appending targetId falls through to the dashboard.
+    const url = targetUrl || target.pathPrefix;
 
     const notification = await prisma.adminNotification.create({
       data: {
@@ -96,7 +98,7 @@ async function createAdminNotification({ type, title, message, targetUrl, adminI
       if (adminId) {
         io.to(`admin:${adminId}`).emit('admin:notification:new', payload);
       } else {
-        io.to('admins').emit('admin:notification:new', payload);
+        io.to('admin:permission:notifications.read').emit('admin:notification:new', payload);
       }
     }
 

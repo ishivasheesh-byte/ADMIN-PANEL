@@ -6,7 +6,9 @@ type DriverRegisterRequest struct {
 	Name          string `json:"name"`
 	Gender        string `json:"gender"`
 	Email         string `json:"email"`
+	DOB           string `json:"dob"`
 	AadhaarNumber string `json:"aadhaar_number"`
+	PANNumber     string `json:"pan_number"`
 	DLNumber      string `json:"dl_number"`
 	RCNumber      string `json:"rc_number"`
 }
@@ -52,6 +54,19 @@ type UpdateVehicleTypeRequest struct {
 type VerifyOTPRequest struct {
 	Phone string `json:"phone"`
 	OTP   string `json:"otp"`
+}
+
+// BankAccountSubmissionRequest is submitted with a fresh phone OTP so payout
+// details cannot be changed by callers who only know a driver's phone number.
+type BankAccountSubmissionRequest struct {
+	Phone             string `json:"phone"`
+	OTP               string `json:"otp"`
+	AccountHolderName string `json:"account_holder_name"`
+	AccountNumber     string `json:"account_number"`
+	BankName          string `json:"bank_name"`
+	BranchName        string `json:"branch_name"`
+	IFSCCode          string `json:"ifsc_code"`
+	AccountType       string `json:"account_type"`
 }
 
 // RideActionRequest payload for generic driver ride actions.

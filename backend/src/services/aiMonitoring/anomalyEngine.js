@@ -8,7 +8,6 @@ const { evaluateDestinationDeviation } = require('./detectors/destinationDeviati
 const { evaluateGpsHealth } = require('./detectors/gpsHealthDetector');
 const { evaluateSpeedAnomaly } = require('./detectors/speedAnomalyDetector');
 const { interpretSignal } = require('./aiInterpretationService');
-const { computeRideHealth } = require('./rideHealthEngine');
 
 // In-memory cooldown cache: `${rideId}:${alertType}` -> timestamp
 const alertCooldowns = new Map();

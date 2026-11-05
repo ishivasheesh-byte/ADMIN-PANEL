@@ -33,6 +33,8 @@ type Config struct {
 	FCMServerKey string
 
 	GoServiceToken string
+	InternalAPIKey string
+	JWTSecret      string
 
 	RedisHost     string
 	RedisPort     string
@@ -96,11 +98,23 @@ func LoadConfig() *Config {
 	fcmServerKey := getEnv("FCM_SERVER_KEY", "")
 
 	goServiceToken := getEnv("GO_SERVICE_TOKEN", "")
+	internalAPIKey := getEnv("GO_INTERNAL_API_KEY", "")
+	jwtSecret := getEnv("JWT_SECRET", "")
+	isProduction := os.Getenv("APP_ENV") == "production" || os.Getenv("ENVIRONMENT") == "production" || os.Getenv("NODE_ENV") == "production"
+	if len(jwtSecret) < 32 && isProduction {
+		log.Fatal("CRITICAL CONFIGURATION ERROR: JWT_SECRET must contain at least 32 characters in production")
+	}
+	if len(jwtSecret) < 32 {
+		jwtSecret = "torkk-development-user-token-secret-32"
+	}
 	if goServiceToken == "" {
 		if os.Getenv("APP_ENV") == "production" || os.Getenv("ENVIRONMENT") == "production" || os.Getenv("NODE_ENV") == "production" {
 			log.Fatal("CRITICAL CONFIGURATION ERROR: GO_SERVICE_TOKEN must be explicitly set via environment variable in production")
 		}
 		goServiceToken = "dev-torkk-go-service-token-secret"
+	}
+	if internalAPIKey == "" && isProduction {
+		log.Fatal("CRITICAL CONFIGURATION ERROR: GO_INTERNAL_API_KEY must be explicitly set via environment variable in production")
 	}
 
 	redisHost := getEnv("REDIS_HOST", "localhost")
@@ -126,6 +140,8 @@ func LoadConfig() *Config {
 		SurepassAPIToken:  surepassAPIToken,
 		FCMServerKey:      fcmServerKey,
 		GoServiceToken:    goServiceToken,
+		InternalAPIKey:    internalAPIKey,
+		JWTSecret:         jwtSecret,
 		RedisHost:         redisHost,
 		RedisPort:         redisPort,
 		RedisPassword:     redisPassword,

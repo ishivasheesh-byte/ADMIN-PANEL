@@ -11,10 +11,41 @@ type EstimateRequest struct {
 
 // EstimateResponse represents the estimated fare output.
 type EstimateResponse struct {
-	Status     string  `json:"status"`
-	DistanceKm float64 `json:"distance_km"`
-	Fare       float64 `json:"fare"`
-	Vehicle    string  `json:"vehicle"`
+	Status                 string                  `json:"status"`
+	DistanceKm             float64                 `json:"distance_km"`
+	Fare                   float64                 `json:"fare"`
+	Vehicle                string                  `json:"vehicle"`
+	Weather                WeatherSnapshot         `json:"weather"`
+	FareAdjustment         FareAdjustment          `json:"fare_adjustment"`
+	RecommendedVehicle     string                  `json:"recommended_vehicle"`
+	VehicleRecommendations []VehicleRecommendation `json:"vehicle_recommendations"`
+}
+
+type WeatherSnapshot struct {
+	Available         bool    `json:"available"`
+	Provider          string  `json:"provider,omitempty"`
+	Condition         string  `json:"condition"`
+	RainLevel         string  `json:"rain_level"`
+	RainMmPerHour     float64 `json:"rain_mm_per_hour"`
+	PrecipitationProb int     `json:"precipitation_probability"`
+	ForecastTime      string  `json:"forecast_time,omitempty"`
+	TemperatureC      float64 `json:"temperature_c"`
+	HumidityPercent   int     `json:"humidity_percent"`
+	WindSpeedKmh      float64 `json:"wind_speed_kmh"`
+	CurrentRainMm     float64 `json:"current_rain_mm"`
+}
+
+type FareAdjustment struct {
+	Multiplier float64 `json:"multiplier"`
+	Percent    int     `json:"percent"`
+	Reason     string  `json:"reason"`
+}
+
+type VehicleRecommendation struct {
+	VehicleType   string  `json:"vehicle_type"`
+	EstimatedFare float64 `json:"estimated_fare"`
+	Tag           string  `json:"tag"`
+	Reason        string  `json:"reason"`
 }
 
 // RideRequest is the payload to request a ride from customer app.

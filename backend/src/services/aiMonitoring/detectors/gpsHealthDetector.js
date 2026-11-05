@@ -1,6 +1,5 @@
 const { haversineDistanceMeters } = require('../geometryUtils');
 const {
-  GPS_AGING_THRESHOLD_SECONDS,
   GPS_STALE_THRESHOLD_SECONDS,
   GPS_CRITICAL_THRESHOLD_SECONDS,
   GPS_MAX_ACCURACY_METERS,

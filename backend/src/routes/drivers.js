@@ -37,6 +37,34 @@ router.get('/stats', authorizePermission('drivers.read'), driverController.getSt
 router.get('/export', authorizePermission('drivers.read'), driverController.exportCsv);
 router.get('/pending-verification', authorizePermission('drivers.read'), driverController.getPendingVerification);
 
+router.get('/:id/bank-account', authorizePermission('drivers.read'), [
+  param('id').isInt({ min: 1 }),
+  validate,
+], driverController.getBankAccount);
+
+router.patch('/:id/bank-account/status', authorizePermission('drivers.update'), [
+  param('id').isInt({ min: 1 }),
+  body('status').isIn(['verified', 'rejected', 'pending']).withMessage("Status must be 'verified', 'rejected', or 'pending'"),
+  validate,
+], driverController.updateBankAccountStatus);
+
+router.put('/:id/bank-account', authorizePermission('drivers.update'), [
+  param('id').isInt({ min: 1 }),
+  body('accountHolderName').trim().notEmpty().withMessage('Account holder name is required'),
+  body('accountNumber').trim().notEmpty().withMessage('Account number is required'),
+  body('ifscCode').trim().notEmpty().withMessage('IFSC code is required'),
+  body('bankName').optional().trim(),
+  body('branchName').optional().trim(),
+  body('accountType').optional().isIn(['savings', 'current', 'salary', 'other']),
+  body('verificationStatus').optional().isIn(['verified', 'pending', 'rejected']),
+  validate,
+], driverController.saveBankAccount);
+
+router.get('/:id/emergency-contacts', authorizePermission('drivers.read'), [
+  param('id').isInt({ min: 1 }),
+  validate,
+], driverController.getEmergencyContacts);
+
 router.get('/:id', authorizePermission('drivers.read'), [
   param('id').notEmpty(),
   validate,

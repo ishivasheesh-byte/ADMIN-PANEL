@@ -42,6 +42,12 @@ func (r *Repository) UserGender(phone string) (string, error) {
 	return gender.String, nil
 }
 
+func (r *Repository) GetUserIDByPhone(phone string) (int, error) {
+	var id int
+	err := r.db.QueryRow("SELECT id FROM users WHERE phone = $1", phone).Scan(&id)
+	return id, err
+}
+
 // Register creates a new user profile record in the users table.
 func (r *Repository) Register(name, phone, gender string, createdAt time.Time) error {
 	query := `

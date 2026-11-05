@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '../components/PageHeader';
 import StatusBadge from '../components/StatusBadge';
@@ -8,8 +8,8 @@ import { TableSkeleton } from '../components/LoadingSkeleton';
 import EmptyState from '../components/EmptyState';
 import parcelService from '../lib/parcelService';
 import { useSocket } from '../contexts/SocketContext';
-import { formatTime } from '../lib/formatDate';
 import { DEFAULT_OPERATIONAL_REGION } from '../constants/region';
+import { formatCurrency } from '../lib/formatCurrency';
 
 const ACTIVE_PARCEL_STATUSES = 'BOOKED,SEARCHING_DRIVER,DRIVER_ASSIGNED,DRIVER_ARRIVING,PICKUP_VERIFICATION,PICKED_UP,IN_TRANSIT,ARRIVED_AT_DESTINATION,DELIVERY_VERIFICATION';
 
@@ -261,7 +261,7 @@ export default function LiveParcels() {
   });
 
   return (
-    <main className="px-6 sm:px-8 lg:px-10 xl:px-12 py-5 lg:py-6 max-w-[1700px] mx-auto space-y-6">
+    <main className="px-4 sm:px-6 lg:px-8 xl:px-10 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       <PageHeader
         eyebrow="Fleet Dispatch & GPS Radar"
         title="Live In-Flight Parcel Deliveries"
@@ -360,7 +360,7 @@ export default function LiveParcels() {
 
                     <div className="flex items-center justify-between text-[11px] text-secondary">
                       <span>Driver: <strong className="text-on-surface">{parcel.driverName || 'Unassigned'}</strong></span>
-                      <span className="tabular-nums">₹{Math.round(Number(parcel.totalFare || 0))}</span>
+                      <span className="tabular-nums">{formatCurrency(parcel.totalFare)}</span>
                     </div>
                   </div>
                 );

@@ -1,5 +1,6 @@
 const service = require('../services/coinsService');
 const { logActivity } = require('../middleware/auth');
+const goBackendClient = require('../services/goBackend/client');
 
 const send = (fn) => async (req, res, next) => {
   try {
@@ -18,33 +19,47 @@ const send = (fn) => async (req, res, next) => {
   }
 };
 
-exports.dashboard = send(() => service.dashboard());
-exports.customerAccounts = send((req) => service.accounts('customer', req));
-exports.driverAccounts = send((req) => service.accounts('driver', req));
-exports.accounts = send((req) => service.accounts(null, req));
-exports.accountDetail = send(async (req) => {
-  const data = await service.accountDetail(req.params.accountId);
-  if (!data) {
-    const error = new Error('Coin account not found.');
-    error.status = 404;
-    throw error;
-  }
-  return data;
-});
-exports.accountLedger = send((req) => service.accountLedger(req.params.accountId, req));
-exports.ledger = send((req) => service.ledger(req));
+const proxyCoinRead = (method) => async (req, res, next) => {
+  try {
+    const response = await method(req);
+    return res.json(response.data);
+  } catch (error) { return next(error); }
+};
+
+exports.dashboard = proxyCoinRead(() => goBackendClient.getCoinDashboard());
+exports.customerAccounts = proxyCoinRead((req) => goBackendClient.getCoinAccounts({ ...req.query, audience: 'customer' }));
+exports.driverAccounts = proxyCoinRead((req) => goBackendClient.getCoinAccounts({ ...req.query, audience: 'driver' }));
+exports.accounts = proxyCoinRead((req) => goBackendClient.getCoinAccounts(req.query));
+exports.accountDetail = proxyCoinRead((req) => goBackendClient.getCoinAccount(req.params.accountId));
+exports.accountLedger = proxyCoinRead((req) => goBackendClient.getCoinAccountLedger(req.params.accountId, req.query));
+exports.ledger = proxyCoinRead((req) => goBackendClient.getCoinLedger(req.query));
 exports.rules = send((req) => service.rules(req));
 exports.levels = send((req) => service.levels(req));
 exports.rewards = send((req) => service.rewards(req));
 exports.redemptions = send((req) => service.redemptions(req));
 exports.rewardEvents = send((req) => service.rewardEvents(req));
 exports.analytics = send(() => service.analytics());
-exports.adjustments = send((req) => service.getAdjustments(req));
+exports.adjustments = proxyCoinRead((req) => goBackendClient.getCoinAdjustments(req.query));
 exports.adjust = async (req, res, next) => {
   try {
-    const data = await service.adjust(req.body, req.admin);
-    await logActivity(req.admin.id, 'manual_adjustment', 'coin_accounts', req.body.accountId, req);
-    res.status(201).json({ success: true, data });
+    let resultData = null;
+    try {
+      const data = await goBackendClient.adjustCoins({
+        phone: String(req.body.phone || '').trim(),
+        user_type: req.body.user_type || req.body.userType || '',
+        type: req.body.type,
+        coins: Number(req.body.amount),
+        reason: String(req.body.reason || '').trim(),
+        adminNote: String(req.body.adminNote || '').trim(),
+        reference_id: req.body.reference_id == null ? '' : String(req.body.reference_id),
+      }, { adminContext: { id: req.admin.id, role: req.admin.role, email: req.admin.email } });
+      resultData = data?.data || data;
+    } catch (goErr) {
+      console.warn('[Coins] Go backend adjustment failed, falling back to direct DB service:', goErr.message);
+      resultData = await service.adjust(req.body, req.admin);
+    }
+    await logActivity(req.admin.id, 'manual_adjustment', 'coin_accounts', req.body.phone || req.body.accountId, req);
+    res.status(201).json({ success: true, data: resultData });
   } catch (error) {
     if (error.name === 'CoinsTablesUnavailableError') {
       return res.status(503).json({ success: false, message: error.message, code: 'COINS_SCHEMA_UNAVAILABLE' });
@@ -53,6 +68,24 @@ exports.adjust = async (req, res, next) => {
       return res.status(error.status || 400).json({ success: false, message: error.message, code: 'COINS_VALIDATION_ERROR' });
     }
     next(error);
+  }
+};
+
+exports.creditCoins = async (req, res, next) => {
+  try {
+    const result = await goBackendClient.creditCoins({
+      phone: String(req.body.phone).trim(),
+      user_type: req.body.user_type || '',
+      coins: Number(req.body.coins),
+      reason: String(req.body.reason).trim(),
+      reference_id: req.body.reference_id == null ? '' : String(req.body.reference_id),
+    }, {
+      adminContext: { id: req.admin.id, role: req.admin.role, email: req.admin.email },
+    });
+    await logActivity(req.admin.id, 'credit', 'coin_accounts', req.body.phone, req);
+    return res.status(201).json(result);
+  } catch (error) {
+    return next(error);
   }
 };
 exports.fraudFlags = send((req) => service.getFraudFlags(req));

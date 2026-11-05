@@ -1,6 +1,8 @@
 const router = require('express').Router();
 const controller = require('../controllers/coinsController');
 const { authenticate, authorizePermission } = require('../middleware/auth');
+const { body } = require('express-validator');
+const validate = require('../middleware/validate');
 
 router.use(authenticate);
 
@@ -20,6 +22,14 @@ router.get('/fraud', authorizePermission('coins.read'), controller.fraudFlags);
 router.post('/fraud/:id/action', authorizePermission('coins.fraud'), controller.fraudAction);
 router.get('/adjustments', authorizePermission('coins.read'), controller.adjustments);
 router.post('/adjustments', authorizePermission('coins.adjust'), controller.adjust);
+router.post('/credit', authorizePermission('coins.adjust'), [
+  body('phone').isString().trim().notEmpty(),
+  body('coins').isInt({ min: 1 }),
+  body('reason').isString().trim().notEmpty(),
+  body('user_type').optional().isIn(['customer', 'driver']),
+  body('reference_id').optional().isString().isLength({ max: 120 }),
+  validate,
+], controller.creditCoins);
 router.get('/match-rewards', authorizePermission('coins.read'), controller.matchRewards);
 router.get('/analytics', authorizePermission('coins.read'), controller.analytics);
 router.post('/levels', authorizePermission('coins.levels'), controller.createLevel);

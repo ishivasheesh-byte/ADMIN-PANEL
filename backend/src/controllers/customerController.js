@@ -134,6 +134,21 @@ exports.getById = async (req, res, next) => {
   }
 };
 
+// Admin-only view of the contacts saved by the customer app. The customer app
+// endpoint requires an end-user JWT, so the admin UI reads the same table here.
+exports.getEmergencyContacts = async (req, res, next) => {
+  try {
+    const customer = await q1('SELECT phone FROM users WHERE id = $1', [req.params.id]);
+    if (!customer) throw new AppError('Customer not found.', 404);
+    const { rows } = await query(`
+      SELECT contact_name AS name, contact_phone AS phone
+      FROM emergency_contacts WHERE customer_phone = $1
+      ORDER BY id
+    `, [customer.phone]);
+    res.json({ success: true, data: rows });
+  } catch (error) { next(error); }
+};
+
 exports.update = async (req, res, next) => {
   try {
     const { name, email, phone, city, status } = req.body;

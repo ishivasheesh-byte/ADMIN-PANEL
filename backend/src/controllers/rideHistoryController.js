@@ -2,6 +2,7 @@ const prisma = require('../config/database');
 const { query, q1 } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
+const { escapeCsvField } = require('../utils/csv');
 
 const ARCHIVED_STATUSES = ['completed', 'cancelled', 'expired'];
 
@@ -168,7 +169,7 @@ exports.exportCsv = async (req, res, next) => {
     const { cond, params } = buildWhere(req);
     const { rows } = await query(`SELECT ${RIDE_SELECT} ${RIDE_FROM} WHERE ${cond} ORDER BY r.created_at DESC`, params);
 
-    const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const esc = escapeCsvField;
     const header = 'Ride ID,Customer,Driver,Pickup,Destination,Distance,Duration,Fare,Payment Method,Payment Status,Rating,Ride Status,Completed Time\n';
     const body = rows.map((r) => {
       const completed = r.completedAt ? new Date(r.completedAt).toLocaleString('en-IN') : '';

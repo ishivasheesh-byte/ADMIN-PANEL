@@ -1,6 +1,5 @@
 const prisma = require('../config/database');
 const { AppError } = require('../middleware/errorHandler');
-const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { logActivity } = require('../middleware/auth');
 
 const DEFAULT_REGION = 'Delhi NCR';

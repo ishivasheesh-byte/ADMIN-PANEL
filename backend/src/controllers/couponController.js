@@ -3,6 +3,7 @@ const { query } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { broadcastToAdmins } = require('../config/socket');
+const { escapeCsvField } = require('../utils/csv');
 
 // ─── GET /coupons/stats ──────────────────────────────────────
 exports.getStats = async (req, res, next) => {
@@ -273,7 +274,7 @@ exports.exportCsv = async (req, res, next) => {
       include: { _count: { select: { redemptions: true } } },
     });
 
-    const esc = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
+    const esc = escapeCsvField;
     const header = 'Code,Description,Type,Discount Value,Max Discount,Min Fare,Usage Used,Usage Limit,Valid From,Valid Until,City,Status,Created At\n';
     const rows = coupons.map(c => [
       esc(c.code),

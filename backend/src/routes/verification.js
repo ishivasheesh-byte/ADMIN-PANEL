@@ -21,12 +21,22 @@ router.get('/pending', authorizePermission('kyc.read'), (req, res, next) => {
 });
 
 router.get('/document/:documentId', authorizePermission('kyc.read'), [param('documentId').notEmpty(), validate], verificationController.getDocument);
+router.get('/document/:documentId/download', authorizePermission('kyc.read'), [
+  param('documentId').notEmpty(),
+  query('side').optional().isIn(['front', 'back']),
+  validate,
+], verificationController.downloadDocument);
 
 router.get('/:driverId', authorizePermission('kyc.read'), [param('driverId').isInt().withMessage('driverId must be an integer'), validate], verificationController.getByDriver);
 
 router.post('/:driverId/documents', authorizePermission('kyc.verify'), upload.single('document'), [
   param('driverId').notEmpty(),
-  body('documentType').isIn(['license', 'aadhaar', 'rc_book']),
+  body('documentType').isIn([
+    'license', 'aadhaar', 'rc_book',
+    'pan', 'pan_card',
+    'insurance', 'vehicle_insurance',
+    'vehicle_photo', 'vehicle_photos',
+  ]),
   validate,
 ], verificationController.uploadDocument);
 

@@ -6,7 +6,7 @@ const validate = require('../middleware/validate');
 
 router.use(authenticate);
 
-router.get('/', authorizePermission('rides.read', 'customers.read', 'drivers.read', 'support.read'), [
+router.get('/', authorizePermission('rides.read', 'customers.read', 'drivers.read'), [
   query('q').trim().isLength({ min: 2 }),
   validate,
 ], searchController.globalSearch);

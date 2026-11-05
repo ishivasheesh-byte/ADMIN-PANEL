@@ -1,7 +1,10 @@
 package driver
 
 import (
+	"backend/internal/middleware"
+	"backend/internal/usertoken"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -63,7 +66,9 @@ func TestRegister(t *testing.T) {
 			"Test Driver",
 			"Male",
 			"test@example.com",
+			"1990-01-01",
 			"123456789012",
+			"ABCDE1234F",
 			"DL123456",
 			"RC123456",
 		).
@@ -84,7 +89,9 @@ func TestRegister(t *testing.T) {
 		"name": "Test Driver",
 		"gender": "Male",
 		"email": "test@example.com",
+		"dob": "1990-01-01",
 		"aadhaar_number": "123456789012",
+		"pan_number": "ABCDE1234F",
 		"dl_number": "DL123456",
 		"rc_number": "RC123456"
 	}`
@@ -311,5 +318,64 @@ func TestCompleteRideRepository(t *testing.T) {
 
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("DB expectations were not met: %v", err)
+	}
+}
+
+func TestUpdateBankDetailsAcceptsPostAndPut(t *testing.T) {
+	db, mock := newMockDB(t)
+	handler := newTestHandler(db)
+	secret := "bank-details-test-jwt-secret-32chars"
+	t.Setenv("BANK_ACCOUNT_ENCRYPTION_KEY", strings.Repeat("00", 32))
+
+	token, err := usertoken.Sign(secret, usertoken.Claims{UserID: 21, UserType: "driver", Phone: "9016920044"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"account_holder_name":"Komal Vaswani","account_number":"987654321012","ifsc_code":"SBIN0001234","bank_name":"State Bank of India","branch_name":"Nana Chiloda Branch"}`
+
+	for _, method := range []string{http.MethodPost, http.MethodPut} {
+		mock.ExpectBegin()
+		mock.ExpectQuery(`SELECT id FROM drivers WHERE id = \$1 FOR UPDATE`).
+			WithArgs(21).
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(21))
+		mock.ExpectExec(`INSERT INTO driver_bank_accounts`).
+			WithArgs(21, "Komal Vaswani", "State Bank of India", "Nana Chiloda Branch",
+				sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1012", "SBIN0001234", nil).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectCommit()
+
+		req := httptest.NewRequest(method, "/api/driver/bank-details", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		middleware.UserJWT(secret, http.HandlerFunc(handler.UpdateBankDetails)).ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s returned %d: %s", method, rec.Code, rec.Body.String())
+		}
+		var response map[string]interface{}
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode %s response: %v", method, err)
+		}
+		if response["status"] != "success" || response["branch_name"] != "Nana Chiloda Branch" || response["account_number_masked"] != "•••• 1012" {
+			t.Fatalf("unexpected %s response: %s", method, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "987654321012") {
+			t.Fatalf("%s response leaked the full account number", method)
+		}
+	}
+
+	customerToken, err := usertoken.Sign(secret, usertoken.Claims{UserID: 45, UserType: "customer", Phone: "9016920000"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/driver/bank-details", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+customerToken)
+	rec := httptest.NewRecorder()
+	middleware.UserJWT(secret, http.HandlerFunc(handler.UpdateBankDetails)).ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("customer token should be rejected, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("database expectations were not met: %v", err)
 	}
 }

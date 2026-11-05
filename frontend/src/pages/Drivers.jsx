@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Icon from '../components/Icon'
+import DriverAvatar from '../components/DriverAvatar'
+import DriverProfileDrawer from './DriverProfileDrawer'
 import api from '../lib/api'
 import { useSocket } from '../contexts/SocketContext'
 import { useToast } from '../contexts/ToastContext'
@@ -10,45 +12,8 @@ import SearchToolbar from '../components/SearchToolbar'
 import EmptyState from '../components/EmptyState'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { getProfileImageUrl } from '../lib/profileImage'
-import WhatsAppLink from '../components/WhatsAppLink'
-
-function getInitials(name) {
-  return name ? name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() : 'DR'
-}
-
-function getDefaultAvatar(name = 'Driver') {
-  const initials = getInitials(name);
-  return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="%233B82F6"/><stop offset="100%" stop-color="%231D4ED8"/></linearGradient></defs><circle cx="50" cy="50" r="50" fill="url(%23g)"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="%23ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="36" font-weight="700">${initials}</text></svg>`;
-}
-
-function DriverAvatar({ driver, size = 36, className = '' }) {
-  const avatarSrc = getProfileImageUrl(driver) || getDefaultAvatar(driver?.name);
-  const [currentSrc, setCurrentSrc] = useState(avatarSrc);
-
-  useEffect(() => {
-    setCurrentSrc(getProfileImageUrl(driver) || getDefaultAvatar(driver?.name));
-  }, [driver?.avatarUrl, driver?.profilePhotoUrl, driver?.googlePhotoUrl, driver?.googleProfilePicture, driver?.picture, driver?.photoUrl, driver?.name]);
-
-  return (
-    <div
-      className={`rounded-full overflow-hidden shrink-0 bg-surface-container flex items-center justify-center border border-outline-variant/50 shadow-sm ${className}`}
-      style={{ width: size, height: size }}
-    >
-      <img
-        src={currentSrc}
-        alt={driver?.name || 'Driver Avatar'}
-        className="w-full h-full object-cover"
-        onError={() => setCurrentSrc(getDefaultAvatar(driver?.name))}
-      />
-    </div>
-  );
-}
-
-const REQUIRED_DOC_CONFIG = [
-  { key: 'license', title: 'Driving License', icon: 'badge', getNum: (d, doc) => doc?.documentNumber || d?.drivingLicenceNumber },
-  { key: 'aadhaar', title: 'Aadhaar Card', icon: 'credit_card', getNum: (d, doc) => doc?.documentNumber || d?.aadhaarNumber },
-  { key: 'rc_book', title: 'RC Book (Registration)', icon: 'description', getNum: (d, doc) => doc?.documentNumber || d?.rcNumber || d?.vehicle?.plateNumber },
-];
+import { downloadDriverDocument } from '../lib/driverDocumentDownload'
+import DriverDocumentPreview from '../components/DriverDocumentPreview'
 
 export default function Drivers() {
   const { socket } = useSocket()
@@ -67,6 +32,7 @@ export default function Drivers() {
   const [selectedDriver, setSelectedDriver] = useState(null)
   const [previewScan, setPreviewScan] = useState(null)
   const [activeScanSide, setActiveScanSide] = useState('front')
+  const [documentDownloadLoading, setDocumentDownloadLoading] = useState(false)
 
   const [emailModal, setEmailModal] = useState({
     open: false,
@@ -110,8 +76,8 @@ export default function Drivers() {
       const res = await api.get(`/drivers?${params.toString()}`)
       setDrivers(res.data.data)
       setPagination(res.data.pagination)
-    } catch {
-      if (!silent) setError('Unable to load drivers.')
+    } catch (err) {
+      if (!silent) setError(err.response?.data?.message || err.message || 'Unable to load drivers.')
     } finally {
       if (!silent) setLoading(false)
     }
@@ -123,6 +89,25 @@ export default function Drivers() {
       setStats(res.data.data)
     } catch {}
   }, [])
+
+  const handleDocumentDownload = async () => {
+    if (!previewScan?.docId) {
+      addToast('This document does not have a downloadable record.', 'error')
+      return
+    }
+    setDocumentDownloadLoading(true)
+    try {
+      await downloadDriverDocument(previewScan.docId, activeScanSide)
+      addToast('Document downloaded.', 'success')
+    } catch (error) {
+      const message = error.response?.data instanceof Blob
+        ? 'Could not download this document. Check that the file is available and try again.'
+        : error.response?.data?.message || error.message || 'Could not download this document.'
+      addToast(message, 'error')
+    } finally {
+      setDocumentDownloadLoading(false)
+    }
+  }
 
   useEffect(() => {
     fetchStats()
@@ -307,7 +292,7 @@ export default function Drivers() {
   const showEnd = Math.min(page * 10, pagination.total)
 
   return (
-    <main className="app-page px-6 sm:px-8 lg:px-10 xl:px-12 2xl:px-14 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
+    <main className="app-page px-4 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 py-5 lg:py-6 max-w-[1800px] mx-auto space-y-6">
       {/* Page Header */}
       <PageHeader
         title="Driver Management"
@@ -398,6 +383,22 @@ export default function Drivers() {
         <div className="app-table-wrap border-0 rounded-none">
           {loading ? (
             <TableSkeleton rows={8} cols={6} />
+          ) : error ? (
+            <div className="m-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="font-semibold">Could not load drivers</p>
+                  <p className="mt-1 break-words text-xs">{error}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fetchDrivers(page, searchQuery, statusFilter)}
+                  className="shrink-0 rounded-lg border border-current/20 px-3 py-1.5 text-xs font-semibold hover:bg-red-100 dark:hover:bg-red-900/30"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
           ) : drivers.length === 0 ? (
             <EmptyState
               icon="female"
@@ -432,7 +433,7 @@ export default function Drivers() {
                   >
                     <td className="px-5 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-3">
-                        <DriverAvatar driver={d} size={36} />
+                        <DriverAvatar driver={d} size={36} getImageUrl={getProfileImageUrl} />
                         <div>
                           <p className="font-semibold text-on-surface">{d.name}</p>
                           <p className="table-id text-secondary mt-0.5">{d.driverCode || `DRV-${d.id}`}</p>
@@ -533,238 +534,17 @@ export default function Drivers() {
       </div>
 
       {/* Driver Detail Drawer */}
-      {drawerOpen && selectedDriver && (
-        <div className="fixed inset-0 z-50 flex justify-end">
-          <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs transition-opacity"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <div className="relative w-full max-w-md h-full bg-surface border-l border-outline-variant shadow-2xl flex flex-col z-10">
-            <div className="p-5 border-b border-outline-variant/70 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Icon name="female" size={20} className="text-primary" />
-                <h3 className="text-base font-bold text-on-surface">Driver Profile</h3>
-              </div>
-              <button
-                onClick={() => setDrawerOpen(false)}
-                className="p-1 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container"
-              >
-                <Icon name="close" size={20} />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto flex-1 space-y-6">
-              <div className="flex flex-col items-center text-center">
-                <DriverAvatar driver={selectedDriver} size={80} className="mb-3" />
-                <h4 className="text-lg font-bold text-on-surface">{selectedDriver.name}</h4>
-                <div className="mt-2.5">
-                  <StatusBadge status={selectedDriver.status} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="app-card p-3 text-center">
-                  <span className="text-[10px] font-bold text-secondary uppercase tracking-wider">Total Trips</span>
-                  <p className="text-lg font-bold text-on-surface mt-1">{selectedDriver.totalRides || 0}</p>
-                </div>
-                <div className="app-card p-3 text-center">
-                  <span className="text-[10px] font-bold text-secondary uppercase tracking-wider">Total Earnings</span>
-                  <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                    ₹{selectedDriver.totalEarnings?.toLocaleString('en-IN') || '0'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4 text-xs">
-                <div>
-                  <h5 className="font-bold text-secondary uppercase tracking-wider mb-2.5 text-[10px]">Contact Info</h5>
-                  <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
-                    <div className="flex items-center justify-between">
-                      <span className="text-secondary">Email:</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium text-on-surface">{selectedDriver.email || '—'}</span>
-                        {selectedDriver.email && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEmailModal({
-                                open: true,
-                                driver: selectedDriver,
-                                recipientEmail: selectedDriver.email || '',
-                                subject: 'Important Notice regarding your Torkk Partner Account',
-                                message: `Dear ${selectedDriver.name},\n\nWe are writing to you regarding your Torkk driver partner account.\n\nBest regards,\nTorkk Partner Operations`,
-                                loading: false,
-                              })
-                            }}
-                            className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-primary/10 text-primary hover:bg-primary hover:text-on-primary transition-colors cursor-pointer inline-flex items-center gap-1"
-                            title="Compose email to this driver"
-                          >
-                            <Icon name="mail" size={12} />
-                            Send Mail
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="shrink-0 text-secondary">Phone:</span>
-                      <div className="flex min-w-0 items-center justify-end gap-2">
-                        <span className="truncate font-mono font-medium text-on-surface">{selectedDriver.phone || '—'}</span>
-                        <WhatsAppLink phone={selectedDriver.phone} recipientName={selectedDriver.name || 'driver'} />
-                      </div>
-                    </div>
-                    <div className="flex justify-between"><span className="text-secondary">Gender:</span><span className="capitalize font-medium text-on-surface">{selectedDriver.gender || '—'}</span></div>
-                  </div>
-                </div>
-
-                {selectedDriver.vehicle && (
-                  <div>
-                    <h5 className="font-bold text-secondary uppercase tracking-wider mb-2.5 text-[10px]">Assigned Vehicle</h5>
-                    <div className="space-y-2 bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60">
-                      <div className="flex justify-between"><span className="text-secondary">Model:</span><span className="font-medium text-on-surface">{selectedDriver.vehicle.make} {selectedDriver.vehicle.model}</span></div>
-                      <div className="flex justify-between"><span className="text-secondary">Plate:</span><span className="font-mono font-bold text-on-surface">{selectedDriver.vehicle.plateNumber || '—'}</span></div>
-                      <div className="flex justify-between"><span className="text-secondary">Type:</span><span className="capitalize font-medium text-on-surface">{selectedDriver.vehicle.vehicleType || '—'}</span></div>
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <div className="flex items-center justify-between mb-2.5">
-                    <h5 className="font-bold text-secondary uppercase tracking-wider text-[10px]">Verification & Documents</h5>
-                    <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                      selectedDriver.isVerified
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                    }`}>
-                      <Icon name={selectedDriver.isVerified ? 'verified' : 'pending_actions'} size={13} />
-                      {selectedDriver.isVerified ? 'Verified Partner' : 'Pending Verification'}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    {REQUIRED_DOC_CONFIG.map((cfg) => {
-                      const doc = selectedDriver.documents?.find(
-                        (x) => x.documentType === cfg.key || (cfg.key === 'rc_book' && (x.documentType === 'rc' || x.documentType === 'rc_book'))
-                      );
-                      const docNum = cfg.getNum(selectedDriver, doc);
-                      const hasScan = Boolean(doc?.documentUrl);
-                      const status = (doc?.status || (docNum ? 'registered' : 'missing')).toLowerCase();
-
-                      return (
-                        <div key={cfg.key} className="bg-surface-container-low p-3.5 rounded-xl border border-outline-variant/60 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-lg bg-surface-container flex items-center justify-center text-primary">
-                                <Icon name={cfg.icon} size={16} />
-                              </div>
-                              <div>
-                                <p className="font-bold text-on-surface text-xs">{cfg.title}</p>
-                                <div className="flex items-center gap-2 mt-0.5">
-                                  {doc?.id && (
-                                    <span className="text-[10px] font-mono text-secondary">
-                                      Doc ID: <strong className="text-on-surface">#{doc.id}</strong>
-                                    </span>
-                                  )}
-                                  {hasScan && (
-                                    <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                                      <Icon name="attachment" size={11} /> Scan Attached
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full capitalize ${
-                              status === 'approved'
-                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                : status === 'pending'
-                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                                : status === 'rejected'
-                                ? 'bg-red-500/15 text-red-600 dark:text-red-400'
-                                : 'bg-slate-500/15 text-secondary'
-                            }`}>
-                              {status === 'approved' ? 'Approved' : status === 'pending' ? 'Pending Review' : status === 'rejected' ? 'Rejected' : 'Not Uploaded'}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between pt-1 border-t border-outline-variant/40 text-[11px]">
-                            <div className="font-mono text-secondary">
-                              ID: <span className="font-bold text-on-surface">{docNum || '—'}</span>
-                            </div>
-                            {hasScan ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveScanSide('front');
-                                  setPreviewScan({
-                                    open: true,
-                                    title: `${selectedDriver.name} - ${cfg.title}`,
-                                    docNumber: docNum,
-                                    docId: doc?.id,
-                                    url: doc.documentUrl,
-                                    backUrl: doc.backDocumentUrl,
-                                  });
-                                }}
-                                className="inline-flex items-center gap-1 font-semibold text-primary hover:underline cursor-pointer"
-                              >
-                                <Icon name="visibility" size={14} />
-                                <span>View Scan</span>
-                              </button>
-                            ) : (
-                              <span className="text-[10px] text-secondary italic">No scan uploaded</span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-5 border-t border-outline-variant/70 bg-surface flex gap-3">
-              {selectedDriver.email && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmailModal({
-                      open: true,
-                      driver: selectedDriver,
-                      recipientEmail: selectedDriver.email || '',
-                      subject: 'Important Notice regarding your Torkk Partner Account',
-                      message: `Dear ${selectedDriver.name},\n\nWe are writing to you regarding your Torkk driver partner account.\n\nBest regards,\nTorkk Partner Operations`,
-                      loading: false,
-                    })
-                  }}
-                  className="app-button app-button-secondary py-2.5 px-3.5 text-xs font-bold rounded-xl inline-flex items-center justify-center gap-1.5"
-                  title="Send email to this driver"
-                >
-                  <Icon name="mail" size={16} />
-                  <span>Email Driver</span>
-                </button>
-              )}
-              {selectedDriver.status === 'suspended' ? (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await handleActivate(selectedDriver)
-                    setDrawerOpen(false)
-                  }}
-                  className="app-button app-button-primary flex-1 py-2.5 text-xs font-bold rounded-xl"
-                >
-                  Reactivate Driver
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => openSuspendDialog(selectedDriver)}
-                  className="app-button app-button-danger flex-1 py-2.5 text-xs font-bold rounded-xl"
-                >
-                  Suspend Driver
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      <DriverProfileDrawer
+        open={drawerOpen}
+        driver={selectedDriver}
+        setDrawerOpen={setDrawerOpen}
+        setEmailModal={setEmailModal}
+        setActiveScanSide={setActiveScanSide}
+        setPreviewScan={setPreviewScan}
+        handleActivate={handleActivate}
+        openSuspendDialog={openSuspendDialog}
+        onDriverUpdated={(updated) => setSelectedDriver(updated)}
+      />
 
       {/* Suspend Confirmation Modal */}
       {suspendDialog.open && (
@@ -856,7 +636,7 @@ export default function Drivers() {
                       name="phone"
                       value={addForm.phone}
                       onChange={handleAddChange}
-                      placeholder="+91 9876543210"
+                       placeholder="+91 00000 00000"
                       className="app-input w-full px-3 py-2 rounded-xl text-xs"
                     />
                   </div>
@@ -1014,7 +794,7 @@ export default function Drivers() {
             </div>
 
             <div className="p-4 overflow-y-auto flex-1 flex flex-col items-center justify-center bg-slate-950/5 min-h-[300px]">
-              {previewScan.backUrl && (
+              {previewScan.hasBack && (
                 <div className="flex gap-2 mb-3">
                   <button
                     type="button"
@@ -1037,31 +817,22 @@ export default function Drivers() {
                 </div>
               )}
 
-              {(activeScanSide === 'back' ? previewScan.backUrl : previewScan.url)?.toLowerCase().endsWith('.pdf') ? (
-                <iframe
-                  src={activeScanSide === 'back' ? previewScan.backUrl : previewScan.url}
-                  title="Document Preview"
-                  className="w-full h-[450px] rounded-xl border border-outline-variant bg-surface"
-                />
-              ) : (
-                <img
-                  src={activeScanSide === 'back' ? previewScan.backUrl : previewScan.url}
-                  alt="Document Scan"
-                  className="max-h-[480px] w-auto max-w-full rounded-xl object-contain shadow-soft"
-                />
-              )}
+              <DriverDocumentPreview documentId={previewScan.docId} side={activeScanSide === 'back' && previewScan.hasBack ? 'back' : 'front'} className="w-full" />
             </div>
 
             <div className="p-3 border-t border-outline-variant/60 flex items-center justify-between bg-surface-container-low text-xs">
               <span className="text-secondary font-mono">Official Uploaded Credential</span>
-              <a
-                href={activeScanSide === 'back' ? previewScan.backUrl : previewScan.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="app-button app-button-secondary px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5"
-              >
-                <Icon name="open_in_new" size={14} /> Open in New Tab
-              </a>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={documentDownloadLoading || !previewScan.docId}
+                  onClick={handleDocumentDownload}
+                  className="app-button app-button-secondary px-3 py-1.5 text-xs font-semibold rounded-lg inline-flex items-center gap-1.5 disabled:opacity-60"
+                >
+                  <Icon name={documentDownloadLoading ? 'progress_activity' : 'download'} size={14} />
+                  {documentDownloadLoading ? 'Downloading…' : 'Download'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1126,7 +897,7 @@ export default function Drivers() {
                     onClick={() => setEmailModal((prev) => ({
                       ...prev,
                       subject: 'Document Verification Reminder',
-                      message: `Dear ${emailModal.driver.name},\n\nPlease be reminded that your verification documents (Driving License / RC Book) require your attention on the Torkk Driver App. Please log in and review your submitted files.\n\nBest regards,\nTorkk Operations`,
+                      message: `Dear ${emailModal.driver.name},\n\nPlease complete your required verification documents on the Torkk Driver App: Driving License, Aadhaar Card, RC Book, PAN Card, Vehicle Insurance, and Vehicle Photos. Please log in and review your submitted files.\n\nBest regards,\nTorkk Operations`,
                     }))}
                     className="px-2 py-1 rounded-lg bg-surface-container hover:bg-surface-container-high text-secondary hover:text-on-surface transition-colors text-[11px]"
                   >

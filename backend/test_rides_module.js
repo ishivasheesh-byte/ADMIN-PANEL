@@ -8,7 +8,7 @@ async function testRidesModule() {
   console.log('=== TESTING RIDES / OPERATIONS MODULE ===');
 
   const token = jwt.sign(
-    { id: 'cmtt45i5h0053jgsiqehqdjjb', email: 'torkk@admin.in', role: 'super_admin', permissions: ['rides.read', 'rides.update', 'rides.cancel', 'rides.create'], jti: crypto.randomUUID() },
+    { id: 'cmtt45i5h0053jgsiqehqdjjb', email: 'admin@test.invalid', role: 'super_admin', permissions: ['rides.read', 'rides.update', 'rides.cancel', 'rides.create'], jti: crypto.randomUUID() },
     process.env.JWT_SECRET,
     { issuer: 'torkk-admin', audience: 'torkk-admin-api', expiresIn: '1h' }
   );

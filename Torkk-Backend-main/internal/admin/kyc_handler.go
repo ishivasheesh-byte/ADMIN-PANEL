@@ -77,14 +77,20 @@ func ApproveKycHandler(db *sql.DB) http.HandlerFunc {
 		// Check if required documents are all approved
 		var approvedCount int
 		_ = db.QueryRowContext(r.Context(),
-			"SELECT COUNT(*) FROM driver_documents WHERE driver_id = $1 AND doc_type IN ('DRIVING_LICENCE', 'AADHAAR', 'RC_BOOK') AND verification_status = 'APPROVED'",
+			`SELECT COUNT(DISTINCT CASE
+				WHEN UPPER(doc_type) IN ('DRIVING_LICENCE', 'DRIVING_LICENSE', 'LICENSE') THEN 'license'
+				WHEN UPPER(doc_type) IN ('AADHAAR', 'AADHAR') THEN 'aadhaar'
+				WHEN UPPER(doc_type) IN ('RC_BOOK', 'RC') THEN 'rc'
+				WHEN UPPER(doc_type) IN ('PAN', 'PAN_CARD') THEN 'pan'
+				WHEN UPPER(doc_type) IN ('INSURANCE', 'VEHICLE_INSURANCE', 'INSURANCE_CERTIFICATE') THEN 'insurance'
+				WHEN UPPER(doc_type) IN ('VEHICLE_PHOTO', 'VEHICLE_PHOTOS', 'VEHICLE_IMAGE', 'VEHICLE_IMAGES') THEN 'vehicle_photos'
+				ELSE NULL
+			END) FROM driver_documents WHERE driver_id = $1 AND verification_status = 'APPROVED'`,
 			driverID,
 		).Scan(&approvedCount)
 
-		isFullyVerified := approvedCount >= 3
-		if isFullyVerified {
-			_, _ = db.ExecContext(r.Context(), "UPDATE drivers SET is_verified = TRUE WHERE id = $1", driverID)
-		}
+		isFullyVerified := approvedCount >= 6
+		_, _ = db.ExecContext(r.Context(), "UPDATE drivers SET is_verified = $1, kyc_status = CASE WHEN $1 THEN 'approved' ELSE 'pending' END WHERE id = $2", isFullyVerified, driverID)
 
 		JSON(w, r, http.StatusOK, map[string]interface{}{
 			"driverId":        driverID,
@@ -152,8 +158,8 @@ func RejectKycHandler(db *sql.DB) http.HandlerFunc {
 			}
 		}
 
-		// Reset driver verified status
-		_, _ = db.ExecContext(r.Context(), "UPDATE drivers SET is_verified = FALSE WHERE id = $1", driverID)
+		// A rejected or re-uploaded required document invalidates full verification.
+		_, _ = db.ExecContext(r.Context(), "UPDATE drivers SET is_verified = FALSE, kyc_status = CASE WHEN UPPER($1) = 'REJECTED' THEN 'rejected' ELSE 'pending' END WHERE id = $2", targetStatus, driverID)
 
 		JSON(w, r, http.StatusOK, map[string]interface{}{
 			"driverId":   driverID,

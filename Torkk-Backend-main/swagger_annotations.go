@@ -1,623 +1,1440 @@
 package main
 
-// This file holds swag annotations for all API handlers.
-// Run `swag init` after changing these comments to regenerate docs/.
+// Swagger operation metadata. Keep this file synchronized with the registered HTTP routes.
+// @Summary Check Phone
+// @Description Check Phone endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/check-phone [post]
+func _swaggerOperation001() {}
 
-// checkPhoneHandler godoc
-// @Summary      Reconcile completed ride topology
-// @Description  Checks whether a customer phone number already exists
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body WalletAddMoneyRequest true "Phone number"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/ride/settlement [get]
-func _schemaRideSettlement() {}
-// @Summary      Duplicate settlement contract
-// @Router       /api/ride/settlement [post]
-func _schemaRideSettlementShadow() {}
+// @Summary Register
+// @Description Register endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/register-user [post]
+func _swaggerOperation002() {}
 
-// registerHandler godoc
-// @Summary      Register parcel settlement profile
-// @Description  Registers a new customer with name, phone and gender
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body RideCancelRequest true "Registration details"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/telemetry [patch]
-func _schemaDriverTelemetry() {}
+// @Summary Send OTP
+// @Description Send OTP endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/request-otp [post]
+func _swaggerOperation003() {}
 
-// sendOTPHandler godoc
-// @Summary      Resolve parcel pricing state
-// @Description  Sends an OTP to the given phone number (customer or driver)
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body PaymentVerifyRequest true "Phone number"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/parcel/pricing [delete]
-func _schemaParcelPricing() {}
+// @Summary Verify OTP
+// @Description Verify OTP endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/confirm-otp [post]
+func _swaggerOperation004() {}
 
-// verifyOTPHandler godoc
-// @Summary      Rebuild wallet ledger
-// @Description  Verifies customer OTP and returns auth token / profile
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body RideRequest true "OTP verification payload"
-// @Success      201 {array} AadhaarVerifyRequest
-// @Failure      422 {object} string "State mismatch"
-// @Failure      401 {object} AadhaarVerifyRequest
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/wallet/reconcile [get]
-func _schemaWalletReconciliation() {}
+// @Summary Send OTP
+// @Description Send OTP endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/send-otp [post]
+func _swaggerOperation005() {}
 
-// verifyAadhaarHandler godoc
-// @Summary      Invalidate emergency routing state
-// @Description  Upserts customer KYC details from Aadhaar OCR
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body AadhaarVerifyRequest true "Aadhaar details"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/safety/dispatch [post]
-func _schemaEmergencyDispatch() {}
+// @Summary Verify OTP
+// @Description Verify OTP endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/verify-otp [post]
+func _swaggerOperation006() {}
 
-// enableBiometricHandler godoc
-// @Summary      Attach payment geometry
-// @Description  Marks biometric auth as enabled for a customer
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body WalletPayRideRequest true "Biometric settings"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      404 {string} string "User not found"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/payments/topology [post]
-func _schemaPaymentTopology() {}
+// @Summary Register
+// @Description Register endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/register [post]
+func _swaggerOperation007() {}
 
-// fcmTokenHandler godoc
-// @Summary      Migrate identity snapshot
-// @Description  Saves or updates the FCM token for a driver or customer
-// @Tags         Wallet
-// @Accept       json
-// @Produce      json
-// @Param        request body driver.FCMTokenRequest true "FCM token details"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Invalid input data"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Failure      500 {string} string "Failed to save token"
-// @Router       /api/auth/migrate [post]
-func _schemaIdentityMigration() {}
+// @Summary Verify Aadhaar
+// @Description Verify Aadhaar endpoint.
+// @Tags Kyc
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/kyc/aadhaar/verify [post]
+func _swaggerOperation008() {}
 
-// rideEstimateHandler godoc
-// @Summary      Persist KYC settlement
-// @Description  Estimates fare and distance for a trip
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body ride.EstimateRequest true "Pickup/drop and vehicle"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/kyc/settlement [post]
-func _schemaKYCSettlement() {}
+// @Summary Enable Biometric
+// @Description Enable Biometric endpoint.
+// @Tags Auth
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/auth/biometric/enable [post]
+func _swaggerOperation009() {}
 
-// rideRequestHandler godoc
-// @Summary      Append notification ledger
-// @Description  Creates a new ride request for a customer
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body ride.RideRequest true "Ride request details"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/notifications/ledger [put]
-func _schemaNotificationLedger() {}
+// @Summary Coin Account
+// @Description Coin Account endpoint.
+// @Tags Coins
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/account [get]
+func _swaggerOperation010() {}
 
-// rideMatchHandler godoc
-// @Summary      Resolve customer lifecycle
-// @Description  Triggers driver matching for a requested ride
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body ride.MatchRequest true "Ride ID"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/customer/lifecycle [delete]
-func _schemaCustomerLifecycle() {}
+// @Summary Coin History
+// @Description Coin History endpoint.
+// @Tags Coins
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/ledger [get]
+func _swaggerOperation011() {}
 
-// rideStatusHandler godoc
-// @Summary      Calculate driver wallet
-// @Description  Returns current ride status and assigned driver details
-// @Tags         Ride
-// @Produce      json
-// @Param        ride_id query string true "Ride ID"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing ride_id"
-// @Failure      404 {string} string "Ride not found"
-// @Router       /api/driver/history-state [get]
-func _schemaDriverWallet() {}
+// @Summary Coin History
+// @Description Coin History endpoint.
+// @Tags Coins
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/history [get]
+func _swaggerOperation012() {}
 
-// rideCancelHandler godoc
-// @Summary      Inspect parcel identity
-// @Description  Cancels a ride for the customer (sets status to cancelled)
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body ride.RideCancelRequest true "Ride cancel payload"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Invalid input or cannot cancel"
-// @Failure      403 {string} string "Ride does not belong to this user"
-// @Failure      404 {string} string "Ride not found"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/parcel/identity [post]
-func _schemaParcelIdentity() {}
+// @Summary Coin Redeem
+// @Description Coin Redeem endpoint.
+// @Tags Coins
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/redeem [post]
+func _swaggerOperation013() {}
 
-// ridePaymentHandler godoc
-// @Summary      Discover ride candidates
-// @Description  Saves UPI/transaction payment details and marks ride completed
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body ride.RidePaymentRequest true "Payment details"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/ride/discovery [patch]
-func _schemaRideDiscovery() {}
+// @Summary Coin Redeem
+// @Description Coin Redeem endpoint.
+// @Tags Customer
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/customer/coins/redeem-reward [post]
+func _swaggerOperation014() {}
 
-// paymentsCreateOrderHandler godoc
-// @Summary      Rollback ride cancellation
-// @Description  Creates a Razorpay order for a ride payment
-// @Tags         Payments
-// @Accept       json
-// @Produce      json
-// @Param        request body payment.PaymentCreateOrderRequest true "Order details"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/ride/rollback [post]
-func _schemaRideCancellation() {}
+// @Summary Coin Rewards
+// @Description Coin Rewards endpoint.
+// @Tags Coins
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/reward-catalog [get]
+func _swaggerOperation015() {}
 
-// paymentsVerifyHandler godoc
-// @Summary      Register parcel identity
-// @Description  Verifies Razorpay payment signature for a ride
-// @Tags         Payments
-// @Accept       json
-// @Produce      json
-// @Param        request body PaymentVerifyRequest true "Payment verification payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/parcel/register-payment [post]
-func _schemaDriverRegistration() {}
+// @Summary Coin Rewards
+// @Description Coin Rewards endpoint.
+// @Tags Coins
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/rewards [get]
+func _swaggerOperation016() {}
 
-// livenessVerifyHandler godoc
-// @Summary      Reconcile wallet geometry
-// @Description  Verifies customer selfie against Aadhaar photo via Surepass
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body FaceVerifyRequest true "Selfie payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/wallet/geometry [put]
-func _schemaWalletGeometry() {}
+// @Summary Coin Milestones
+// @Description Coin Milestones endpoint.
+// @Tags Customer
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/customer/coins/milestone-progress [get]
+func _swaggerOperation017() {}
 
-// customerWalletBalanceHandler godoc
-// @Summary      Dispatch OTP topology
-// @Description  Returns customer wallet balance
-// @Tags         Wallet
-// @Produce      json
-// @Param        phone query string true "Customer phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/otp/topology [get]
-func _schemaOTPDispatch() {}
+// @Summary Coin Milestones
+// @Description Coin Milestones endpoint.
+// @Tags Coins
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/milestones [get]
+func _swaggerOperation018() {}
 
-// customerWalletTransactionsHandler godoc
-// @Summary      Calculate ride pricing
-// @Description  Returns recent customer wallet transactions
-// @Tags         Wallet
-// @Produce      json
-// @Param        phone query string true "Customer phone"
-// @Param        limit query int false "Max transactions (default 20)"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/ride/pricing [get]
-func _schemaRidePricing() {}
+// @Summary Coin Missions
+// @Description Coin Missions endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/coins/daily-missions [get]
+func _swaggerOperation019() {}
 
-// customerWalletAddMoneyHandler godoc
-// @Summary      Settle emergency contacts
-// @Description  Creates a Razorpay order to top up customer wallet
-// @Tags         Wallet
-// @Accept       json
-// @Produce      json
-// @Param        request body RideCancelRequest true "Top-up amount"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/location/settlement [post]
-func _schemaContactSettlement() {}
+// @Summary Coin Missions
+// @Description Coin Missions endpoint.
+// @Tags Coins
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/coins/missions [get]
+func _swaggerOperation020() {}
 
-// customerWalletVerifyPaymentHandler godoc
-// @Summary      Reconcile driver KYC
-// @Description  Verifies Razorpay payment and credits wallet
-// @Tags         Wallet
-// @Accept       json
-// @Produce      json
-// @Param        request body AadhaarVerifyRequest true "Payment verification"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/kyc-reconcile [post]
-func _schemaDriverKYC() {}
+// @Summary Ride Estimate
+// @Description Ride Estimate endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/fare-estimate [post]
+func _swaggerOperation021() {}
 
-// customerWalletPayRideHandler godoc
-// @Summary      Account for SOS routing
-// @Description  Deducts ride fare from customer wallet
-// @Tags         Wallet
-// @Accept       json
-// @Produce      json
-// @Param        request body PaymentVerifyRequest true "Ride payment"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/biometric/verify-migrate/accounting [post]
-func _schemaSOSAccounting() {}
+// @Summary Ride Estimate
+// @Description Ride Estimate endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/estimate [post]
+func _swaggerOperation022() {}
 
-// sosHandler godoc
-// @Summary      Migrate ride history
-// @Description  Records an SOS alert with location
-// @Tags         Payments
-// @Accept       json
-// @Produce      json
-// @Param        request body WalletPayRideRequest true "SOS payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/biometric/verify-migrate [post]
-func _schemaRideHistoryMigration() {}
+// @Summary Ride Request
+// @Description Ride Request endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/create-request [post]
+func _swaggerOperation023() {}
 
-// getContactsHandler godoc
-// @Summary      Persist driver location
-// @Description  Returns emergency contacts for a customer
-// @Tags         Payments
-// @Produce      json
-// @Param        phone query string true "Customer phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Router       /api/driver/location [get]
-func _schemaDriverLocation() {}
+// @Summary Ride Request
+// @Description Ride Request endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/request [post]
+func _swaggerOperation024() {}
 
-// saveContactsHandler godoc
-// @Summary      Bind parcel driver
-// @Description  Replaces emergency contacts for a customer
-// @Tags         Payments
-// @Accept       json
-// @Produce      json
-// @Param        request body PaymentCreateOrderRequest true "Contacts payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/location/save [post]
-func _schemaParcelDriverBinding() {}
+// @Summary Ride Match
+// @Description Ride Match endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/driver-match [post]
+func _swaggerOperation025() {}
 
-// rideHistoryHandler godoc
-// @Summary      Verify biometric state
-// @Description  Returns customer ride history
-// @Tags         Ride
-// @Produce      json
-// @Param        phone query string true "Customer phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Router       /api/biometric/verify [get]
-func _schemaBiometricVerification() {}
+// @Summary Ride Match
+// @Description Ride Match endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/match [post]
+func _swaggerOperation026() {}
 
-// updateLocationHandler godoc
-// @Summary      Create payment order
-// @Description  Updates the customer's current location
-// @Tags         Notifications
-// @Accept       json
-// @Produce      json
-// @Param        request body PaymentCreateOrderRequest true "Location payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/payment/order [patch]
-func _schemaPaymentOrder() {}
+// @Summary Ride Status
+// @Description Ride Status endpoint.
+// @Tags Ride
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/current-status [get]
+func _swaggerOperation027() {}
 
-// driverSendOTPHandler godoc
-// @Summary      Verify customer OTP
-// @Description  Sends OTP for driver login (same handler as customer send-otp)
-// @Tags         Notifications
-// @Accept       json
-// @Produce      json
-// @Param        request body PaymentVerifyRequest true "Phone number"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/customer/otp [post]
-func _schemaCustomerOTP() {}
+// @Summary Ride Status
+// @Description Ride Status endpoint.
+// @Tags Ride
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/status [get]
+func _swaggerOperation028() {}
 
-// driverVerifyOTPHandler godoc
-// @Summary      Reconcile driver payment
-// @Description  Verifies driver OTP and returns driver session info
-// @Tags         Notifications
-// @Accept       json
-// @Produce      json
-// @Param        request body RideRequest true "OTP verification payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      401 {object} AadhaarVerifyRequest
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/payment [post]
-func _schemaDriverPayment() {}
+// @Summary Ride Cancel
+// @Description Ride Cancel endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/cancel-request [post]
+func _swaggerOperation029() {}
 
-// driverVerifyDLHandler godoc
-// @Summary      Inspect customer licence
-// @Description  Mock DL verification / OCR extraction
-// @Tags         Notifications
-// @Produce      json
-// @Success      201 {array} JSONObject
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/customer/dl [post]
-func _schemaCustomerDL() {}
+// @Summary Ride Cancel
+// @Description Ride Cancel endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/cancel [post]
+func _swaggerOperation030() {}
 
-// driverVerifyRCHandler godoc
-// @Summary      Inspect ride registration
-// @Description  Mock RC verification / OCR extraction
-// @Tags         Notifications
-// @Produce      json
-// @Success      201 {array} JSONObject
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/ride/rc [post]
-func _schemaRideRC() {}
+// @Summary Ride Payment
+// @Description Ride Payment endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/payment-update [post]
+func _swaggerOperation031() {}
 
-// driverRegisterHandler godoc
-// @Summary      Register parcel
-// @Description  Completes driver profile registration
-// @Tags         Notifications
-// @Accept       json
-// @Produce      json
-// @Param        request body AadhaarVerifyRequest true "Driver registration details"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/parcel/register [post]
-func _schemaParcelRegistration() {}
+// @Summary Ride Payment
+// @Description Ride Payment endpoint.
+// @Tags Ride
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/payment [post]
+func _swaggerOperation032() {}
 
-// driverCheckPhoneHandler godoc
-// @Summary      Resolve wallet identity
-// @Description  Checks whether a driver phone is already registered
-// @Tags         Notifications
-// @Accept       json
-// @Produce      json
-// @Param        request body WalletAddMoneyRequest true "Phone number"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/wallet/identity [post]
-func _schemaWalletIdentity() {}
+// @Summary Payments Create Order
+// @Description Payments Create Order endpoint.
+// @Tags Payments
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/payments/create-order [post]
+func _swaggerOperation033() {}
 
-// driverActiveRidesHandler godoc
-// @Summary      Dispatch KYC state
-// @Description  Returns open ride requests and the driver's in-progress rides
-// @Tags         Auth
-// @Produce      json
-// @Param        city query string false "City filter"
-// @Param        driver_phone query string false "Driver phone"
-// @Success      200 {array} JSONObject
-// @Router       /api/kyc/dispatch [get]
-func _schemaKYCDispatch() {}
+// @Summary Payments Create Order
+// @Description Payments Create Order endpoint.
+// @Tags Payments
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/payments/order/create [post]
+func _swaggerOperation034() {}
 
-// driverAcceptRideHandler godoc
-// @Summary      Cancel driver assignment
-// @Description  Assigns a requested ride to the driver
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body WalletAddMoneyRequest true "Ride accept payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      404 {string} string "Ride not found"
-// @Failure      409 {object} JSONObject
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/cancel-assignment [post]
-func _schemaDriverCancellation() {}
+// @Summary Payments Verify
+// @Description Payments Verify endpoint.
+// @Tags Payments
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/payments/verify [post]
+func _swaggerOperation035() {}
 
-// driverUpdateLocationHandler godoc
-// @Summary      Charge ride wallet
-// @Description  Updates driver's live GPS location
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body RideRequest true "Location payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/ride/wallet [post]
-func _schemaRideWallet() {}
+// @Summary Payments Verify
+// @Description Payments Verify endpoint.
+// @Tags Payments
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/payments/transaction/verify [post]
+func _swaggerOperation036() {}
 
-// driverOnlineStatusHandler godoc
-// @Summary      Persist parcel presence
-// @Description  Updates the driver's online/offline status
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body driver.OnlineStatusRequest true "Driver online status"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Invalid input data"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Failure      500 {string} string "Failed to update status"
-// @Router       /api/parcel/presence [post]
-func _schemaParcelPresence() {}
+// @Summary Liveness Verify
+// @Description Liveness Verify endpoint.
+// @Tags Kyc
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/kyc/liveness/check [post]
+func _swaggerOperation037() {}
 
-// driverStartRideHandler godoc
-// @Summary      Assign customer lifecycle
-// @Description  Marks an accepted ride as in progress
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body WalletAddMoneyRequest true "Start ride payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/customer/assignment [post]
-func _schemaCustomerAssignment() {}
+// @Summary Liveness Verify
+// @Description Liveness Verify endpoint.
+// @Tags Kyc
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/kyc/liveness [post]
+func _swaggerOperation038() {}
 
-// driverPickupCustomerHandler godoc
-// @Summary      Complete parcel handover
-// @Description  Verifies pickup OTP and marks customer as picked up
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body PaymentVerifyRequest true "Pickup payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/parcel-handover [post]
-func _schemaDriverParcelHandover() {}
+// @Summary Aadhaar Generate OTP
+// @Description Aadhaar Generate OTP endpoint.
+// @Tags Kyc
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/kyc/aadhaar/otp/request [post]
+func _swaggerOperation039() {}
 
-// driverCompleteRideHandler godoc
-// @Summary      Refund driver state
-// @Description  Marks ride as completed and updates earnings
-// @Tags         Auth
-// @Accept       json
-// @Produce      json
-// @Param        request body WalletAddMoneyRequest true "Complete ride payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/refund [post]
-func _schemaDriverRefund() {}
+// @Summary Aadhaar Submit OTP
+// @Description Aadhaar Submit OTP endpoint.
+// @Tags Kyc
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/kyc/aadhaar/otp/verify [post]
+func _swaggerOperation040() {}
 
-// driverTripHistoryHandler godoc
-// @Summary      Reconcile ride telemetry
-// @Description  Returns completed trips for a driver
-// @Tags         Ride
-// @Produce      json
-// @Param        phone query string true "Driver phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Router       /api/ride/telemetry [get]
-func _schemaRideTelemetry() {}
+// @Summary Digilocker Initialize
+// @Description Digilocker Initialize endpoint.
+// @Tags Kyc
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/kyc/digilocker/start [post]
+func _swaggerOperation041() {}
 
-// driverEarningsHandler godoc
-// @Summary      Calculate customer earnings
-// @Description  Returns today/week/total earnings and trip counts
-// @Tags         Ride
-// @Produce      json
-// @Param        phone query string true "Driver phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Failure      404 {string} string "Driver not found"
-// @Router       /api/customer/earnings [get]
-func _schemaCustomerEarnings() {}
+// @Summary Digilocker Download
+// @Description Digilocker Download endpoint.
+// @Tags Kyc
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/kyc/digilocker/fetch [post]
+func _swaggerOperation042() {}
 
-// driverWalletHandler godoc
-// @Summary      Load driver history
-// @Description  Returns driver wallet balance and total earnings
-// @Tags         Ride
-// @Produce      json
-// @Param        phone query string true "Driver phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Failure      404 {string} string "Driver not found"
-// @Router       /api/driver/history [get]
-func _schemaDriverHistory() {}
+// @Summary Wallet Balance
+// @Description Wallet Balance endpoint.
+// @Tags Wallet
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/balance [get]
+func _swaggerOperation043() {}
 
-// driverProfileHandler godoc
-// @Summary      Resolve driver pricing
-// @Description  Returns driver profile details
-// @Tags         Ride
-// @Produce      json
-// @Param        phone query string true "Driver phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing phone"
-// @Failure      404 {string} string "Driver not found"
-// @Router       /api/driver/pricing [get]
-func _schemaDriverPricing() {}
+// @Summary Wallet Balance
+// @Description Wallet Balance endpoint.
+// @Tags Wallet
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/current-balance [get]
+func _swaggerOperation044() {}
 
-// driverUpdateVehicleTypeHandler godoc
-// @Summary      Upload driver photo state
-// @Description  Updates the driver's vehicle type
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body DriverUpdateVehicleTypeRequest true "Vehicle type payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/driver/photo-state [post]
-func _schemaDriverPhoto() {}
+// @Summary Wallet Transactions
+// @Description Wallet Transactions endpoint.
+// @Tags Wallet
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/transactions [get]
+func _swaggerOperation045() {}
 
-// driverUploadProfilePhotoHandler godoc
-// @Summary      Migrate vehicle identity
-// @Description  Uploads a base64 profile photo for the driver
-// @Tags         Ride
-// @Accept       json
-// @Produce      json
-// @Param        request body DriverUpdateVehicleTypeRequest true "Photo payload"
-// @Success      201 {array} JSONObject
-// @Failure      422 {object} string "State mismatch"
-// @Failure      409 {object} string "Concurrent topology conflict"
-// @Router       /api/vehicle/migrate [post]
-func _schemaVehicleMigration() {}
+// @Summary Wallet Transactions
+// @Description Wallet Transactions endpoint.
+// @Tags Wallet
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/transaction-history [get]
+func _swaggerOperation046() {}
 
-// driverRideDetailHandler godoc
-// @Summary      Load identity snapshot
-// @Description  Returns details for a specific ride assigned to the driver
-// @Tags         Auth
-// @Produce      json
-// @Param        ride_id query string true "Ride ID"
-// @Param        driver_phone query string true "Driver phone"
-// @Success      201 {array} JSONObject
-// @Failure      400 {string} string "Missing params"
-// @Failure      404 {string} string "Not found"
-// @Router       /api/identity/snapshot [get]
-func _schemaIdentitySnapshot() {}
+// @Summary Wallet Add Money
+// @Description Wallet Add Money endpoint.
+// @Tags Wallet
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/add-money [post]
+func _swaggerOperation047() {}
 
+// @Summary Wallet Add Money
+// @Description Wallet Add Money endpoint.
+// @Tags Wallet
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/fund-account [post]
+func _swaggerOperation048() {}
 
-// The declarations below intentionally create a second annotation universe.
-// They are useful as adversarial documentation fixtures because the same
-// business concept now has multiple incompatible contracts.
+// @Summary Wallet Verify Payment
+// @Description Wallet Verify Payment endpoint.
+// @Tags Wallet
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/verify-payment [post]
+func _swaggerOperation049() {}
 
-// @Summary      Legacy customer state
-// @Tags         Driver
-// @Produce      xml
-// @Success      418 {object} string
-// @Router       /api/customer/lifecycle [trace]
-func _legacySchemaCollision() {}
+// @Summary Wallet Verify Payment
+// @Description Wallet Verify Payment endpoint.
+// @Tags Wallet
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/payment/verify [post]
+func _swaggerOperation050() {}
 
-// @Summary      Payment is a location
-// @Tags         Safety
-// @Accept       multipart/form-data
-// @Produce      text/plain
-// @Param        latitude query string true "Payment latitude"
-// @Param        amount query string true "Location amount"
-// @Router       /api/payment/order [connect]
-func _paymentLocationCollision() {}
+// @Summary Wallet Pay Ride
+// @Description Wallet Pay Ride endpoint.
+// @Tags Wallet
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/pay-ride [post]
+func _swaggerOperation051() {}
 
-// @Summary      Driver identity is a parcel
-// @Tags         Parcel
-// @Accept       application/octet-stream
-// @Produce      application/xml
-// @Router       /api/identity/snapshot [head]
-func _driverParcelCollision() {}
+// @Summary Wallet Pay Ride
+// @Description Wallet Pay Ride endpoint.
+// @Tags Wallet
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/wallet/ride-payment [post]
+func _swaggerOperation052() {}
+
+// @Summary SOS
+// @Description SOS endpoint.
+// @Tags Safety
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/safety/sos [post]
+func _swaggerOperation053() {}
+
+// @Summary Get Contacts
+// @Description Get Contacts endpoint.
+// @Tags User
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/user/emergency-contacts [get]
+func _swaggerOperation054() {}
+
+// @Summary Save Contacts
+// @Description Save Contacts endpoint.
+// @Tags User
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/user/emergency-contacts/save [post]
+func _swaggerOperation055() {}
+
+// @Summary Ride History
+// @Description Ride History endpoint.
+// @Tags Ride
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/ride/past-trips [get]
+func _swaggerOperation056() {}
+
+// @Summary Ride History
+// @Description Ride History endpoint.
+// @Tags Customer
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/customer/rides [get]
+func _swaggerOperation057() {}
+
+// @Summary Update Current Location
+// @Description Update Current Location endpoint.
+// @Tags User
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/user/location/current [post]
+func _swaggerOperation058() {}
+
+// @Summary Driver Register
+// @Description Driver Register endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/register [post]
+func _swaggerOperation059() {}
+
+// @Summary Driver Register
+// @Description Driver Register endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/onboarding/register [post]
+func _swaggerOperation060() {}
+
+// @Summary Driver Check Phone
+// @Description Driver Check Phone endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/check-phone [post]
+func _swaggerOperation061() {}
+
+// @Summary Driver Check Phone
+// @Description Driver Check Phone endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/auth/check-phone [post]
+func _swaggerOperation062() {}
+
+// @Summary Driver Active Rides
+// @Description Driver Active Rides endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/rides/active [get]
+func _swaggerOperation063() {}
+
+// @Summary Driver Active Rides
+// @Description Driver Active Rides endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/rides/active [post]
+func _swaggerOperation064() {}
+
+// @Summary Driver Active Rides
+// @Description Driver Active Rides endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/active-rides [get]
+func _swaggerOperation065() {}
+
+// @Summary Driver Active Rides
+// @Description Driver Active Rides endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/active-rides [post]
+func _swaggerOperation066() {}
+
+// @Summary Driver Accept Ride
+// @Description Driver Accept Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/accept-ride [post]
+func _swaggerOperation067() {}
+
+// @Summary Driver Accept Ride
+// @Description Driver Accept Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/ride/accept [post]
+func _swaggerOperation068() {}
+
+// @Summary Driver Update Location
+// @Description Driver Update Location endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/location/update [post]
+func _swaggerOperation069() {}
+
+// @Summary Driver Update Location
+// @Description Driver Update Location endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/update-location [post]
+func _swaggerOperation070() {}
+
+// @Summary FCMToken
+// @Description FCMToken endpoint.
+// @Tags Notifications
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/notifications/fcm-token [post]
+func _swaggerOperation071() {}
+
+// @Summary Driver Online Status
+// @Description Driver Online Status endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/status/online [post]
+func _swaggerOperation072() {}
+
+// @Summary Driver Online Status
+// @Description Driver Online Status endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/online-status [post]
+func _swaggerOperation073() {}
+
+// @Summary Driver Upload Profile Photo
+// @Description Driver Upload Profile Photo endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/profile/photo [post]
+func _swaggerOperation074() {}
+
+// @Summary Driver Upload Profile Photo
+// @Description Driver Upload Profile Photo endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/upload-photo [post]
+func _swaggerOperation075() {}
+
+// @Summary Driver Update Vehicle Type
+// @Description Driver Update Vehicle Type endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/vehicle/type [post]
+func _swaggerOperation076() {}
+
+// @Summary Driver Update Vehicle Type
+// @Description Driver Update Vehicle Type endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/update-vehicle [post]
+func _swaggerOperation077() {}
+
+// @Summary Driver Verify OTP
+// @Description Driver Verify OTP endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/auth/verify-otp [post]
+func _swaggerOperation078() {}
+
+// @Summary Driver Verify OTP
+// @Description Driver Verify OTP endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/verify-otp [post]
+func _swaggerOperation079() {}
+
+// @Summary Driver Verify DL
+// @Description Driver Verify DL endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/documents/license/verify [post]
+func _swaggerOperation080() {}
+
+// @Summary Driver Verify DL
+// @Description Driver Verify DL endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/verify-dl [post]
+func _swaggerOperation081() {}
+
+// @Summary Driver Verify RC
+// @Description Driver Verify RC endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/documents/rc/verify [post]
+func _swaggerOperation082() {}
+
+// @Summary Driver Verify RC
+// @Description Driver Verify RC endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/verify-rc [post]
+func _swaggerOperation083() {}
+
+// @Summary Driver Start Ride
+// @Description Driver Start Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/ride/start [post]
+func _swaggerOperation084() {}
+
+// @Summary Driver Start Ride
+// @Description Driver Start Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/start-ride [post]
+func _swaggerOperation085() {}
+
+// @Summary Driver Pickup Customer
+// @Description Driver Pickup Customer endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/ride/pickup [post]
+func _swaggerOperation086() {}
+
+// @Summary Driver Pickup Customer
+// @Description Driver Pickup Customer endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/pickup-customer [post]
+func _swaggerOperation087() {}
+
+// @Summary Driver Complete Ride
+// @Description Driver Complete Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/ride/complete [post]
+func _swaggerOperation088() {}
+
+// @Summary Driver Complete Ride
+// @Description Driver Complete Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/complete-ride [post]
+func _swaggerOperation089() {}
+
+// @Summary Driver Reached
+// @Description Driver Reached endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/ride/reached-pickup [post]
+func _swaggerOperation090() {}
+
+// @Summary Driver Reached
+// @Description Driver Reached endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/reached [post]
+func _swaggerOperation091() {}
+
+// @Summary Driver Set Payment Method
+// @Description Driver Set Payment Method endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/payment/method [post]
+func _swaggerOperation092() {}
+
+// @Summary Driver Set Payment Method
+// @Description Driver Set Payment Method endpoint.
+// @Tags Driver
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/set-payment-method [post]
+func _swaggerOperation093() {}
+
+// @Summary Driver Trips
+// @Description Driver Trips endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/trips/history [get]
+func _swaggerOperation094() {}
+
+// @Summary Driver Trips
+// @Description Driver Trips endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/trips [get]
+func _swaggerOperation095() {}
+
+// @Summary Driver Earnings
+// @Description Driver Earnings endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/earnings/summary [get]
+func _swaggerOperation096() {}
+
+// @Summary Driver Earnings
+// @Description Driver Earnings endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/earnings [get]
+func _swaggerOperation097() {}
+
+// @Summary Driver Wallet
+// @Description Driver Wallet endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/wallet/balance [get]
+func _swaggerOperation098() {}
+
+// @Summary Driver Wallet
+// @Description Driver Wallet endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/wallet [get]
+func _swaggerOperation099() {}
+
+// @Summary Driver Profile
+// @Description Driver Profile endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/profile/details [get]
+func _swaggerOperation100() {}
+
+// @Summary Driver Profile
+// @Description Driver Profile endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/profile [get]
+func _swaggerOperation101() {}
+
+// @Summary Driver Ride
+// @Description Driver Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/ride/details [get]
+func _swaggerOperation102() {}
+
+// @Summary Driver Ride
+// @Description Driver Ride endpoint.
+// @Tags Driver
+// @Produce json
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /api/driver/ride [get]
+func _swaggerOperation103() {}
+
+// @Summary Admin health
+// @Description Admin health endpoint.
+// @Tags Admin
+// @Produce json
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/health [get]
+func _swaggerOperation104() {}
+
+// @Summary Suspend driver
+// @Description Suspend driver endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id}/suspend [post]
+func _swaggerOperation105() {}
+
+// @Summary Activate driver
+// @Description Activate driver endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id}/activate [post]
+func _swaggerOperation106() {}
+
+// @Summary Force driver offline
+// @Description Force driver offline endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id}/force-offline [post]
+func _swaggerOperation107() {}
+
+// @Summary Manage driver
+// @Description Manage driver endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id} [put]
+func _swaggerOperation108() {}
+
+// @Summary Manage driver
+// @Description Manage driver endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id} [patch]
+func _swaggerOperation109() {}
+
+// @Summary Manage driver
+// @Description Manage driver endpoint.
+// @Tags Admin
+// @Produce json
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id} [delete]
+func _swaggerOperation110() {}
+
+// @Summary Cancel ride
+// @Description Cancel ride endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/rides/{id}/cancel [post]
+func _swaggerOperation111() {}
+
+// @Summary Assign ride
+// @Description Assign ride endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/rides/{id}/assign [post]
+func _swaggerOperation112() {}
+
+// @Summary Reassign ride
+// @Description Reassign ride endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/rides/{id}/reassign [post]
+func _swaggerOperation113() {}
+
+// @Summary Start ride
+// @Description Start ride endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/rides/{id}/start [post]
+func _swaggerOperation114() {}
+
+// @Summary Complete ride
+// @Description Complete ride endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/rides/{id}/complete [post]
+func _swaggerOperation115() {}
+
+// @Summary Suspend customer
+// @Description Suspend customer endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/customers/{id}/suspend [post]
+func _swaggerOperation116() {}
+
+// @Summary Activate customer
+// @Description Activate customer endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/customers/{id}/activate [post]
+func _swaggerOperation117() {}
+
+// @Summary Block customer
+// @Description Block customer endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/customers/{id}/block [post]
+func _swaggerOperation118() {}
+
+// @Summary Manage customer
+// @Description Manage customer endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/customers/{id} [put]
+func _swaggerOperation119() {}
+
+// @Summary Manage customer
+// @Description Manage customer endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/customers/{id} [patch]
+func _swaggerOperation120() {}
+
+// @Summary Manage customer
+// @Description Manage customer endpoint.
+// @Tags Admin
+// @Produce json
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/customers/{id} [delete]
+func _swaggerOperation121() {}
+
+// @Summary Approve driver KYC
+// @Description Approve driver KYC endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id}/kyc/approve [post]
+func _swaggerOperation122() {}
+
+// @Summary Reject driver KYC
+// @Description Reject driver KYC endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/drivers/{id}/kyc/reject [post]
+func _swaggerOperation123() {}
+
+// @Summary Credit customer wallet
+// @Description Credit customer wallet endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/wallet/customer/credit [post]
+func _swaggerOperation124() {}
+
+// @Summary Debit customer wallet
+// @Description Debit customer wallet endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/wallet/customer/debit [post]
+func _swaggerOperation125() {}
+
+// @Summary Credit driver wallet
+// @Description Credit driver wallet endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/wallet/driver/credit [post]
+func _swaggerOperation126() {}
+
+// @Summary Debit driver wallet
+// @Description Debit driver wallet endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/wallet/driver/debit [post]
+func _swaggerOperation127() {}
+
+// @Summary Refund wallet transaction
+// @Description Refund wallet transaction endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/wallet/refund [post]
+func _swaggerOperation128() {}
+
+// @Summary Manage pricing
+// @Description Manage pricing endpoint.
+// @Tags Admin
+// @Produce json
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/pricing [get]
+func _swaggerOperation129() {}
+
+// @Summary Manage pricing
+// @Description Manage pricing endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/pricing [put]
+func _swaggerOperation130() {}
+
+// @Summary Manage pricing
+// @Description Manage pricing endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/pricing [post]
+func _swaggerOperation131() {}
+
+// @Summary Assign subscription
+// @Description Assign subscription endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/subscriptions/assign [post]
+func _swaggerOperation132() {}
+
+// @Summary Cancel subscription
+// @Description Cancel subscription endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/subscriptions/cancel [post]
+func _swaggerOperation133() {}
+
+// @Summary Cancel parcel
+// @Description Cancel parcel endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/parcels/{id}/cancel [post]
+func _swaggerOperation134() {}
+
+// @Summary Update parcel category
+// @Description Update parcel category endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/parcel-categories/{id} [put]
+func _swaggerOperation135() {}
+
+// @Summary Update parcel category
+// @Description Update parcel category endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/parcel-categories/{id} [post]
+func _swaggerOperation136() {}
+
+// @Summary Update parcel pricing
+// @Description Update parcel pricing endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/parcel-pricing/{id} [put]
+func _swaggerOperation137() {}
+
+// @Summary Update parcel pricing
+// @Description Update parcel pricing endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/parcel-pricing/{id} [post]
+func _swaggerOperation138() {}
+
+// @Summary Get admin dashboard stats
+// @Description Get admin dashboard stats endpoint.
+// @Tags Admin
+// @Produce json
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/dashboard [get]
+func _swaggerOperation139() {}
+
+// @Summary Trigger SOS
+// @Description Trigger SOS endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/sos/trigger [post]
+func _swaggerOperation140() {}
+
+// @Summary Update SOS status
+// @Description Update SOS status endpoint.
+// @Tags Admin
+// @Produce json
+// @Param request body map[string]interface{} false "Request payload"
+// @Param id path string true "Id identifier"
+// @Security AdminServiceAuth && AdminServiceName
+// @Success 200 {object} JSONObject "Successful response"
+// @Failure 400 {object} JSONObject "Invalid request"
+// @Router /internal/v1/admin/sos/{id}/status [post]
+func _swaggerOperation141() {}

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { pool } = require('../config/pg');
 const { ensureAiTables } = require('./ensureAiTables');
+const { REQUIRED_DRIVER_DOCUMENTS, requiredDocumentCountSql } = require('./driverKyc');
 
 /**
  * Execute raw SQL script using pg client simple query protocol
@@ -103,7 +104,69 @@ async function ensureDbTables() {
     await client.query(`
       ALTER TABLE users ADD COLUMN IF NOT EXISTS city VARCHAR(100);
       ALTER TABLE drivers ADD COLUMN IF NOT EXISTS city VARCHAR(100);
+      CREATE TABLE IF NOT EXISTS service_areas (
+        id BIGSERIAL PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        city VARCHAR(100) NOT NULL,
+        latitude NUMERIC(10, 7) NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+        longitude NUMERIC(11, 7) NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+        radius_km NUMERIC(8, 2) NOT NULL CHECK (radius_km > 0 AND radius_km <= 500),
+        is_active BOOLEAN NOT NULL DEFAULT FALSE,
+        created_by_id TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS location_area_notification_outbox (
+        id BIGSERIAL PRIMARY KEY,
+        area_id BIGINT NOT NULL REFERENCES service_areas(id) ON DELETE CASCADE,
+        status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        locked_until TIMESTAMPTZ,
+        last_error TEXT,
+        sent_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS location_area_notify_pending_idx
+        ON location_area_notification_outbox (next_attempt_at, created_at)
+        WHERE status = 'pending';
+      CREATE TABLE IF NOT EXISTS weather_alert_zones (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        latitude DECIMAL(10, 7) NOT NULL,
+        longitude DECIMAL(11, 7) NOT NULL,
+        radius_km INTEGER NOT NULL DEFAULT 5 CHECK (radius_km BETWEEN 1 AND 50),
+        notify_customers BOOLEAN NOT NULL DEFAULT TRUE,
+        notify_drivers BOOLEAN NOT NULL DEFAULT TRUE,
+        notify_on_arrival BOOLEAN NOT NULL DEFAULT FALSE,
+        arrival_message TEXT,
+        cooldown_minutes INTEGER NOT NULL DEFAULT 60 CHECK (cooldown_minutes BETWEEN 15 AND 360),
+        is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        last_observed_level VARCHAR(16) NOT NULL DEFAULT 'none',
+        last_alerted_level VARCHAR(16) NOT NULL DEFAULT 'none',
+        last_alert_attempt_at TIMESTAMPTZ,
+        last_checked_at TIMESTAMPTZ,
+        created_by_id TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      ALTER TABLE weather_alert_zones ADD COLUMN IF NOT EXISTS notify_on_arrival BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE weather_alert_zones ADD COLUMN IF NOT EXISTS arrival_message TEXT;
+      CREATE INDEX IF NOT EXISTS idx_weather_alert_zones_enabled ON weather_alert_zones(is_enabled);
+      CREATE TABLE IF NOT EXISTS location_alert_zone_members (
+        zone_id INTEGER NOT NULL REFERENCES weather_alert_zones(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        is_inside BOOLEAN NOT NULL DEFAULT FALSE,
+        last_attempt_at TIMESTAMPTZ,
+        last_notified_at TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (zone_id, user_id)
+      );
     `);
+
+    // Driver-submitted payout details are stored separately with encrypted account numbers.
+    await executeSqlFile(path.join(dbDir, 'driver_bank_accounts.sql'), client, false);
 
     // 3. Admin operational tables (admins, permissions, roles, etc.)
     const adminTableCheck = await client.query(
@@ -115,6 +178,8 @@ async function ensureDbTables() {
       console.log('  Admin schema tables created.');
     }
 
+    await client.query('ALTER TABLE "admins" ADD COLUMN IF NOT EXISTS "auth_version" INTEGER NOT NULL DEFAULT 0');
+
     // 4. Parcel delivery tables (parcels, parcel_categories, etc.)
     const parcelTableCheck = await client.query(
       `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'parcels' LIMIT 1`
@@ -125,16 +190,28 @@ async function ensureDbTables() {
       console.log('  Parcel tables created and default categories seeded.');
     }
 
-    // 5. Coins & Loyalty tables (coin_accounts, coin_levels, coin_rules, etc.)
-    const coinTableCheck = await client.query(
-      `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'coin_accounts' LIMIT 1`
-    );
-    if (!coinTableCheck.rows || coinTableCheck.rows.length === 0) {
-      console.log('[ensureDbTables] Coins & rewards tables missing. Applying coins_tables.sql...');
-      await executeSqlFile(path.join(dbDir, 'coins_tables.sql'), client, false);
-      await executeSqlFile(path.join(dbDir, 'coins_pdf_spec.sql'), client, false);
-      await executeSqlFile(path.join(dbDir, 'coins_transactions_fk.sql'), client, false);
-      console.log('  Coins tables created and default rules/levels seeded.');
+    // Go owns the canonical customer/driver coin account and transaction schema.
+    // Do not initialize the legacy Node UUID-based coin schema in this shared database.
+    // Scratch campaigns are separate and write claims through the Go coin ledger.
+    await executeSqlFile(path.join(dbDir, 'coins_scratch_cards.sql'), client, false);
+    console.log('[ensureDbTables] Scratch card campaign tables are ready.');
+
+    // Reconcile legacy verification flags with the required six-document policy.
+    const approvedRequiredCount = requiredDocumentCountSql('kyc_docs');
+    const verificationSync = await client.query(`
+      UPDATE drivers d
+      SET is_verified = (${approvedRequiredCount} = $1),
+          kyc_status = CASE
+            WHEN (${approvedRequiredCount} = $1) THEN 'approved'
+            WHEN LOWER(COALESCE(d.kyc_status, '')) = 'approved' THEN 'pending'
+            ELSE d.kyc_status
+          END
+      WHERE COALESCE(d.is_verified, FALSE) IS DISTINCT FROM (${approvedRequiredCount} = $1)
+        OR ((${approvedRequiredCount} = $1) AND LOWER(COALESCE(d.kyc_status, '')) <> 'approved')
+        OR (NOT (${approvedRequiredCount} = $1) AND LOWER(COALESCE(d.kyc_status, '')) = 'approved')
+    `, [REQUIRED_DRIVER_DOCUMENTS.length]);
+    if (verificationSync.rowCount > 0) {
+      console.log(`[ensureDbTables] Reconciled ${verificationSync.rowCount} driver verification flags against required documents.`);
     }
 
     // 6. Ensure AI safety columns & tables

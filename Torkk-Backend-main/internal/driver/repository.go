@@ -30,15 +30,17 @@ func NewDriverStore(db *sql.DB) *DriverStore {
 func (r *Repository) UpsertDriver(profile DriverRegistration) error {
 	query := `
 		INSERT INTO drivers (
-			phone, full_name, gender, email, aadhaar_number,
+			phone, full_name, gender, email, dob, aadhaar_number, pan_number,
 			driving_licence_number, rc_number, is_verified, created_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, false, NOW())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, false, NOW())
 		ON CONFLICT (phone) DO UPDATE SET
 			full_name = EXCLUDED.full_name,
 			gender = EXCLUDED.gender,
 			email = EXCLUDED.email,
+			dob = EXCLUDED.dob,
 			aadhaar_number = EXCLUDED.aadhaar_number,
+			pan_number = EXCLUDED.pan_number,
 			driving_licence_number = EXCLUDED.driving_licence_number,
 			rc_number = EXCLUDED.rc_number`
 
@@ -48,11 +50,20 @@ func (r *Repository) UpsertDriver(profile DriverRegistration) error {
 		profile.Name,
 		profile.Gender,
 		profile.Email,
+		nullableOptionalString(profile.DOB),
 		profile.Aadhaar,
+		nullableOptionalString(profile.PAN),
 		profile.DlNumber,
 		profile.RcNumber,
 	)
 	return err
+}
+
+func nullableOptionalString(value string) interface{} {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return strings.TrimSpace(value)
 }
 
 // SaveDriver is an alias for UpsertDriver.
@@ -422,6 +433,99 @@ func (r *Repository) VerifyOTP(phone, code string) (DriverOTPVerification, error
 	}
 
 	return result, nil
+}
+
+// SaveBankAccount consumes a fresh OTP and stores encrypted driver payout details.
+func (r *Repository) SaveBankAccount(phone, otp string, account BankAccountSubmissionRequest, encryptedCiphertext, iv, authTag string) (int, error) {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return 0, fmt.Errorf("begin bank account update: %w", err)
+	}
+	defer tx.Rollback()
+
+	var verifiedPhone string
+	err = tx.QueryRow(`
+		DELETE FROM otp_storage
+		WHERE phone = $1 AND otp = $2 AND created_at >= NOW() - INTERVAL '15 minutes'
+		RETURNING phone
+	`, phone, otp).Scan(&verifiedPhone)
+	if err != nil {
+		return 0, fmt.Errorf("invalid or expired OTP")
+	}
+
+	var driverID int
+	if err := tx.QueryRow(`SELECT id FROM drivers WHERE phone = $1 FOR UPDATE`, phone).Scan(&driverID); err != nil {
+		return 0, fmt.Errorf("driver not found")
+	}
+	if err := upsertBankAccount(tx, driverID, account, encryptedCiphertext, iv, authTag); err != nil {
+		return 0, fmt.Errorf("save bank account details: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit bank account details: %w", err)
+	}
+	return driverID, nil
+}
+
+// SaveBankAccountForDriver updates the authenticated driver's payout details.
+func (r *Repository) SaveBankAccountForDriver(driverID int, account BankAccountSubmissionRequest, encryptedCiphertext, iv, authTag string) error {
+	if driverID <= 0 {
+		return fmt.Errorf("driver not found")
+	}
+	tx, err := r.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin bank account update: %w", err)
+	}
+	defer tx.Rollback()
+	var lockedDriverID int
+	if err := tx.QueryRow(`SELECT id FROM drivers WHERE id = $1 FOR UPDATE`, driverID).Scan(&lockedDriverID); err != nil {
+		return fmt.Errorf("driver not found")
+	}
+	if err := upsertBankAccount(tx, lockedDriverID, account, encryptedCiphertext, iv, authTag); err != nil {
+		return fmt.Errorf("save bank account details: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit bank account details: %w", err)
+	}
+	return nil
+}
+
+func upsertBankAccount(tx *sql.Tx, driverID int, account BankAccountSubmissionRequest, encryptedCiphertext, iv, authTag string) error {
+	_, err := tx.Exec(`
+		INSERT INTO driver_bank_accounts (
+			driver_id, account_holder_name, bank_name, branch_name, account_number_ciphertext,
+			account_number_iv, account_number_auth_tag, account_last4, ifsc_code,
+			account_type, verification_status, created_at, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', NOW(), NOW())
+		ON CONFLICT (driver_id) DO UPDATE SET
+			account_holder_name = EXCLUDED.account_holder_name,
+			bank_name = EXCLUDED.bank_name,
+			branch_name = EXCLUDED.branch_name,
+			account_number_ciphertext = EXCLUDED.account_number_ciphertext,
+			account_number_iv = EXCLUDED.account_number_iv,
+			account_number_auth_tag = EXCLUDED.account_number_auth_tag,
+			account_last4 = EXCLUDED.account_last4,
+			ifsc_code = EXCLUDED.ifsc_code,
+			account_type = EXCLUDED.account_type,
+			verification_status = 'pending',
+			verified_at = NULL,
+			updated_at = NOW()
+	`, driverID, account.AccountHolderName, nullableBankName(account.BankName), nullableBankName(account.BranchName),
+		encryptedCiphertext, iv, authTag, account.AccountNumber[len(account.AccountNumber)-4:], account.IFSCCode, nullableAccountType(account.AccountType))
+	return err
+}
+
+func nullableBankName(value string) interface{} {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return strings.TrimSpace(value)
+}
+
+func nullableAccountType(value string) interface{} {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return strings.TrimSpace(value)
 }
 
 // ConfirmDriverCode is an alias for VerifyOTP.

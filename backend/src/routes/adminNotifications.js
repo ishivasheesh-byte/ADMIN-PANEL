@@ -25,9 +25,4 @@ router.patch('/:id/read', authorizePermission('notifications.read'), [
   validate,
 ], controller.markAsRead);
 
-router.delete('/:id', authorizePermission('notifications.read'), [
-  param('id').notEmpty(),
-  validate,
-], controller.deleteNotification);
-
 module.exports = router;

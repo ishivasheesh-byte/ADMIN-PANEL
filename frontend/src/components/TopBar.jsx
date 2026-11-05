@@ -7,6 +7,7 @@ import { useSos } from '../contexts/SosContext'
 import { useTheme } from '../contexts/ThemeContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import { formatDate, formatTime, getStoredTimeFormat, getStoredDateFormat } from '../lib/formatDate'
+import { resolveNotificationTargetUrl } from '../lib/notificationTarget'
 import Icon from './Icon'
 
 const TYPE_COLORS = {
@@ -68,7 +69,8 @@ function getNotifIcon(n) {
 }
 
 export default function TopBar({ onMenuClick }) {
-  const { admin, logout } = useAuth()
+  const { admin, logout, hasPermission } = useAuth()
+  const isSupportAgent = admin?.role === 'support_executive'
   const { isCollapsed, toggleSidebar } = useSidebar()
   const { connected, unreadSosCount, clearUnreadSos, unreadNotifCount, clearUnreadNotifs, liveNotifications, dismissNotification } = useSocket()
   const { activeCount } = useSos()
@@ -82,9 +84,33 @@ export default function TopBar({ onMenuClick }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearchResults, setShowSearchResults] = useState(false)
   const [activeSearchIndex, setActiveSearchIndex] = useState(0)
+  const [searchPanelStyle, setSearchPanelStyle] = useState({})
   const searchRef = useRef(null)
+  const mobileSearchRef = useRef(null)
   const paletteInputRef = useRef(null)
   const modalRef = useRef(null)
+
+  const openSearch = useCallback(() => {
+    const desktopRect = searchRef.current?.getBoundingClientRect()
+    const mobileRect = mobileSearchRef.current?.getBoundingClientRect()
+    const anchor = desktopRect?.width ? desktopRect : mobileRect
+
+    if (anchor?.width) {
+      const viewportWidth = window.innerWidth
+      const panelWidth = Math.min(Math.max(anchor.width, 360), Math.min(560, viewportWidth - 32))
+      const left = Math.min(Math.max(anchor.right - panelWidth, 16), viewportWidth - panelWidth - 16)
+      const top = anchor.bottom + 8
+      setSearchPanelStyle({
+        position: 'fixed',
+        top,
+        left,
+        width: panelWidth,
+        maxHeight: Math.max(180, window.innerHeight - top - 16),
+      })
+    }
+
+    setShowSearchResults(true)
+  }, [])
 
   const closeSearch = useCallback(() => {
     setShowSearchResults(false)
@@ -146,15 +172,16 @@ export default function TopBar({ onMenuClick }) {
 
   useEffect(() => {
     const handler = (e) => {
+      if (isSupportAgent) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        openSearch()
         searchRef.current?.focus()
-        setShowSearchResults(true)
       }
       if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
         e.preventDefault()
+        openSearch()
         searchRef.current?.focus()
-        setShowSearchResults(true)
       }
       if (e.key === 'Escape') {
         setShowNotifPanel(false)
@@ -163,7 +190,7 @@ export default function TopBar({ onMenuClick }) {
     }
     document.addEventListener('keydown', handler)
     return () => { document.removeEventListener('keydown', handler) }
-  }, [closeSearch])
+  }, [closeSearch, isSupportAgent, openSearch])
 
   // Live clock pill formatting: [Clock Icon] 06:34 PM · Wed, 16 Sep
   const pillTimeStr = formatTime(now, timeFmt)
@@ -187,7 +214,7 @@ export default function TopBar({ onMenuClick }) {
   const handleNotifClick = (n) => {
     dismissNotification(n.id)
     setShowNotifPanel(false)
-    if (n.targetUrl) navigate(n.targetUrl)
+    if (n.targetUrl) navigate(resolveNotificationTargetUrl(n.targetUrl))
   }
 
   const visibleNotifs = liveNotifications.slice(0, 10)
@@ -213,6 +240,7 @@ export default function TopBar({ onMenuClick }) {
       '/driver-verification': { module: 'People', page: 'Driver Verification' },
       '/sos-alerts': { module: 'Safety & Support', page: 'SOS Alerts' },
       '/support': { module: 'Safety & Support', page: 'Support Desk' },
+      '/support/flows': { module: 'Safety & Support', page: 'Flow & FAQ Builder' },
       '/notifications': { module: 'Safety & Support', page: 'Notifications' },
       '/notifications/inbox': { module: 'Safety & Support', page: 'Notification Inbox' },
       '/payments': { module: 'Finance', page: 'Payments' },
@@ -248,35 +276,39 @@ export default function TopBar({ onMenuClick }) {
   const breadcrumbs = getBreadcrumbs(location.pathname)
 
   const searchablePages = [
-    { label: 'Dashboard', keywords: 'overview home analytics', icon: 'dashboard', to: '/' },
-    { label: 'Live Rides', keywords: 'tracking active operations', icon: 'location_on', to: '/live-rides' },
-    { label: 'Ride Requests', keywords: 'bookings pending rides', icon: 'hail', to: '/ride-requests' },
-    { label: 'Ride History', keywords: 'completed past rides', icon: 'history', to: '/ride-history' },
-    { label: 'Parcel Dashboard', keywords: 'parcels logistics dispatch orders', icon: 'local_shipping', to: '/parcels' },
-    { label: 'All Parcels', keywords: 'parcel table orders manifests delivery', icon: 'inventory_2', to: '/parcels/all' },
-    { label: 'Parcel Live Tracking', keywords: 'courier gps map radar in-transit', icon: 'share_location', to: '/parcels/live' },
-    { label: 'Parcel Pricing Rules', keywords: 'parcel tariffs rates per km base fare', icon: 'price_change', to: '/parcels/pricing' },
-    { label: 'Parcel Categories', keywords: 'parcel size weight limits fleet bike auto', icon: 'category', to: '/parcels/categories' },
-    { label: 'Parcel Restrictions', keywords: 'prohibited goods compliance hazardous contraband', icon: 'block', to: '/parcels/restrictions' },
-    { label: 'Parcel Disputes', keywords: 'claims refunds compensation damage', icon: 'report_problem', to: '/parcels/disputes' },
-    { label: 'Parcel Reports', keywords: 'logistics analytics metrics export kpi', icon: 'assessment', to: '/parcels/reports' },
-    { label: 'SOS Alerts', keywords: 'safety emergency critical', icon: 'emergency', to: '/sos-alerts' },
-    { label: 'Customers', keywords: 'users riders', icon: 'group', to: '/customers' },
-    { label: 'Drivers', keywords: 'partners online', icon: 'group', to: '/drivers' },
-    { label: 'Driver Verification', keywords: 'kyc documents approval', icon: 'verified_user', to: '/driver-verification' },
-    { label: 'Payments', keywords: 'finance transactions failed', icon: 'payments', to: '/payments' },
-    { label: 'Wallet', keywords: 'balance earnings', icon: 'account_balance_wallet', to: '/wallet' },
-    { label: 'Subscriptions', keywords: 'plans billing passes', icon: 'card_membership', to: '/subscriptions' },
-    { label: 'Fare Management', keywords: 'pricing toll routes', icon: 'payments', to: '/fare-management' },
-    { label: 'Coupons', keywords: 'offers discounts', icon: 'local_offer', to: '/coupons' },
-    { label: 'Notifications', keywords: 'broadcast messaging alerts', icon: 'notifications', to: '/notifications' },
-    { label: 'Support Tickets', keywords: 'help complaints desk', icon: 'support_agent', to: '/support' },
-    { label: 'Activity Logs', keywords: 'audit history security', icon: 'history', to: '/activity-logs' },
-    { label: 'Settings', keywords: 'configuration preferences system', icon: 'settings', to: '/settings' },
+    { label: 'Dashboard', keywords: 'overview home analytics', icon: 'dashboard', to: '/', permission: 'analytics.read' },
+    { label: 'Live Rides', keywords: 'tracking active operations', icon: 'location_on', to: '/live-rides', permission: 'rides.read' },
+    { label: 'Ride Requests', keywords: 'bookings pending rides', icon: 'hail', to: '/ride-requests', permission: 'rides.read' },
+    { label: 'Ride History', keywords: 'completed past rides', icon: 'history', to: '/ride-history', permission: 'rides.read' },
+    { label: 'Parcel Dashboard', keywords: 'parcels logistics dispatch orders', icon: 'local_shipping', to: '/parcels', permission: 'parcels.read' },
+    { label: 'All Parcels', keywords: 'parcel table orders manifests delivery', icon: 'inventory_2', to: '/parcels/all', permission: 'parcels.read' },
+    { label: 'Parcel Live Tracking', keywords: 'courier gps map radar in-transit', icon: 'share_location', to: '/parcels/live', permission: 'parcels.read' },
+    { label: 'Parcel Pricing Rules', keywords: 'parcel tariffs rates per km base fare', icon: 'price_change', to: '/parcels/pricing', permission: 'parcels.pricing' },
+    { label: 'Parcel Categories', keywords: 'parcel size weight limits fleet bike auto', icon: 'category', to: '/parcels/categories', permission: 'parcels.categories' },
+    { label: 'Parcel Restrictions', keywords: 'prohibited goods compliance hazardous contraband', icon: 'block', to: '/parcels/restrictions', permission: 'parcels.categories' },
+    { label: 'Parcel Disputes', keywords: 'claims refunds compensation damage', icon: 'report_problem', to: '/parcels/disputes', permission: 'parcels.disputes' },
+    { label: 'Parcel Reports', keywords: 'logistics analytics metrics export kpi', icon: 'assessment', to: '/parcels/reports', permission: 'parcels.reports' },
+    { label: 'SOS Alerts', keywords: 'safety emergency critical', icon: 'emergency', to: '/sos-alerts', permission: 'sos.manage' },
+    { label: 'Customers', keywords: 'users riders', icon: 'group', to: '/customers', permission: 'customers.read' },
+    { label: 'Drivers', keywords: 'partners online', icon: 'group', to: '/drivers', permission: 'drivers.read' },
+    { label: 'Driver Verification', keywords: 'kyc documents approval', icon: 'verified_user', to: '/driver-verification', permission: 'kyc.read' },
+    { label: 'Payments', keywords: 'finance transactions failed', icon: 'payments', to: '/payments', permission: 'payments.read' },
+    { label: 'Wallet', keywords: 'balance earnings', icon: 'account_balance_wallet', to: '/wallet', permission: 'wallet.read' },
+    { label: 'Subscriptions', keywords: 'plans billing passes', icon: 'card_membership', to: '/subscriptions', permission: 'subscriptions.read' },
+    { label: 'Fare Management', keywords: 'pricing toll routes', icon: 'payments', to: '/fare-management', permission: 'fare.read' },
+    { label: 'Coupons', keywords: 'offers discounts', icon: 'local_offer', to: '/coupons', permission: 'coupons.read' },
+    { label: 'Notification Center', keywords: 'broadcast messaging alerts', icon: 'notifications', to: '/notifications', permission: 'notifications.read' },
+    { label: 'Support Tickets', keywords: 'help complaints desk', icon: 'support_agent', to: '/support', permission: 'support.read' },
+    { label: 'Flow & FAQ Builder', keywords: 'support chatbot decision tree questions faq', icon: 'account_tree', to: '/support/flows', permission: 'support.manage_flows' },
+    { label: 'Activity Logs', keywords: 'audit history security', icon: 'history', to: '/activity-logs', permission: 'logs.read' },
+    { label: 'Settings', keywords: 'configuration preferences system', icon: 'settings', to: '/settings', permission: 'settings.read' },
   ]
   const normalizedSearch = searchQuery.trim().toLowerCase()
   const searchResults = searchablePages.filter((page) =>
-    !normalizedSearch || `${page.label} ${page.keywords}`.includes(normalizedSearch)
+    (Array.isArray(page.permission)
+      ? page.permission.every(hasPermission)
+      : hasPermission(page.permission)) &&
+    (!normalizedSearch || `${page.label} ${page.keywords}`.includes(normalizedSearch))
   ).slice(0, 6)
 
   const goToSearchResult = (page) => {
@@ -325,7 +357,7 @@ export default function TopBar({ onMenuClick }) {
         </button>
         <div className="lg:hidden flex items-center gap-2 min-w-0">
           <span className="brand-gradient flex h-8 w-8 shrink-0 rounded-lg p-[2px]">
-            <img src="/torkk-brand-logo.jpg" alt="Torkk" className="h-full w-full rounded-[7px] object-cover" />
+            <img src="/torkk-brand-logo.webp" alt="Torkk" className="h-full w-full rounded-[7px] object-cover" />
           </span>
           <span className="hidden sm:inline font-headline-md text-headline-md font-bold brand-gradient-text leading-none truncate">Torkk Admin</span>
         </div>
@@ -354,20 +386,20 @@ export default function TopBar({ onMenuClick }) {
       </div>
 
       {/* ── Global Search Bar ── */}
-      <div className="relative hidden md:flex items-center justify-center min-w-0 px-2">
+      {!isSupportAgent && <div className="relative hidden md:flex flex-1 min-w-0 items-center justify-end pl-4 pr-3">
         <div
           onClick={() => {
-            setShowSearchResults(true)
+            openSearch()
             paletteInputRef.current?.focus()
           }}
-          className="relative flex items-center w-80 md:w-96 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow-xs focus-within:bg-white dark:focus-within:bg-slate-900 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all cursor-pointer"
+          className="relative flex w-72 max-w-full items-center rounded-xl border border-outline-variant/70 bg-surface-container-low/70 shadow-sm transition-all cursor-text focus-within:border-primary/60 focus-within:bg-surface focus-within:ring-2 focus-within:ring-primary/15 lg:w-80 xl:w-96"
         >
           <Icon name="search" size={18} className="pointer-events-none absolute left-3.5 text-slate-400 w-4 h-4 shrink-0" />
           <input
             ref={searchRef}
             value={searchQuery}
             onChange={(event) => handleSearchChange(event.target.value)}
-            onFocus={() => setShowSearchResults(true)}
+            onFocus={openSearch}
             onClick={(e) => {
               e.stopPropagation()
               setShowSearchResults(true)
@@ -375,17 +407,14 @@ export default function TopBar({ onMenuClick }) {
             onKeyDown={handleSearchKeyDown}
             aria-label="Search admin pages"
             placeholder="Search admin pages..."
-            className="w-full h-10 bg-transparent pl-10 pr-12 text-[14.5px] text-on-surface placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
+            className="w-full h-10 bg-transparent pl-10 pr-4 text-sm text-on-surface placeholder:text-secondary/75 focus:outline-none"
           />
-          <div className="pointer-events-none absolute right-2.5 flex items-center gap-0.5">
-            <kbd className="inline-flex items-center px-1.5 py-0.5 text-xs font-mono font-medium text-slate-500 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded shadow-2xs">⌘ K</kbd>
-          </div>
         </div>
-      </div>
+      </div>}
 
-      {showSearchResults && typeof document !== 'undefined' && createPortal(
+      {!isSupportAgent && showSearchResults && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[9999] flex items-start justify-center bg-slate-950/60 px-4 pt-[10vh] backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 z-[9999] bg-transparent"
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               closeSearch()
@@ -400,7 +429,8 @@ export default function TopBar({ onMenuClick }) {
         >
           <div
             ref={modalRef}
-            className="w-full max-w-xl overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-2xl transition-all"
+            style={searchPanelStyle}
+            className="overflow-hidden rounded-xl border border-outline-variant bg-surface shadow-xl"
             onClick={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
             role="dialog"
@@ -433,9 +463,6 @@ export default function TopBar({ onMenuClick }) {
                   <Icon name="close" size={16} />
                 </button>
               )}
-              <kbd className="hidden shrink-0 rounded-md border border-outline-variant bg-surface-container-low px-2 py-1 text-[10px] font-semibold text-secondary sm:block">
-                ESC
-              </kbd>
               <button
                 type="button"
                 onClick={closeSearch}
@@ -495,15 +522,16 @@ export default function TopBar({ onMenuClick }) {
       {/* ── Right: action group ── */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 lg:gap-3 h-full shrink-0">
         {/* Mobile search toggle */}
-        <button
+        {!isSupportAgent && <button
           type="button"
-          onClick={() => setShowSearchResults(true)}
+          onClick={openSearch}
+          ref={mobileSearchRef}
           className="md:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors cursor-pointer"
           title="Search rides, drivers, orders, tickets"
           aria-label="Search"
         >
           <Icon name="search" size={20} />
-        </button>
+        </button>}
 
         {/* Date pill */}
         <div
@@ -528,13 +556,13 @@ export default function TopBar({ onMenuClick }) {
         </div>
 
         {/* Current operations scope (display only; region filters are page-specific) */}
-        <div
+        {!isSupportAgent && <div
           role="status"
           aria-label="Current operations scope: All Operations"
           className="hidden lg:flex items-center px-3.5 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300 shadow-2xs select-none"
         >
           <span>All Operations</span>
-        </div>
+        </div>}
 
         {/* Theme toggle */}
         <button onClick={toggleTheme} className="w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors" title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
@@ -542,7 +570,7 @@ export default function TopBar({ onMenuClick }) {
         </button>
 
         {/* SOS Alert Button */}
-        {(() => {
+        {hasPermission('sos.manage') && (() => {
           const count = activeCount > 0 ? activeCount : unreadSosCount
           return (
             <button
@@ -563,7 +591,7 @@ export default function TopBar({ onMenuClick }) {
         })()}
 
         {/* Notifications Bell */}
-        <div className="relative">
+        {hasPermission('notifications.read') && <div className="relative">
           <button
             onClick={() => { setShowNotifPanel(!showNotifPanel); if (!showNotifPanel) clearUnreadNotifs(); }}
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-btn flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-low transition-colors relative"
@@ -638,7 +666,7 @@ export default function TopBar({ onMenuClick }) {
               </div>
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </header>
   )

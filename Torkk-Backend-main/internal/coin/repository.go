@@ -400,8 +400,15 @@ func (r *Repository) GetRideCustomerAndDriver(rideID int) (customerID int, drive
 
 // GetTransactions retrieves the recent ledger entries for an account.
 func (r *Repository) GetTransactions(accountID int, limit int) ([]Transaction, error) {
+	return r.GetTransactionsPage(accountID, limit, 0)
+}
+
+func (r *Repository) GetTransactionsPage(accountID int, limit int, offset int) ([]Transaction, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
 	}
 
 	query := `
@@ -416,10 +423,10 @@ func (r *Repository) GetTransactions(accountID int, limit int) ([]Transaction, e
 		FROM coin_transactions
 		WHERE account_id = $1
 		ORDER BY created_at DESC
-		LIMIT $2
+		LIMIT $2 OFFSET $3
 	`
 
-	rows, err := r.db.Query(query, accountID, limit)
+	rows, err := r.db.Query(query, accountID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -464,6 +471,10 @@ func (r *Repository) DebitAccount(tx *sql.Tx, accountID int, coins int, newBalan
 // InsertDebitTransaction writes a debit record to coin_transactions.
 func (r *Repository) InsertDebitTransaction(tx *sql.Tx, t *Transaction) (int, error) {
 	var id int
+	metadataBytes, _ := json.Marshal(t.Metadata)
+	if len(metadataBytes) == 0 {
+		metadataBytes = []byte(`{}`)
+	}
 	query := `
 		INSERT INTO coin_transactions (
 			account_id,
@@ -473,6 +484,8 @@ func (r *Repository) InsertDebitTransaction(tx *sql.Tx, t *Transaction) (int, er
 			reason,
 			reference_type,
 			reference_id,
+			event_type,
+			event_id,
 			metadata
 		)
 		VALUES (
@@ -483,7 +496,9 @@ func (r *Repository) InsertDebitTransaction(tx *sql.Tx, t *Transaction) (int, er
 			$4,
 			$5,
 			$6,
-			'{}'::jsonb
+			$7,
+			$8,
+			$9
 		)
 		RETURNING id
 	`
@@ -495,6 +510,9 @@ func (r *Repository) InsertDebitTransaction(tx *sql.Tx, t *Transaction) (int, er
 		t.Reason,
 		t.ReferenceType,
 		t.ReferenceID,
+		t.EventType,
+		t.EventID,
+		metadataBytes,
 	).Scan(&id)
 	return id, err
 }

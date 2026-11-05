@@ -3,7 +3,7 @@ const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { broadcastToAdmins } = require('../config/socket');
 const { logActivity } = require('../middleware/auth');
-const { enqueueSosProcessing, enqueueNotification } = require('../services/queueService');
+const { enqueueSosProcessing } = require('../services/queueService');
 const goBackendClient = require('../services/goBackend/client');
 
 const SOS_SELECT = `

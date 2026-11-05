@@ -10,7 +10,14 @@ const { query, q1 } = require('./src/config/pg');
 
 const prisma = new PrismaClient();
 const BASE_URL = 'http://localhost:5000/api';
-const JWT_SECRET = process.env.JWT_SECRET || 'dev_secret_key_12345';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  throw new Error('Set JWT_SECRET before running this integration test.');
+}
+const TEST_ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD;
+if (!TEST_ADMIN_PASSWORD) {
+  throw new Error('Set TEST_ADMIN_PASSWORD before running this integration test.');
+}
 
 let passed = 0;
 let failed = 0;
@@ -258,7 +265,7 @@ async function runTests() {
       await axios.post(`${BASE_URL}/admin/admins`, {
         name: 'Escalation Test',
         email: `escalation_${Date.now()}@test.torkk`,
-        password: 'Password123!',
+        password: TEST_ADMIN_PASSWORD,
         roleId: superAdminRole.id
       }, {
         headers: { Authorization: `Bearer ${opsLeadToken}` }

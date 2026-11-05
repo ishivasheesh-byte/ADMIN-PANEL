@@ -4,14 +4,16 @@ const trackingController = require('../controllers/trackingController');
 const { authenticate, authorizePermission } = require('../middleware/auth');
 const {
   authenticateDriverOrAdmin,
+  authorizeAdminPermission,
   enforceDriverOwnership,
   enforceDeviceTokenOwnership,
 } = require('../middleware/trackingAuth');
 const validate = require('../middleware/validate');
 
-// ─── Driver location updates (authenticated driver or admin) ───
+// Driver-owned updates remain available to driver apps; admins need drivers.update.
 router.post('/driver-location', [
   authenticateDriverOrAdmin,
+  authorizeAdminPermission('drivers.update'),
   body('driverId').notEmpty().withMessage('driverId is required'),
   body('lat').isFloat({ min: -90, max: 90 }).withMessage('lat must be between -90 and 90'),
   body('lng').isFloat({ min: -180, max: 180 }).withMessage('lng must be between -180 and 180'),
@@ -22,9 +24,10 @@ router.post('/driver-location', [
   enforceDriverOwnership,
 ], trackingController.updateDriverLocation);
 
-// Device token registration (authenticated driver or admin)
+// Drivers register their own token; admins need the dedicated notifications.tokens permission.
 router.post('/device-token', [
   authenticateDriverOrAdmin,
+  authorizeAdminPermission('notifications.tokens'),
   body('token').trim().notEmpty().isLength({ max: 512 }).withMessage('token is required and must not exceed 512 characters'),
   body('userType').isIn(['customer', 'driver']).withMessage('userType must be customer or driver'),
   body('userId').trim().notEmpty().withMessage('userId is required'),
@@ -35,6 +38,7 @@ router.post('/device-token', [
 
 router.post('/telemetry', [
   authenticateDriverOrAdmin,
+  authorizeAdminPermission('drivers.update'),
   body('driverId').notEmpty().withMessage('driverId is required'),
   body('battery').optional().isInt({ min: 0, max: 100 }).withMessage('battery must be an integer between 0 and 100'),
   body('speed').optional().isFloat({ min: 0 }).withMessage('speed must be >= 0'),

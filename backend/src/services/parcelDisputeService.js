@@ -1,4 +1,4 @@
-const { tx, query, q1 } = require('../config/pg');
+const { query, q1 } = require('../config/pg');
 const { AppError } = require('../middleware/errorHandler');
 const { calculatePagination, formatPaginationResponse } = require('../utils/helpers');
 const { broadcastToAdmins } = require('../config/socket');
